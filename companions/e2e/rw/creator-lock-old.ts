@@ -3,7 +3,7 @@
  *  From the scripts of its seats atk-premark.ts, atk-live.ts and vc-premark.ts. PARTS as in creator-lock.ts. */
 import { Keypair, PublicKey } from "@solana/web3.js";
 // @ts-ignore a directory chosen by run.sh
-import { check, finish, packFunding, TOKEN } from "@litesvm/world.js";
+import { check, finish, OURS_DIR, packFunding, TOKEN } from "@litesvm/world.js";
 // @ts-ignore
 import { OrderWorld } from "@litesvm/orderworld.js";
 import { Case, U, core, rc, usd } from "./empty-kit.js";
@@ -55,8 +55,9 @@ part("USER", () => {
   for (const [, up] of steps(W)) up(); W.wait(1); const a = c.sit("a", 900n * U, 5n * U); check("USER.no-lock", rc.lockOf(W.data(c.p.rcfg)) === null); const n = notice(W, c.p, c.C); check("USER.no-notice", n.code === 1058, code(n)); W.days(30); W.step(c.p, P0, 2); const o = c.trade("a", U); check("USER.opens-as-ever", o.ok);
   check("USER.op-22-leaves-it", W.under(c.p, [a]).ok && W.size(c.p, a) === 6n * U); c.trade("a", -6n * U, true); const r = c.lpOut(); check("USER.the-creator-takes-it-out-as-ever", !!r?.ok && c.F(c.p.lp)!.capital === 0n, `${r?.code}`);
 });
-part("CAP", () => { // the bit shares a byte with the cap of the attested tier: the leverage that such a pool offers is the one of before, and the client reads the same cap
-  const run = (now: boolean, cap: number) => { const W: any = new OrderWorld(); W.fourParts(W.rc); if (now) for (const [, up] of steps(W)) up(); const p = W.user(20_000n * U, {}, { venueMode: 1, attMaxTier: cap, lLaunch: 200n, thr: [1n, 2n, 3n], lev: [300n, 400n, 500n] }), s = W.sit(p, 5_000n * U), T: string[] = [];
+part("CAP", () => { // the bit shares a byte with the cap of the attested tier: the leverage that such a pool offers is the one of before, and the client reads the same cap.
+  // The cap counts only with a fresh report, and a locked pool cannot get one (1028); so the row writes one into the account (`W.patch`): a state that no instruction makes, to see that the program reads the byte without the bit.
+  const run = (now: boolean, cap: number) => { const W: any = new OrderWorld(); W.fourParts(W.rc); if (now) for (const [, up] of steps(W)) up(); const p = W.user(20_000n * U, {}, { venueMode: 1, attMaxTier: cap, lLaunch: 200n, thr: [1n, 2n, 3n], lev: [300n, 400n, 500n] }), s = W.sit(p, 5_000n * U), T: string[] = []; W.patch(p.rcfg, (b: Buffer) => { b.writeBigUInt64LE(1n << 60n, 408); b.writeBigUInt64LE(W.slot, 416); });
     for (let i = 0; i < 5; i++) { const r = W.fast(s, { buys: true, qty: 20n, ro: false }, { px: P0 }); W.wait(3); const d = rc.parseRiskCfg(W.data(p.rcfg)); T.push(`${code(r)}:${d.lastTarget}:${d.ceilX100}`); } return { T: T.join(" "), cap: rc.parseRiskCfg(W.data(p.rcfg)).attMaxTier, bit: W.data(p.rcfg)[6] >> 7 }; };
   const old = [0, 1, 3].map((k) => run(false, k)), now = [0, 1, 3].map((k) => run(true, k)); check("CAP.the-same-leverage-as-before", old.every((x, i) => x.T === now[i].T && x.cap === now[i].cap), `${old.map((x) => x.T).join(" | ")} // ${now.map((x) => x.T).join(" | ")}`);
   check("CAP.the-row-sees-the-cap", new Set(old.map((x) => x.T)).size > 1, old.map((x) => x.T).join(" | ")); check("CAP.only-the-new-pools-have-the-bit", old.every((x) => x.bit === 0) && now.every((x) => x.bit === 1));
@@ -71,6 +72,12 @@ part("LIVE", () => {
   check("LIVE.trades-closes-and-payouts-after-each-step", bad.length === 0, bad.join("; ")); check("LIVE.request-and-record-as-they-were", W.data(s0.receipt.publicKey).toString("hex") === req && recOf(x) === rec); check("LIVE.no-lock", rc.lockOf(W.data(c.p.rcfg)) === null);
   W.wait(1_501); const was = W.balance(s0.tok), t = W.send(s0.take(n0), [s0.k]); check("LIVE.the-old-request-pays", t.ok, `${code(t)} ${usd(W.balance(s0.tok) - was)}`); W.step(c.p, P0, 2); const o = [T(c, a, -10n * U, true), T(c, b, 8n * U, true), T(c, x, -5n * U, true)]; check("LIVE.everybody-closes", o.every((r) => r.ok), o.map(code).join());
   for (const n of ["a", "b", "x"]) c.seatOut(n); c.distribute(); const r = c.lpOut(); check("LIVE.the-creator-takes-out-as-before", !!r?.ok && c.F(c.p.lp)!.capital === 0n && W.conserved(), `${r?.code}`);
+});
+part("BACK", () => { // step 5 is taken back over a locked pool, and comes again: what docs/update-1.md says about it
+  const W = world(), rcOf = (dir: string) => { W.program(W.rc, dir, "risk_controller.so"); W.wait(1); }; for (const [, up] of steps(W)) up();
+  const p = W.user(20_000n * U), C: Keypair = p.l.creator, tok = W.token(C.publicKey, 0n), was = at200(W, p.rcfg), b6 = W.data(p.rcfg)[6]; check("BACK.locked", out(W, p, C, tok, U).code === 1056 && rc.lockOf(W.data(p.rcfg)) !== null);
+  rcOf(OURS_DIR); const a = out(W, p, C, tok, 1_000n * U); check("BACK.the-old-file-opens-it", a.ok, code(a)); const s = W.sit(p, 5_000n * U), o = W.fast(s, { buys: true, qty: 5n * U, ro: false }, { px: P0 }); check("BACK.and-trades", o.ok, code(o)); check("BACK.the-lock-is-still-written-there", at200(W, p.rcfg).equals(was) && W.data(p.rcfg)[6] === b6);
+  rcOf(NO); const c = W.fast(s, { buys: false, qty: 5n * U, ro: true }, { px: P0 }), d = out(W, p, C, tok, U); check("BACK.locked-again", c.ok && d.code === 1056, `${code(c)}, ${code(d)}`); const n = notice(W, p, C); W.days(7.01); W.wait(1); const e = out(W, p, C, tok, 18_000n * U); check("BACK.notice-and-the-end-as-ever", n.ok && e.ok, `${code(n)}, ${code(e)}`);
 });
 part("RESOLVED", () => { // resolved with fees before step 1: nobody pays out until step 3, and then the stakers have their part
   const c = new Case({ pool: 20_000n * U, stakes: [500n * U], terms: { tradeFeeBps: 50n } }), W = c.W; c.sit("a", 1_500n * U, 10n * U); c.trade("a", -10n * U, true); W.wait(151); c.dead(); W.must(core.resolveMarket(W.core, { market: c.m })); const f = c.M().rewardAccrued as bigint, had = c.M().buffer as bigint;

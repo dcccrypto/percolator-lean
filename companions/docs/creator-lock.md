@@ -1,18 +1,21 @@
 # The creator's lock
 
 Programs: `Companions/PoolLock.lean`, and its calls in `RiskController.lean` (ops 0, 3, 5, 24 and every fill) and `PoolOrders.lean` (op 22). Client: `client/risk.ts` (`lockOf`, `lockEnded`, `notice`).
-Proofs: `Companions/PoolLockVerify.lean`, `ci/check-lock-doors.lean`. Tests: `e2e/rw/creator-lock.ts` (`creator-lock.sh` runs its parts side by side), `e2e/rw/creator-lock-ways.ts` (the ways round it).
+Proofs: `Companions/PoolLockVerify.lean`, `ci/check-lock-doors.lean`. Tests: `e2e/rw/creator-lock.ts` (`creator-lock.sh` runs its parts side by side), `e2e/rw/creator-lock-ways.ts` (the ways round it), `e2e/rw/creator-lock-old.ts` (pools made on the launch's own files that meet the update), `e2e/rw/creator-lock-seats.ts` (random markets with their terms at the limits).
 
 A creator who starts a market of his own token puts the first money into its pool. Before this he could take it out again while the market ran, as soon as nobody held a position; only the site hid the button.
 
 ## The rules
-1. Every pool that `InitRisk` makes on a market of a user (`maxMoveBps` 90) is **born locked**, and its end is "never". Pools from before and pools on a public feed have no lock and stay as they were.
+1. Every pool that `InitRisk` makes on a market of a user (`maxMoveBps` 90) is **born locked**, and its end is "never". Pools from before and pools on a public feed have no lock and stay as they were, whatever their maker wrote into them ("Where it stands").
 2. **`Notice`** (op 24, the creator signs) sets the end to 7 days from now by the chain's clock. Once, and it cannot be taken back. It needs no market: it works while people hold positions, in the wind-down, and when the market is deleted.
 3. Before the end **nothing** leaves the pool by `LpWithdraw`: 1056, asked before the program looks at the market. That goes for gains and for money added later as well. The creator's part of the fees is paid out as ever.
 4. From the end on **nobody opens** (1057: a new position, a larger one, a turn), and **anybody may close any seat** with op 22, as if its margin were too small, but without the liquidation fee: at the worse of the mark and the source's price, and only while the two are within 1 % of each other. Further apart, op 22 is what it is on any day.
 5. From the end on the creator takes the money out by the rules of before: no record open (1036), or the market wound down.
 6. **One key.** On a market of a user `InitRisk` takes as `lpAuth` only the wallet that signs it (1028 for any other). So whoever can give notice is whoever gets the money.
-7. **The market's terms cannot drain the pool** (982 from `InitRelay`, and without a relay no price): no funding, or funding with no base rate, at most 5 per 10,000 in 8 hours and fading within 3,600 slots; and a least margin of at most 1,000 atoms, $0.001 in USDC. `InitRisk` asks for everything that `InitRelay` asks of the market's terms, these and the older ones (start margin, least margin, step, staleness; 982 as well), so that no pool is locked on a market that an older relay took. Only the feed's limit on open interest is asked by the relay alone.
+7. **The market's terms cannot drain the pool** (982 from `InitRelay`, and without a relay no price): no funding, or funding with no base rate, at most 5 per 10,000 in 8 hours and fading within 3,600 slots; and a least margin of at most 1,000 atoms, $0.001 in USDC. **Nor can they drain a trader who is closed:** the liquidation fee is at most 1 % of the position. `InitRisk` asks for everything that `InitRelay` asks of the market's terms, these and the older ones (start margin, least margin, step, staleness; 982 as well), so that no pool is locked on a market that an older relay took. Only the feed's limit on open interest is asked by the relay alone.
+
+**On any day**, before the end as after it, op 22 closes a seat that is under its margin, at the mark less the liquidation fee, or at the source's price if that is worse; what it costs goes to the pool, the creator's. Core bounds the fee only by the least margin: with a margin of 97 % it took a fee of 88 %, and a short of $990 that had lost 2.4 % kept $91.80 of $1,008.12.
+That was so before the lock, and is so on markets whose relay stands already; on devnet all 134 markets of users have 0.5 % (read on 30 Dec). With the largest fee of today, 1 %, the same seat keeps $973.98 (`creator-lock-seats.ts`, TRAP).
 
 If the price is dead at the end, anybody starts Core's wind-down, as on any day.
 
@@ -34,12 +37,15 @@ A book that never forgets would shut every pool whose traders once won a fifth. 
 **Only for markets on our relay.** The controller asks for a relay of the right form that the market names, not for our program. Whoever makes a market by hand with a relay program of his own sets its price himself and can win everything, lock or not. So the site shows a market, and this promise, only if the market's relay account belongs to our program.
 
 ## What the site may say
-> **The creator cannot withdraw this pool's money until 7 days after a public notice.** It can still get smaller, in a bad week by about half: traders win from it, and the creator may trade too, under another name. If somebody loses more than they have, the loss buffer pays, and after it the winners get less. The buffer is $X now; $Y of it can leave at any moment, the rest 18 to 30 minutes after its owner asks. After a notice, close before the date shown: from then on anybody can close you, at up to 1 % from the market's price (up to 10 % if the pool is at its stop, as on any day).
+> **The creator cannot withdraw this pool's money until 7 days after a public notice.** It can still get smaller, in a bad week by about half: traders win from it, and the creator may trade too, under another name. If somebody loses more than they have, the loss buffer pays, and after it the winners get less. The buffer is $X now; $Y of it can leave at any moment, the rest 18 to 30 minutes after its owner asks. After a notice, close before the date shown: from then on anybody can close you, at up to 1 % from the market's price (up to 10 % if the pool is at its stop, as on any day). A position that falls under its margin is closed at any time, for a fee of 0.5 %.
 
 Not promised: that the pool does not get smaller, that the buffer stays, that a winner is always paid in full. And whoever holds the program's upgrade key can undo the lock, until the delay on upgrades is longer than 7 days.
 
 ## Where it stands
-In the 32 bytes of the report key (200 to 231 of the pool's account), which such a pool does not have (op 3 answers 1028 there): the end at 200 (seconds, `u64`; all ones: never), zero at 208, a mark of 16 bytes at 216. `InitRisk` refuses a report key that ends in the mark (1023), so no other pool looks locked. The account keeps its size.
+In the 32 bytes of the report key (200 to 231 of the pool's account), which such a pool does not have (op 3 answers 1028 there): the end at 200 (seconds, `u64`; all ones: never), zero at 208, a mark of 16 bytes at 216. **And one bit in byte 6** (`LOCK_BIT`, 128), above the cap of the attested tier, whose own values are 0 to 3. Both have to be there. The account keeps its size.
+
+The mark alone would be no proof: the launch's controller stores any 32 bytes as the report key of a pool on a public feed. Until 30 Dec this program took them for a lock (council, F1): whoever prepared such a pool before the update had it locked from the update on, with an end that he chose, and $19,000 of somebody else stayed in for good. The bit he cannot write: `InitRisk` refuses a cap over 3 (1023), the launch's and today's, and nothing else writes that byte. So a lock counts only where this program made it.
+Everybody who reads the account has to ask for both, as `lockOf` does. A new pool with a report key that ends in the mark is refused as well (1023).
 
 Who is the creator? The pool's address is made of its market and the wallet that ran `InitRisk`, so op 24 checks the signer against the address. On these markets `lpAuth` is the same wallet (rule 6). Until 30 Dec it could be another: a lost first key then locked the money of the second for ever, and the first could end the market of the second alone. A program's account cannot be `lpAuth` here, as it could not
 sign the notice; a vault that owns the pool of a user's market needs a change of this rule first. If several people are to decide, a multisig has to be **the creator**, from the launch on; we have not tried that.
@@ -90,11 +96,11 @@ Units of the whole transaction, the smallest of 12 pools (`e2e/rw/creator-lock-c
 **SDK.** `lockOf`, `lockEnded`, `notice`, the codes above. `parseRiskCfg(..).riskKey` is empty for a locked pool, as for every user's pool before.
 **Keeper.** From the end on, until no record is open: Core's op 10 (Refresh) on every seat and then on the pool, which pays the pool what the losers owe it; op 23 while a side is worth more than half of the pool; op 22 for **every** seat of the pool and not only for the thin ones. `Distribute` in the transaction of the last one.
 A seat whose units are worth no contract any more is skipped by op 22: Core's op 10 and op 13 (ClearDeadLeg) clear it, and our op 6 (SyncRec) then its record. A pool that is left with less than the least margin of a position ($0.001) cannot take over the last seats: somebody pays 1,200 atoms into it (Core's op 6), then op 22 goes on, and the money comes out again with the rest. Nobody has to run it: the creator can send all of it.
-**App and launch tools.** They send these terms already (5, 3,600, no base rate, $0.001; `lpAuth` is the creator). Of the 134 markets of users on devnet on 30 Dec none has a base rate, a limit over 5 or a larger least margin, and all 127 pools have one key. 92 of them have funding that does not fade, at 5: they run on, but a new one like that is refused.
+**App and launch tools.** They send these terms already (5, 3,600, no base rate, $0.001, a liquidation fee of 0.5 %; `lpAuth` is the creator). Of the 134 markets of users on devnet on 30 Dec none has a base rate, a limit over 5 or a larger least margin, and all 127 pools have one key. 92 of them have funding that does not fade, at 5: they run on, but a new one like that is refused.
 **Order servers.** Refuse an order that opens once `lockEnded(account, the chain's clock)`, before signing. The program refuses it as well (1057), but then the server has paid for it, and must not count it against other wallets or other markets.
 
 ## Markets that run already
-**They cannot be locked.** An older pool has no mark, and `InitRisk` works once for a market and a creator. Changing the program leaves such a pool as it is: the creator can take money out as before, and the site must not show the promise there. Whoever wants the lock starts a new market, after this program is live. So the program should be in place before the first market with real money.
+**They cannot be locked.** An older pool has no bit in byte 6, and `InitRisk` works once for a market and a creator. Changing the program leaves such a pool as it is: the creator can take money out as before, and the site must not show the promise there. Whoever wants the lock starts a new market, after this program is live. So the program should be in place before the first market with real money.
 No account changes its size, and a relay that exists is not checked again, so running markets go on. **The order of the upgrades, the room that the program accounts need, and what cannot be taken back: `update-1.md`.**
 
 ## What is proved
@@ -104,7 +110,8 @@ About the compiled functions, for every input, in `Companions/PoolLockVerify.lea
 |---|---|
 | Op 0 ends with the lock and "never" on a market of a user, and takes no report key that looks like a lock | `born_locked`, `initLock_ok`, `initReportKey_ok` |
 | Op 0 succeeds on a market of a user only if the `lpAuth` it is given is the wallet that signs it, and only with the terms that `InitRelay` asks for, rule 7 among them | `userPool_ok`, in `born_locked` |
-| `InitRelay`'s check of a market of a user passes only with no funding, or no base rate, at most 5 and a fade of 1 to 3,600 slots; and a least margin of at most 1,000 atoms | `userMarket_ok`, `userTerms_ok`, `userTermsU_iff` |
+| `InitRelay`'s check of a market of a user passes only with no funding, or no base rate, at most 5 and a fade of 1 to 3,600 slots; a least margin of at most 1,000 atoms and a liquidation fee of at most 1 % | `userMarket_ok`, `userTerms_ok`, `userTermsU_iff` |
+| A pool whose byte 6 is at most 3, as every older program left it, is not locked, whatever stands in its other bytes | `old_pool_free` |
 | Op 24 succeeds only with the signature of the wallet in the pool's address, on a lock without an end; then the end is 604,800 s after the chain's clock and no other byte of any account has changed | `notice_ok` |
 | Op 5 succeeds only without a lock or from the end on, whatever is passed as the market, in both of its branches | `nothing_leaves_before_the_end` |
 | From the end on a fill succeeds only if the seat is flat after it, or on its side and not larger | `only_closes_after_the_end` |
@@ -113,8 +120,8 @@ About the compiled functions, for every input, in `Companions/PoolLockVerify.lea
 | A pool can carry a side worth half of its money | `half_is_carried` |
 | Without a lock the three checks do nothing | `lockGate_free`, `openEnded_free`, `pastEnd_free` |
 
-By a script over the compiled definitions, not by a theorem (`ci/check-lock-doors.lean`, in CI): the pool signs a withdrawal from Core only in op 5; every trade against the pool passes the check after the fill; only ops 0 and 24 write to the 32 bytes.
+By a script over the compiled definitions, not by a theorem (`ci/check-lock-doors.lean`, in CI): the pool signs a withdrawal from Core only in op 5; every trade against the pool passes the check after the fill; only ops 0 and 24 write to the 32 bytes, and only op 0 to the byte of the bit.
 
-By tests only (`e2e/rw/creator-lock.ts`): that after op 22 the seat is flat and its record zero, which is up to Core; that a market empties to the last atom (100 random ones, and pools of $1 to $20); that the wallet of rule 6 is the one that op 5 asks for; that `InitRelay` makes the check of rule 7. With the check in the wrong place (op 5 only on a live market; the fill's check before the fill is split up) both the proofs and the tests fail.
+By tests only: that no older program writes more than 3 into byte 6 (`creator-lock-old.ts`, DIAL, on the launch's file, and its source: `InitRisk` alone writes the byte); and (`e2e/rw/creator-lock.ts`) that after op 22 the seat is flat and its record zero, which is up to Core; that a market empties to the last atom (100 random ones, and pools of $1 to $20); that the wallet of rule 6 is the one that op 5 asks for; that `InitRelay` makes the check of rule 7. With the check in the wrong place (op 5 only on a live market; the fill's check before the fill is split up) both the proofs and the tests fail.
 
 Assumed: somebody sends the calls, a settlement (op 10) among them, Core never changes a market's terms, and the source does not stay more than 1 % from the mark for ever.

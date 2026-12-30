@@ -1866,7 +1866,8 @@ def handleLaunchMarket (input : Ptr) : SolanaM Unit := do
     left; their part of what is paid in belongs to nobody for good. From here on the others have at least as many.
     Not more than twice: whoever is first in can give the buffer `D`, so that every later share is dear, and leave again with their part of `D`.
     With 20 times that cost them a twentieth of `D` and cut the stakers who stayed, up to 0.95 `D` together, off from the fees, which then went to the
-    creator (row BE7 of `e2e/litesvm/bufferend.ts`). With twice, it costs at least as much as those stakers have. -/
+    creator (row BE7 of `e2e/litesvm/bufferend.ts`). With twice, it costs at least as much as one stake or a few are worth, and about half as much as
+    999 stakes of one share each (row MANY of `buffer-model.ts`). -/
 def MIN_POOL_SHARES : UInt64 := 2 * InsuranceModule.DEAD_INS_SHARES
 
 /-- 1 if the account is the buffer pool of this market: of our InsuranceModule, for our Core, dex and coin, and for the market of this number.
