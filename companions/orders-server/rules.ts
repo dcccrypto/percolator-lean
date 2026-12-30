@@ -41,7 +41,11 @@ export const gone = (had: Money, x: Money | undefined) => !!x && x.held === had.
 export type Code = "form" | "old" | "over" | "long" | "number" | "seat" | "key" | "asked" | "pool" | "small" | "price" | "spoil" | "busy" | "far" | "worst" | "failed" | "flat" | "twice" | /** the seat can not pay it: the program's own numbers, for which the app has words */ "107" | "108" | "1025";
 export class No extends Error { constructor(public code: Code, why: string) { super(why); } }
 export type Signed = { key: PublicKey; sig: Uint8Array; o: ord.Order; portfolio: PublicKey };
-export type Market = { pool: ord.Pool; relayCfg: PublicKey; relayRoot: PublicKey; pusherSet: PublicKey; /** what the relay reads (`relayCfg` byte 72) */ source: PublicKey };
+export type Market = { pool: ord.Pool; relayCfg: PublicKey; relayRoot: PublicKey; pusherSet: PublicKey; /** what the relay reads (`relayCfg` byte 72) */ source: PublicKey; /** ms: nothing is signed at a price older than this (`maxAgeMs` in the market's line). None: only the slots say it */ oldest?: number };
+/** Whose price is `at` old: no signature. Two clocks of one machine are compared, the feed's and this server's */
+export const tooOld = (at: number | undefined, now: number, most: number | undefined): No | undefined => (most !== undefined && !(at !== undefined && now - at <= most) ? new No("price", "the price has grown too old: send the order again") : undefined);
+/** a price that has less than this left when it comes is no order's one price: the two signatures would come too late */
+export const SIGN_ROOM_MS = 1000;
 /** all that is not in the order; `a` leads and pays, `b` is the other signer */
 export type Fill = { a: number; b: number; pa: bigint; pb: bigint; cap: bigint; seen: bigint; /** the leader's clock, unix s: after a halt of the chain the fill is refused */ time: number; blockhash: string; refreshTrader: boolean; refreshPool: boolean };
 export const idOf = (o: ord.Order) => `${o.seat.toBase58()}/${o.seq}`;
@@ -66,7 +70,7 @@ export const LEFT = 2n;
 /** a transaction that this server has signed: `lead` pays, and its signature is the transaction's name */
 type Given = { msg: Uint8Array; lead: PublicKey; seen: bigint; /** this machine's clock when it was signed */ at: number };
 type Held = { s: Signed; /** the transactions with it that may still land */ out: Given[] };
-type Entry = Held & { arrived: number; px?: bigint; /** the slot in which the price came */ pxSlot: bigint; dead?: No; /** a signature of it has left this server, whatever became of it */ gave?: boolean; /** the order before this one, if it was signed here: this one took its place, and it may still land in its own slots */ before?: Held; told: { ok: (px: bigint) => void; no: (e: No) => void }[] };
+type Entry = Held & { arrived: number; px?: bigint; /** from when the price is, as its line says */ pxAt?: number; /** the slot in which the price came */ pxSlot: bigint; dead?: No; /** a signature of it has left this server, whatever became of it */ gave?: boolean; /** the order before this one, if it was signed here: this one took its place, and it may still land in its own slots */ before?: Held; told: { ok: (px: bigint) => void; no: (e: No) => void }[] };
 /** `y` was signed for slots in which `x` can not land any more. The orders say so themselves and the program holds both to it, so every server knows the same, whatever its node has heard. Not one slot in
  *  common: in that one a server could sign both, and until then a trader could take the first one back for nothing */
 export const after = (y: Signed, x: Signed) => y.o.madeSlot > x.o.lastSlot;
@@ -111,7 +115,7 @@ export class Answers {
     const shares = (x: Signed) => !after(s, x) && !after(x, s); if (this.alive(e, slot, now) && shares(e.s)) return e.s; return e.before && this.live(e.before, slot, now) && shares(e.before.s) ? e.before.s : undefined;
   }
   /** a new price of the market; every order that arrived before it was made and has none yet gets it */
-  tick(t: Tick, slot: bigint) { for (const e of this.open.values()) if (e.px === undefined && !e.dead && t.at > e.arrived) { const px = (e.s.o.buys ? t.long : t.short) ?? t.px; e.px = px; e.pxSlot = slot; e.told.forEach((f) => f.ok(px)); e.told = []; } }
+  tick(t: Tick, slot: bigint) { for (const e of this.open.values()) if (e.px === undefined && !e.dead && t.at > e.arrived) { const px = (e.s.o.buys ? t.long : t.short) ?? t.px; e.px = px; e.pxAt = t.at; e.pxSlot = slot; e.told.forEach((f) => f.ok(px)); e.told = []; } }
   /** from now on this order gets no signature here */
   refuse(s: Signed, why: No) { const e = this.open.get(idOf(s.o)); if (e && same(e.s, s) && !e.dead) { e.dead = why; e.told.forEach((f) => f.no(why)); e.told = []; } }
   /** the same for an order that never got as far as `take`; false: no room to remember it, so nobody may be told that it is dead. A second copy of an order that waits here
@@ -137,7 +141,7 @@ export class Answers {
   refusedBefore(s: Signed) { return this.buried.has(whole(s)); }
   /** the slot in which its price came; 0: none */
   pxSlotOf(s: Signed) { const e = this.open.get(idOf(s.o)); return e && same(e.s, s) ? e.pxSlot : 0n; }
-  get(id: string) { const e = this.open.get(id); return e && !e.dead ? { s: e.s, px: e.px, pxSlot: e.pxSlot, gave: e.gave } : undefined; }
+  get(id: string) { const e = this.open.get(id); return e && !e.dead ? { s: e.s, px: e.px, pxAt: e.pxAt, pxSlot: e.pxSlot, gave: e.gave } : undefined; }
   /** What is over can never land, so its number is free again. Not by the slot alone, which one bad answer of a node could move: an order lives at most 50
    *  slots, so what is younger than `KEEP_MS` stays. */
   clean(slot: bigint, now: number) {
@@ -313,7 +317,7 @@ export const TIME_OFF = 5;
 export function coSign(me: { /** the order as the other one has it: the trader may have signed the same order twice, with two signatures */ s?: Signed;  idx: number; now: number; key: Keypair; keys: PublicKey[]; m: Market; cap: bigint; slot: bigint; mark: bigint; pos: bigint; /** who holds something in this market, as this server sees it */ holds: { trader: boolean; pool: boolean } }, a: Answers, id: string, f: Fill, first: Uint8Array): VersionedTransaction {
   const e = a.get(id); if (!e || e.px === undefined) throw new Error("sign: no price for this order here");
   if (f.b !== me.idx || f.a === f.b || !me.keys[f.a]) throw new Error("sign: not for this server");
-  if (f.pb !== e.px) throw new Error("sign: not the price given here");
+  if (f.pb !== e.px) throw new Error("sign: not the price given here"); if (tooOld(e.pxAt, me.now, me.m.oldest)) throw new Error("sign: the price has grown too old");
   if (f.cap > me.cap) throw new Error("sign: over the limit seen here");
   // the leader's own words must not spoil the fill either: the same bound as in `terms`, and nothing that the chain is sure to refuse
   if (!e.s.o.reduceOnly && f.cap * 2n < me.cap) throw new Error("sign: far under the limit seen here"); if (f.refreshTrader !== me.holds.trader || f.refreshPool !== me.holds.pool) throw new Error(UNLIKE);
