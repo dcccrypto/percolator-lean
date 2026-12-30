@@ -113,6 +113,10 @@ export class World {
   clock(slot: bigint, ts: bigint) { const c = this.svm.getClock(); this.svm.setClock(new Clock(slot, c.epochStartTimestamp, c.epoch, c.leaderScheduleEpoch, ts)); }
   /** `n` slots pass, 0.4 seconds each. */
   wait(n: bigint | number) { this.clock(this.slot + BigInt(n), this.ts + (BigInt(n) * 2n) / 5n); }
+  /** Only the clock's seconds: days in which the price servers went on as before. */
+  days(n: number) { this.clock(this.slot, this.ts + BigInt(Math.round(n * 86_400))); }
+  /** The pool as a program from before the creator's lock made it. For suites about something else in which the creator takes money out. */
+  beforeLock(rcfg: PublicKey) { this.patch(rcfg, (b) => { b.fill(0, 200, 232); }); }
   // ---- transactions ----
   tx(ixs: TransactionInstruction[], signers: Keypair[] = []) {
     this.svm.expireBlockhash();
@@ -135,7 +139,7 @@ export class World {
     const seen: [any, Buffer][] = []; if (this.oldPools) for (const i of [ixs].flat()) if (i.data.length === 1 && i.data[0] === 3 && i.keys.length === 8) { const c = this.data(i.keys[6].pubkey); if (c.length === 472 && c[7] === 7) { const d = Buffer.from(c), mark = this.of(i.keys[1].pubkey, "markPrice"); d[7] = 8; d.writeBigUInt64LE(0n, 392); d.writeBigUInt64LE(mark, 400); d.writeBigUInt64LE(this.slot, 408); seen.push([i.keys[6].pubkey, Buffer.from(c)]); this.patch(i.keys[6].pubkey, (b) => { d.copy(b); }); } }
     const t = this.tx([ixs].flat(), signers), s = this.read(this.svm.sendTransaction(t.tx), t.bytes);
     for (const [k, c] of seen) this.patch(k, (b) => { c.copy(b); });
-    if (s.ok && this.oldPools) for (const i of [ixs].flat()) if (i.data[0] === 0 && i.data.length === 232 && this.data(i.keys[0].pubkey).readUInt32LE(0) === 0x43524c50) this.patch(i.keys[0].pubkey, (b) => { b[7] = 7; });
+    if (s.ok && this.oldPools) for (const i of [ixs].flat()) if (i.data[0] === 0 && i.data.length === 232 && this.data(i.keys[0].pubkey).readUInt32LE(0) === 0x43524c50) this.patch(i.keys[0].pubkey, (b) => { b[7] = 7; if (b.readBigUInt64LE(216) === 0x31765f4b434f4c50n) b.fill(0, 200, 232); /* nor had it a lock */ });
     return s;
   }
   must(ixs: TransactionInstruction | TransactionInstruction[], signers: Keypair[] = []): Sent {

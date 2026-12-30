@@ -206,7 +206,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:   # every suite is in one part; together they are the list of before
-        part: [programs, orders, waits, servers-0, servers-1, servers-three, random, page-1, page-2, page-3, page-4, page-5, page-6, page-7, page-8, page-9]
+        part: [programs, orders, lock, waits, servers-0, servers-1, servers-three, random, page-1, page-2, page-3, page-4, page-5, page-6, page-7, page-8, page-9]
     steps:
       - uses: actions/checkout@v4
       - name: Core source
@@ -257,6 +257,10 @@ jobs:
         run: |
           case $SUITE in orders) S="closed-dex orders";; waits) S="closed-waits closed-cuts closed-rounds orders-funding orders-pays";; servers-three) S="orders-servers"; export THREE=1;; servers-*) S="orders-servers"; export PART=${SUITE#servers-}/2;; random) S="orders-fuzz orders-book orders-attack";; esac
           CORE_SO=$GITHUB_WORKSPACE/$PIN/build/percolator.so e2e/rw/run.sh $S > /tmp/ord.log 2>&1 && r=0 || r=$?; grep -E "^FAIL|^NUM|ok / " /tmp/ord.log | cut -c1-400 | tail -40; exit $r
+      - name: The creator's lock (docs/creator-lock.md), its parts side by side
+        if: ${{ !cancelled() && matrix.part == 'lock' }}
+        working-directory: companions
+        run: CORE_SO=$GITHUB_WORKSPACE/$PIN/build/percolator.so J=4 e2e/rw/creator-lock.sh > /tmp/lock.log 2>&1 && r=0 || r=$?; cp /tmp/creator-lock-parts/*.log /tmp/; cat /tmp/lock.log; exit $r
       - name: The numbers of docs/closed-dex.md
         if: ${{ !cancelled() && startsWith(matrix.part, 'page') }}
         working-directory: companions

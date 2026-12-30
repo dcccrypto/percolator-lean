@@ -32,7 +32,7 @@ if (process.env.SHOW) console.log(JSON.stringify(new OrderWorld().hashes));
     const out = leave(W, alice); check("BE1.paid-out-then-resolved", f > 0n && got === buf && out >= 1_000n * U + buf - 2_000n && W.conserved(), `fees ${usd(f)}, buffer ${usd(got)}, staker ${usd(out)}`);
   }
   { // the creator does it all in one transaction, with the resolve in front
-    const { W, p, M, alice, f, buf, lp } = start(), bob = p.l.creator, tok = W.token(bob.publicKey, 0n), b = W.of(M, "buffer"), had = lpMoney(W, p.lp);
+    const { W, p, M, alice, f, buf, lp } = start(); W.beforeLock(p.rcfg); const bob = p.l.creator, tok = W.token(bob.publicKey, 0n), b = W.of(M, "buffer"), had = lpMoney(W, p.lp);
     const s = W.must([W.windDownIx(M), W.resolveIx(M), W.distributeIx(p.l, W.payees(p.l)), rc.lpWithdraw(W.rc, { cfg: p.rcfg, percolator: W.core, dex: W.dex, lpPortfolio: p.lp, rcPda: p.rcPda, lpAuth: bob.publicKey, destTok: tok, mint: W.mint, vault: W.vault, tokenProgram: TOKEN, market: M, amount: lp })], [bob]);
     const got = W.of(M, "buffer") - b, his = lpMoney(W, p.lp) + W.balance(tok) - had, out = leave(W, alice);
     check("BE1.resolved-first-in-one-transaction (red before)", W.of(M, "status") === BigInt(RESOLVED) && got === buf && his === lp && out >= 1_000n * U + buf - 2_000n && W.conserved(), `${s.bytes} bytes; fees ${usd(f)}, buffer ${usd(got)} of ${usd(buf)}, the creator's pool ${usd(his)} of ${usd(lp)}, staker ${usd(out)}`);

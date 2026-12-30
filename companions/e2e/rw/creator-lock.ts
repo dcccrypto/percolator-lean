@@ -1,0 +1,130 @@
+/** The creator's lock (docs/creator-lock.md), on real programs in the local simulator: birth, notice, the one door out, no opening after the end, op 22 on every seat, and what stays as it was.
+ *  Rows marked RED fail on the files of the launch. PARTS=BIRTH,DOOR runs only those parts; FROM, TO: the random markets of the last one. creator-lock.sh runs them side by side. */
+import { Keypair, PublicKey } from "@solana/web3.js";
+// @ts-ignore a directory chosen by run.sh
+import { check, finish } from "@litesvm/world.js";
+import { Case, MAX, TOKEN, U, core, rc, rng, usd, type Seat } from "./empty-kit.js";
+
+const WEEK = 604_800n, P0 = 100n * U, abs = (x: bigint) => (x < 0n ? -x : x);
+const ONLY = process.env.PARTS?.split(",");
+const part = (name: string, f: () => void) => { if (ONLY && !ONLY.includes(name)) return; const t = Date.now(); try { f(); } catch (e: any) { check(`${name}.runs-to-the-end`, false, String(e?.message ?? e).slice(0, 300)); } console.log(`TIME ${name} ${((Date.now() - t) / 1000).toFixed(1)} s`); };
+const lock = (c: Case) => rc.lockOf(c.W.data(c.p.rcfg));
+const say = (c: Case, by: Keypair = c.C) => c.W.send(rc.notice(c.W.rc, { cfg: c.p.rcfg, creator: by.publicKey }), [by]);
+const no = (id: string, r: any, code: number) => check(id, !!r && !r.ok && r.code === code, r?.ok ? "LANDED" : `refused with ${r?.code} (want ${code})`);
+const yes = (id: string, r: any) => check(id, !!r?.ok, r?.ok ? "" : `refused with ${r?.code}\n${(r?.logs ?? []).slice(-5).join("\n")}`);
+const got = (c: Case, f: () => any) => { const b = c.W.balance(c.lpTok) as bigint, r = f(); return { r, got: (c.W.balance(c.lpTok) as bigint) - b }; };
+/** notice, then the clock goes to the end; the servers go on, so the price is young */
+const toEnd = (c: Case, px = c.W.markOf(c.p) as bigint) => { const r = say(c); c.W.days(7); if (c.alive() && c.M().status === 0) c.W.step(c.p, px, 2); return r; };
+const eq = (c: Case, k: PublicKey) => { if (c.W.held(k).length) c.W.send(c.W.refreshOf(k)); const f = c.F(k)!; return f.capital + f.totalLockedMm + f.legs.reduce((x: bigint, l: any) => x + l.posPnl, 0n); };
+const recs = (c: Case) => { const b = c.W.data(c.p.rcfg); return b.readBigUInt64LE(440) + b.readBigUInt64LE(448); };
+const size = (c: Case, s: { pfl: PublicKey }) => c.W.size(c.p, s) as bigint;
+const trade = (c: Case, s: Seat, qty: bigint, ro = false, px = c.W.markOf(c.p) as bigint) => c.W.fast(s, { buys: qty > 0n, qty: abs(qty), ro }, { px });
+
+// ================================================================ birth
+part("BIRTH", () => {
+  const c = new Case({ pool: 10_000n * U }), W = c.W, l = lock(c);
+  check("BIRTH.locked-for-ever [RED]", l !== null && l.end === null); check("BIRTH.no-report-key", rc.parseRiskCfg(W.data(c.p.rcfg)).riskKey.equals(PublicKey.default));
+  no("BIRTH.nothing-leaves-an-empty-market [RED]", c.lpOut(1n), 1056); no("BIRTH.not-all-of-it-either [RED]", c.lpOut(), 1056);
+  W.must(W.payIx(6, c.p.lp, c.C.publicKey, W.token(c.C.publicKey, 500n * U), 500n * U), [c.C]); no("BIRTH.nor-money-added-later [RED]", c.lpOut(500n * U), 1056);
+  no("BIRTH.report-is-refused", W.send(rc.report(W.rc, { cfg: c.p.rcfg, riskKey: c.C.publicKey, lCapX100: 1n, nMultBps: 1n, attestedDepth: 0n }), [c.C]), 1028);
+  // whoever could sign for the 32 bytes of the lock would be the report key: the op says no before it looks at the key
+  no("BIRTH.the-lock-is-no-key [RED]", W.send(Object.assign(rc.report(W.rc, { cfg: c.p.rcfg, riskKey: new PublicKey(W.data(c.p.rcfg).subarray(200, 232)), lCapX100: 1n, nMultBps: 1n, attestedDepth: 0n }), { keys: [{ pubkey: c.p.rcfg, isSigner: false, isWritable: true }, { pubkey: new PublicKey(W.data(c.p.rcfg).subarray(200, 232)), isSigner: false, isWritable: false }] })), l ? 1028 : -1);
+});
+
+// ================================================================ the notice
+part("NOTICE", () => {
+  const c = new Case({ pool: 10_000n * U }), W = c.W, x = Keypair.generate(); W.lamports(x.publicKey, 1_000_000_000);
+  no("NOTICE.a-stranger-cannot [RED]", say(c, x), 1028);
+  const un = rc.notice(W.rc, { cfg: c.p.rcfg, creator: c.C.publicKey }); un.keys[1].isSigner = false; const r0 = W.send(un); check("NOTICE.not-without-a-signature", !r0.ok && lock(c)?.end !== W.ts + WEEK);
+  const a = c.sit("a", 500n * U, 5n * U), t = W.ts as bigint, before = W.data(c.p.rcfg), r = say(c); yes("NOTICE.lands-while-somebody-holds [RED]", r); check("NOTICE.seven-days-of-the-chain [RED]", lock(c)?.end === t + WEEK, `${lock(c)?.end}`);
+  const after = W.data(c.p.rcfg); check("NOTICE.changes-nothing-else", before.subarray(0, 200).equals(after.subarray(0, 200)) && before.subarray(208).equals(after.subarray(208)));
+  no("NOTICE.once [RED]", say(c), 1058); W.days(3); no("NOTICE.not-later-either [RED]", say(c), 1058);
+  yes("NOTICE.trading-goes-on", trade(c, a, 2n * U)); c.walk(110n * U, 60); const q = size(c, a); yes("NOTICE.op-22-before-the-end", W.under(c.p, [a])); check("NOTICE.and-leaves-a-healthy-seat", size(c, a) === q);
+  yes("NOTICE.out", trade(c, a, -q, true)); no("NOTICE.flat-but-too-early [RED]", c.lpOut(), 1056); W.clock(W.slot, t + WEEK - 1n); no("NOTICE.one-second-too-early [RED]", c.lpOut(), 1056);
+  W.clock(W.slot, t + WEEK); const o = got(c, () => c.lpOut()); check("NOTICE.at-the-end-everything", o.r.ok && o.got > 9_000n * U && c.F(c.p.lp)!.capital === 0n, `${usd(o.got)}, ${o.r.code ?? "landed"}`);
+  no("NOTICE.not-again-after-the-end [RED]", say(c), 1058);
+});
+
+// ================================================================ the ways round: a dead, a wound-down and a deleted market
+part("DOOR", () => {
+  const c = new Case({ pool: 10_000n * U, stakes: [50n * U] }), W = c.W; const b = c.sit("b", 300n * U, 10n * U); c.walk(60n * U, 200);
+  W.send(core.liquidatePortfolio(W.core, { dex: W.dex, portfolio: b.pfl, markets: [c.m] })); check("DOOR.the-debt-ends-the-market", c.M().status === 1 && c.M().buffer === 0n); no("DOOR.wound-down [RED]", c.lpOut(), 1056);
+  W.send([W.refreshOf(c.p.lp), core.clearDeadLeg(W.core, { market: c.m, portfolio: c.p.lp })]); yes("DOOR.resolve", W.send(core.resolveMarket(W.core, { market: c.m }))); const g = c.leg(c.p.lp); if (g) W.send(core.claimResolved(W.core, { market: c.m, portfolio: c.p.lp, place: g.index })); no("DOOR.resolved [RED]", c.lpOut(), 1056);
+  c.distribute(); yes("DOOR.delete", W.send(core.closeMarket(W.core, { market: c.m, rentTo: c.M().rentTo }))); check("DOOR.deleted", !c.alive());
+  no("DOOR.the-first-attack: the market is gone [RED]", c.lpOut(), 1056);
+  const other = new Keypair(); const ix = rc.lpWithdraw(W.rc, { cfg: c.p.rcfg, percolator: W.core, dex: W.dex, lpPortfolio: c.p.lp, rcPda: c.p.rcPda, lpAuth: c.C.publicKey, destTok: c.lpTok, mint: W.mint, vault: W.vault, tokenProgram: TOKEN, market: other.publicKey, amount: 1n }); no("DOOR.nor-with-another-market [RED]", W.send(ix, [c.C]), 1056);
+  yes("DOOR.notice-without-a-market [RED]", say(c)); W.days(6.99); no("DOOR.not-yet [RED]", c.lpOut(), 1056); W.days(0.02); const o = got(c, () => c.lpOut()); check("DOOR.then-everything", o.r?.ok && o.got > 9_000n * U && c.F(c.p.lp)!.capital === 0n, `${usd(o.got)}`);
+});
+
+// ================================================================ from the end on: nobody opens
+part("OPEN", () => {
+  const c = new Case({ pool: 20_000n * U, stakes: [500n * U] }), W = c.W, a = c.sit("a", 900n * U, 6n * U), b = c.sit("b", 900n * U, -4n * U), n = c.sit("n", 900n * U), d = c.sit("d", 900n * U, 3n * U), e = c.sit("e", 900n * U, 2n * U);
+  yes("OPEN.notice [RED]", say(c)); W.days(6.9); W.step(c.p, P0, 2); yes("OPEN.just-before-the-end", trade(c, n, U)); W.days(0.1); W.step(c.p, P0, 2);
+  no("OPEN.a-new-position [RED]", trade(c, c.sit("late", 900n * U), U), 1057); no("OPEN.a-larger-one [RED]", trade(c, a, U), 1057); no("OPEN.a-larger-short [RED]", trade(c, b, -U), 1057);
+  no("OPEN.a-turn [RED]", trade(c, a, -7n * U), 1057); check("OPEN.nothing-moved", size(c, a) === 6n * U && size(c, b) === -4n * U);
+  yes("OPEN.a-part-closes", trade(c, a, -2n * U, true)); check("OPEN.a-part-is-closed", size(c, a) === 4n * U); yes("OPEN.closes-without-the-flag-too", trade(c, a, -4n * U)); check("OPEN.flat", size(c, a) === 0n);
+  yes("OPEN.the-other-side-too", trade(c, b, 4n * U, true));
+  yes("OPEN.the-owner-s-own-wish", W.ask(d)); for (let i = 0; i < 4; i++) W.step(c.p, P0, 6); yes("OPEN.is-settled", W.settleAsk(d)); check("OPEN.settled", size(c, d) === 0n);
+  yes("OPEN.money-out-of-a-seat", W.takeOut(a, 100n * U)); W.lamports(e.kp.publicKey, 1_000_000_000); yes("OPEN.a-seat-is-closed-and-paid", trade(c, e, -2n * U, true));
+});
+
+// ================================================================ from the end on: anybody closes any seat, at the worse of mark and source
+part("CLOSE", () => {
+  for (const [name, off] of [["at-the-mark", 0n], ["source-0.9-below", -90n], ["source-0.9-above", 90n]] as [string, bigint][]) {
+    const c = new Case({ pool: 20_000n * U, stakes: [500n * U] }), W = c.W, a = c.sit("a", 2_000n * U, 5n * U), b = c.sit("b", 2_000n * U, -5n * U); toEnd(c, P0); const m = W.markOf(c.p) as bigint, src = m + (m * off) / 10_000n; if (off) W.all(c.p.src.key, src);
+    const ea = eq(c, a.pfl), eb = eq(c, b.pfl), r = W.under(c.p, [a, b]); yes(`CLOSE.${name}`, r); check(`CLOSE.${name}.both-flat [RED]`, size(c, a) === 0n && size(c, b) === 0n && recs(c) === 0n);
+    const la = ea - eq(c, a.pfl), lb = eb - eq(c, b.pfl), fee = (5n * m * c.M().tradeFeeBps) / 10_000n + 2n, wa = off < 0n ? 5n * (m - src) : 0n, wb = off > 0n ? 5n * (src - m) : 0n;
+    check(`CLOSE.${name}.the-price-and-no-fee-for-a-liquidation [RED]`, size(c, a) === 0n && la >= wa && la <= wa + fee && lb >= wb && lb <= wb + fee, `long pays ${usd(la)} (the source costs ${usd(wa)}), short ${usd(lb)} (${usd(wb)}); Core's fee at most ${usd(fee)}; the liquidation fee would be ${usd((5n * m * c.M().liqFeeBps) / 10_000n)}`);
+    const o = got(c, () => c.lpOut()); check(`CLOSE.${name}.the-creator-takes-the-rest [RED]`, o.r?.ok && c.F(c.p.lp)!.capital === 0n && W.conserved(), `${usd(o.got)}, ${o.r?.code ?? "landed"}`);
+  }
+});
+part("FAR", () => { // more than 1 % apart: op 22 is what it was. The second attack's run 2: a dip of 10 % that the mark has not followed takes nothing from a healthy seat, then the mark follows and it goes at that price
+  const c = new Case({ pool: 20_000n * U, stakes: [500n * U] }), W = c.W, a = c.sit("a", 2_000n * U, 5n * U); toEnd(c, P0); const m = W.markOf(c.p) as bigint;
+  W.all(c.p.src.key, (m * 90n) / 100n); let r = W.under(c.p, [a]); yes("FAR.no-error", r); check("FAR.a-dip-takes-nothing", size(c, a) === 5n * U); W.all(c.p.src.key, (m * 10_101n) / 10_000n); yes("FAR.just-over-one-percent", W.under(c.p, [a])); check("FAR.takes-nothing", size(c, a) === 5n * U);
+  c.walk((m * 90n) / 100n, 200); const m2 = W.markOf(c.p) as bigint, e0 = eq(c, a.pfl); check("FAR.the-mark-lives-after-the-end", m2 === (m * 90n) / 100n, `${usd(m2)}`); yes("FAR.now", W.under(c.p, [a])); check("FAR.closed-near-the-mark [RED]", size(c, a) === 0n && e0 - eq(c, a.pfl) <= (5n * m2) / 100n + 2n * U, `${usd(e0 - eq(c, a.pfl))}`);
+});
+part("THIN", () => { // a seat under its margin while mark and source are apart: closed as today, with the fee, also after the end
+  const c = new Case({ pool: 20_000n * U, stakes: [500n * U] }), W = c.W, a = c.sit("a", 460n * U, 12n * U); toEnd(c, P0); let i = 0; for (; i < 120 && size(c, a) !== 0n; i++) { W.step(c.p, 60n * U, 6); W.under(c.p, [a]); }
+  check("THIN.goes-before-it-is-broke", size(c, a) === 0n && c.M().status === 0 && c.M().buffer >= 499n * U, `after ${i} looks at ${usd(W.markOf(c.p))}, buffer ${usd(c.M().buffer)}`);
+});
+part("TWO", () => { // the $2 deadlock: $1 long and $1 short held a pool of $10,000 for ever
+  const c = new Case({ pool: 10_000n * U, stakes: [500n * U] }), W = c.W, a = c.sit("a", U), b = c.sit("b", U); trade(c, a, 5_000n); trade(c, b, -5_000n); toEnd(c, P0); for (let i = 0; i < 5; i++) { W.step(c.p, P0, 5); W.closeWinner(a); W.closeWinner(b); W.two(c.p, a, b); W.under(c.p, [a, b]); }
+  check("TWO.dust-is-closed [RED]", recs(c) === 0n && size(c, a) === 0n && size(c, b) === 0n, `records ${recs(c)}`); const o = got(c, () => c.lpOut()); check("TWO.the-creator-gets-the-pool [RED]", o.r?.ok && o.got > 9_990n * U, `${usd(o.got)}, ${o.r?.code ?? "landed"}`);
+});
+part("DEAD", () => { // the price is dead at the end: anybody starts the wind-down, as today
+  const c = new Case({ pool: 10_000n * U, stakes: [500n * U] }), W = c.W, a = c.sit("a", 900n * U, 5n * U); say(c); W.days(7); no("DEAD.held", c.lpOut(), 1036); yes("DEAD.wind-down", c.dead()); W.send([W.refreshOf(a.pfl), core.clearDeadLeg(W.core, { market: c.m, portfolio: a.pfl })]); const g = c.leg(c.p.lp); if (g) W.send([W.refreshOf(c.p.lp), core.clearDeadLeg(W.core, { market: c.m, portfolio: c.p.lp })]);
+  W.send(rc.syncRec(W.rc, { cfg: c.p.rcfg, takerPortfolio: a.pfl, market: c.m })); const o = got(c, () => c.lpOut()); check("DEAD.then-everything", o.r?.ok && c.F(c.p.lp)!.capital === 0n, `${usd(o.got)}, ${o.r?.code ?? "landed"}`);
+});
+
+// ================================================================ no lock, no change: a pool from before, and a pool on a public feed
+part("OLD", () => {
+  const c = new Case({ pool: 20_000n * U, stakes: [500n * U] }), W = c.W; W.beforeLock(c.p.rcfg); const a = c.sit("a", 900n * U, 5n * U); check("OLD.no-lock", lock(c) === null);
+  no("OLD.notice [RED]", say(c), 1058); W.days(30); W.step(c.p, P0, 2); yes("OLD.opens-as-ever", trade(c, a, U)); yes("OLD.op-22", W.under(c.p, [a])); check("OLD.leaves-it", size(c, a) === 6n * U); no("OLD.held", c.lpOut(), 1036); yes("OLD.out", trade(c, a, -6n * U, true)); const o = got(c, () => c.lpOut()); check("OLD.takes-out-as-ever", o.r?.ok && c.F(c.p.lp)!.capital === 0n);
+});
+part("PYTH", () => {
+  const c = new Case({ pool: 10_000n * U }), W = c.W, p = W.pyth(20_000n * U), key = W.data(p.rcfg).subarray(200, 232), C = p.l.creator, tok = W.token(C.publicKey, 0n); check("PYTH.a-key-and-no-lock", rc.lockOf(W.data(p.rcfg)) === null && !key.equals(Buffer.alloc(32)));
+  no("PYTH.notice [RED]", W.send(rc.notice(W.rc, { cfg: p.rcfg, creator: C.publicKey }), [C]), 1058);
+  yes("PYTH.takes-out-as-ever", W.send(rc.lpWithdraw(W.rc, { cfg: p.rcfg, percolator: W.core, dex: W.dex, lpPortfolio: p.lp, rcPda: p.rcPda, lpAuth: C.publicKey, destTok: tok, mint: W.mint, vault: W.vault, tokenProgram: TOKEN, market: p.l.market.publicKey, amount: 5_000n * U }), [C]));
+  const like = Buffer.alloc(32, 7); like.writeBigUInt64LE(rc.LOCK_MARK[0], 16); like.writeBigUInt64LE(rc.LOCK_MARK[1], 24); let code: any = "landed"; try { W.pyth(20_000n * U, {}, { riskKey: new PublicKey(like) }); } catch (e: any) { code = /refused with (\d+)/.exec(String(e.message))?.[1]; } check("PYTH.a-key-that-looks-like-a-lock [RED]", code === "1023", `${code}`);
+  const near = Buffer.from(like); near[31] ^= 1; code = "landed"; try { W.pyth(20_000n * U, {}, { riskKey: new PublicKey(near) }); } catch (e: any) { code = String(e.message).slice(0, 60); } check("PYTH.one-bit-less-is-a-key", code === "landed", `${code}`);
+});
+
+// ================================================================ random markets: strangers close every seat, then the creator takes everything
+part("RANDOM", () => {
+  const FROM = Number(process.env.FROM ?? 1), TO = Number(process.env.TO ?? 20); let bad = 0, seats = 0, wound = 0, rounds = 0, opened = 0, paid = 0n; const codes = new Map<string, number>(), count = (k: string) => codes.set(k, (codes.get(k) ?? 0) + 1);
+  for (let seed = FROM; seed <= TO; seed++) {
+    const rand = rng(seed), money = [1_000, 10_000, 20_000][seed % 3], c = new Case({ pool: BigInt(money) * U, stakes: [500n * U] }), W = c.W, n = 2 + Math.floor(rand() * 5); let mark = 100; const px = (k: number) => { mark *= 1 + (rand() - 0.5) * k; return BigInt(Math.floor(mark * 1e6)); };
+    for (let i = 0; i < n; i++) { const dust = seed % 4 === 0 || rand() < 0.25, q = dust ? BigInt(1 + Math.floor(rand() * 20)) : BigInt(Math.floor(((0.02 + rand() * 0.05) * money * 1e6) / 100)), s = c.sit(`s${i}`, dust ? U : (q * 100n) / 2n + U), r = trade(c, s, i % 2 ? -q : q); if (r.ok) seats++; else count(`open:${r.code}`); }
+    for (let i = 0; i < 30; i++) { W.look(c.p); W.step(c.p, px(0.1), 12); }
+    if (!say(c).ok) count("notice"); W.days(7); let k = 0;
+    for (; k < 12 && c.alive() && c.M().status === 0 && recs(c) > 0n; k++) { W.look(c.p); W.step(c.p, px(0.004), 5); const all = [...c.seats.values()].filter((s) => size(c, s) !== 0n);
+      if (all.length) { const r = trade(c, all[0], size(c, all[0]) > 0n ? U : -U); if (r.ok) opened++; } // somebody tries to open every time
+      const long = all.find((s) => size(c, s) > 0n), short = all.find((s) => size(c, s) < 0n); if (long && short && rand() < 0.5) W.two(c.p, long, short);
+      const by = all.sort((x, y) => Number(abs(size(c, y)) - abs(size(c, x)))); for (let i = 0; i < by.length; i += 6) { const r = W.under(c.p, by.slice(i, i + 6)); if (!r.ok) { count(`op22:${r.code}`); for (const s of by.slice(i, i + 6)) { const q = W.under(c.p, [s]); if (!q.ok) count(`op22 alone:${q.code}`); } } }
+      for (const s of c.seats.values()) if (size(c, s) !== 0n && W.has(c.p, s.pfl) === 0n) { W.send([W.refreshOf(s.pfl), core.clearDeadLeg(W.core, { market: c.m, portfolio: s.pfl })]); W.send(rc.syncRec(W.rc, { cfg: c.p.rcfg, takerPortfolio: s.pfl, market: c.m })); } }
+    rounds = Math.max(rounds, k); if (c.M().status !== 0) { wound++; continue; }
+    const o = got(c, () => c.lpOut()); paid += o.got; if (recs(c) !== 0n || !o.r?.ok || c.F(c.p.lp)!.capital !== 0n || !W.conserved()) { bad++; console.log(`seed ${seed}: records ${recs(c)}, op 5 ${o.r?.code ?? "ok"}, left ${usd(c.F(c.p.lp)!.capital)}`); }
+  }
+  check("RANDOM.strangers-close-all-and-the-creator-gets-everything [RED]", bad === 0 && seats > 0, `markets ${FROM} to ${TO}, ${seats} seats, ${bad} not emptied, ${wound} ended early by a debt, most rounds ${rounds}, paid out ${usd(paid)}; refusals on the way: ${[...codes].map(([a, b]) => `${a} x${b}`).join(", ") || "none"}`); check("RANDOM.nobody-opened-after-the-end [RED]", opened === 0, `${opened} did`);
+});
+void MAX; finish("creator-lock");

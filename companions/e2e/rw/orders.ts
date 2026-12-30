@@ -284,7 +284,7 @@ section("norec", () => { for (const [name, rec] of [["covered", null], ["uncover
 // ---- the end of a market: the pool takes all its money although records are left; and a market's minimum age does not wrap ----
 section("ends", () => {
   const W = new OrderWorld(), p = W.user(20_000n * U, {}, {}, 100n * U), lp = p.l.creator, dest = W.token(lp.publicKey, 0n), out = (amount: bigint) => W.send(rc.lpWithdraw(W.rc, { cfg: p.rcfg, percolator: W.core, dex: W.dex, lpPortfolio: p.lp, rcPda: p.rcPda, lpAuth: lp.publicKey, destTok: dest, mint: W.mint, vault: W.vault, tokenProgram: TOKEN, market: W.mkt(p), amount }), [lp]), claim = (k: PublicKey) => { if (W.held(k).length) W.must(W.claimIx(W.mkt(p), k)); };
-  W.donate(24, W.mkt(p), 1_000n); const s = Array.from({ length: 4 }, () => W.sit(p, 500n * U)); s.forEach((x, i) => ok(`ENDS.open-${i}`, W.fast(x, { buys: i % 2 === 0, qty: U }, { px: 100n * U })));
+  W.beforeLock(p.rcfg); W.donate(24, W.mkt(p), 1_000n); const s = Array.from({ length: 4 }, () => W.sit(p, 500n * U)); s.forEach((x, i) => ok(`ENDS.open-${i}`, W.fast(x, { buys: i % 2 === 0, qty: U }, { px: 100n * U })));
   check("ENDS.pool-is-flat", W.size(p, { pfl: p.lp }) === 0n); no("ENDS.live-market-keeps-the-money", out(W.money(p.lp)), rc.RERR.recordsOpen); ok("ENDS.one-more", W.fast(s[0], { buys: true, qty: U }, { px: 100n * U }));
   W.wait(5_000); W.must(W.windDownIx(W.mkt(p))); 
   for (const k of [...s.map((x) => x.pfl), p.lp]) W.must([W.refreshOf(k), W.clearIx(W.mkt(p), k)]); W.must(W.resolveIx(W.mkt(p))); claim(p.lp); check("ENDS.records-are-left", s.every((x) => W.recOf(p, x.pfl) !== 0n)); const all = W.money(p.lp); ok("ENDS.pool-takes-all", out(all)); check("ENDS.all-of-it", W.money(p.lp) === 0n && all > 0n);
