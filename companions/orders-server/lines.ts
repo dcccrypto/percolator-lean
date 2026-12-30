@@ -23,7 +23,7 @@ export class Lines {
     w.on("close", () => next(l.heard > 0 && now() - l.up > 10_000)); w.on("error", () => { if (!l.up) next(false); }); // one that never opened says only this
     // web3.js hears of no refusal: it gets a number that no node gives (below 0), and lets go of the subscription when we do
     w.call = async (method: string, args: any[], ...rest: any[]) => {
-      if (/Unsubscribe$/.test(method) && args[0] < 0) return true; if (!/Subscribe$/.test(method)) return call(method, args, ...rest); const id = nameOf(method, args);
+      if (/Unsubscribe$/.test(method)) { if (args[0] >= 0) try { await call(method, args, ...rest); } catch { /* the socket is closing and it ends with it, or the node knows nothing of it: web3.js would ask again at once, for ever, and no timer would run */ } return true; } if (!/Subscribe$/.test(method)) return call(method, args, ...rest); const id = nameOf(method, args);
       try { const y = await call(method, args, ...rest), n = l.subs.get(id); if (n) { n.on = now(); n.first ||= n.on; } return y; }
       catch (e: any) { if (e instanceof Error) { await new Promise((ok) => setTimeout(ok, 50)); throw e; } /* the socket is closing: web3.js would ask again without a pause until it is told so */ this.no(l, id, String(e?.message ?? e)); return --this.never; }
     };
