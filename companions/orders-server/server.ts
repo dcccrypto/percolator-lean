@@ -265,8 +265,8 @@ function post() {
     }
   }
 }
-/** After the news of a fill (`processed`) the cluster may still drop its block, and nobody says so. Measured on devnet (30 Dec): one fill in a hundred; always the four slots of one leader; a node says `processed` until it has seen the other branch, 1.6 s later, and then the fill has another 1.6 s in which it can land. A good fill is `confirmed` after 0.5 s, 0.8 at most. So the node is asked for all fills whose news is LOOK_FROM old, in one question; two wait for an answer at most */
-let looks = 0; const LOOK_MS = 500, LOOK_FROM = 550, /** not confirmed when it was asked so long after the news: it is in trouble */ GOOD_MS = 900, /** no such answer so long after the news: it is posted again without one */ BLIND_MS = 1300;
+/** After the news of a fill (`processed`) the cluster may still drop its block, and nobody says so. Measured on devnet (30 Dec): one fill in a hundred; always the four slots of one leader; a node says `processed` until it has seen the other branch, 1.6 s later, and then the fill has about one second more in which it can land. A good fill is `confirmed` after 0.5 s, 0.8 at most. So the node is asked for all fills whose news is LOOK_FROM old, in one question; two wait for an answer at most */
+let looks = 0; const LOOK_MS = 500, LOOK_FROM = 550, /** not confirmed when it was asked so long after the news: it is in trouble */ GOOD_MS = 900, /** not confirmed as far as is known here, so long after the news: it is posted again, whatever the reason. (A fill can land until about 2.7 s after its news, a dropped leader takes up to 1.6 s of them, and the relay lets it through once a second: so at 1 s and at 2 s) */ BLIND_MS = 950;
 setInterval(() => { const l = [...posts].filter((p) => p.hit && now() - p.news >= LOOK_FROM).slice(-256).map((p) => ({ p, sig: p.hit! })); if (!l.length || looks >= 2) return; looks++; const at = now(); ask.getSignatureStatuses(l.map((x) => x.sig)).then((st) => l.forEach((x, i) => posts.has(x.p) && x.p.said!(st.value[i], at, x.sig))).catch((e) => log("does it stand:", e.message)).finally(() => looks--); }, LOOK_MS);
 /** Both signers send it, again and again, as long as it can land. After the news of it they wait: `confirmed` ends this without another post (the relay has no calls to spare). In trouble it is posted once a second (the relay lets no more through), and like one that never went */
 function launch(id: string, tx: VersionedTransaction, f: Fill) {
@@ -393,29 +393,29 @@ async function byTrader(id: string, code: number, sig: string): Promise<boolean>
   }
 }
 /** The last slot of an order has passed: whoever waits hears yes or no now, within `LAST_MS`, however slow the node is and however many fills were sent. The news of its fill may be missing, so the node is asked what became of them all */
-const LAST_MS = 1200, UNKNOWN = new No("over", "its last slot has passed, and the chain has not said yet what became of it: look at the position");
-/** the seat, read after the last slot of this order, has not used its number */
-const unused = (s: Signed) => BigInt(acc.get(s.o.seat.toBase58())?.at ?? 0) > s.o.lastSlot && seqNow(s.o.seat) <= s.o.seq;
+const LAST_MS = 1600, UNKNOWN = new No("over", "its last slot has passed, and the chain has not said yet what became of it: look at the position");
+/** Has the seat used the number of this order, as of a confirmed block after its last slot? Nobody hears "nothing was filled" on less: whoever hears it orders again, and the newest block may be dropped for one with the fill in it. undefined: the node does not say yet */
+async function usedAtEnd(s: Signed): Promise<boolean | undefined> {
+  if (seatsAsked >= (s.o.reduceOnly ? SEATS : SEATS_TO_OPEN) || !mayEnd()) return; seatsAsked++; const x = await ask.getMultipleAccountsInfoAndContext([s.o.seat], { commitment: "confirmed", dataSlice: { offset: 0, length: ord.SEAT_SIZE + 1 } }).catch((e) => { log("read at the end:", e.message); return null; }).finally(() => seatsAsked--);
+  const a = x?.value[0]; return !x || !a || !isSeat(a as any) || BigInt(x.context.slot) <= s.o.lastSlot ? undefined : ord.seatFields(rc, a as any).seq > s.o.seq;
+}
 async function lastWord(id: string) {
   const j = jobs.get(id)!, end = now() + LAST_MS, by = <T>(p: Promise<T>) => Promise.race([p.catch(() => undefined), sleep(Math.max(0, end - now())).then(() => undefined)]); j.last = true; const s = j.s!, sigs = [...j.sigs].slice(-200), whole = (sig: string) => by(fate(() => ask.getTransaction(sig, { commitment: "confirmed", maxSupportedTransactionVersion: 0 }))), good = (x: { err: any }) => (x.err ? 1 : 0);
   // Nothing was filled: only the seat says so, as it was after the last slot, with the number unused. What a node does not know is no answer: it may be behind the one that tells the slots here
-  const known = new Map<string, any>(), at_once = new Map<string, ReturnType<typeof whole>>(), free = () => unused(s), more = () => !j.over && now() < end;
-  const seat = (async () => { while (more() && !free()) { await by(seatAgain(j.m!, s, mayEnd)); if (!free()) await sleep(100); } })(), asked = (async () => { while (sigs.length && more()) {
+  const known = new Map<string, any>(); let used: boolean | undefined; const at_once = new Map<string, ReturnType<typeof whole>>(), more = () => !j.over && now() < end;
+  const seat = (async () => { await sleep(500); /* (no block after it is confirmed sooner) */ while (more() && used === undefined) { used = await by(usedAtEnd(s)); if (used === undefined) await sleep(300); } })(), asked = (async () => { while (sigs.length && more() && used !== false /* (then no fill of it is in the chain, whatever is said of one) */) {
     // first what the node knows, for all fills in one question; then the whole of those that it knows (the price is in there), the one that went through before the others
     // (while a place is left over, the whole of the newest fills is asked for at the same time: a slow node has time for one answer only)
     for (const sig of [...j.fills.keys()].reverse()) { if (fatesAsked >= FATES - 1) break; if (!at_once.has(sig) && !j.fell.has(sig)) at_once.set(sig, whole(sig).then((t) => { if (!t) at_once.delete(sig); return t; })); }
     const st = await by(stateOf(sigs, end)), l = sigs.flatMap((sig, i) => (st?.[i] && !j.fell.has(sig) ? [{ sig, err: st[i].err }] : [])).sort((x, y) => good(x) - good(y)); for (const x of l) known.set(x.sig, x.err);
-    for (const x of l.slice(0, FATES).map(({ sig }) => ({ sig, t: at_once.get(sig)?.then((t) => t ?? whole(sig)) ?? whole(sig) }))) { const t = await x.t; if (t?.meta && !j.over && !j.fell.has(x.sig)) landed(x.sig, t.meta.err, t.meta.logMessages ?? []); }
+    for (const x of l.slice(0, FATES).map(({ sig }) => ({ sig, t: at_once.get(sig)?.then((t) => t ?? whole(sig)) ?? whole(sig) }))) { const t = await x.t; if (t?.meta && !j.over && !j.fell.has(x.sig) && (t.meta.err || used !== false)) landed(x.sig, t.meta.err, t.meta.logMessages ?? []); }
     if (!j.over) await sleep(200); } })();
-  await Promise.all([seat, asked]); for (const [sig, err] of [...known].sort((x, y) => good({ err: x[1] }) - good({ err: y[1] }))) if (!j.over && !j.fell.has(sig)) landed(sig, err, []); /* (yes or no, and the node says no more) */ if (j.over) return; j.lost = true; if (seqNow(s.o.seat) > s.o.seq) return giveUp(id, new No("number", "this number is used: look at the position"), true);
-  if (!free()) return giveUp(id, UNKNOWN, true); if (!j.hush) return giveUp(id, new No("over", "its last slot has passed and nothing was filled"), true); j.over = true; say(id, { t: "failed", ...j.hush });
+  await Promise.all([seat, asked]); for (const [sig, err] of [...known].sort((x, y) => good({ err: x[1] }) - good({ err: y[1] }))) if (!j.over && !j.fell.has(sig) && (err || used !== false)) landed(sig, err, []); /* (yes or no, and the node says no more) */ if (j.over) return; j.lost = true; if (used || (used === undefined && seqNow(s.o.seat) > s.o.seq)) return giveUp(id, new No("number", "this number is used: look at the position"), true);
+  if (used === undefined) return giveUp(id, UNKNOWN, true); if (!j.hush) return giveUp(id, new No("over", "its last slot has passed and nothing was filled"), true); j.over = true; say(id, { t: "failed", ...j.hush });
 }
 /** The trader has heard "done", and nobody here knows that the fill was confirmed: its block may have been dropped. When the last slot of the order has passed, the node is asked, once a second for all. If it does not say `confirmed`, the seat is read as of a confirmed block after that slot: only when the number is unused there the trader hears that nothing was filled */
 async function undone(id: string, j: Job) {
-  const s = j.s!; for (let n = 0; n < 8; n++) {
-    await sleep(700); if (seatsAsked >= (s.o.reduceOnly ? SEATS : SEATS_TO_OPEN) || !mayEnd()) continue; seatsAsked++; const x = await ask.getAccountInfoAndContext(s.o.seat, { commitment: "confirmed", dataSlice: { offset: 0, length: ord.SEAT_SIZE + 1 } }).catch(() => null).finally(() => seatsAsked--);
-    if (!x?.value || !isSeat(x.value as any) || BigInt(x.context.slot) <= s.o.lastSlot) continue; if (ord.seatFields(rc, x.value as any).seq > s.o.seq) return; log("filled, dropped, not filled again:", id); return say(id, { t: "no", code: "over", why: "the cluster dropped the block of its fill, and it did not land again: nothing was filled", never: false, by: me });
-  }
+  for (let n = 0; n < 8; n++) { await sleep(700); const used = await usedAtEnd(j.s!); if (used) return; if (used === undefined) continue; log("filled, dropped, not filled again:", id); return say(id, { t: "no", code: "over", why: "the cluster dropped the block of its fill, and it did not land again: nothing was filled", never: false, by: me }); }
 }
 setInterval(() => { const l = [...jobs].filter(([, j]) => j.doubt && !j.checked && j.s && j.hit && slot > j.s.o.lastSlot + 2n).slice(0, 255); if (!l.length) return; l.forEach(([, j]) => (j.checked = true));
   stateOf(l.map(([, j]) => j.hit!), now() + 5000).then((st) => l.forEach(([id, j], i) => { if (!st) { j.checked = false; return; } /* (no answer: with the next ones) */ const x = st[i]; if (x && !x.err && /^(confirmed|finalized)$/.test(x.confirmationStatus ?? "")) j.doubt = false; else undone(id, j).catch((e) => log("undone:", e.message)).finally(() => (j.doubt = false)); })); }, 1000);
