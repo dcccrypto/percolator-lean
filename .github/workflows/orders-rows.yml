@@ -55,8 +55,8 @@ jobs:
           B="../../node_modules/.bin/esbuild --bundle --platform=node --format=esm --packages=external --log-level=warning"
           git fetch -q --depth 1 origin 6015f0436fe2 2>/dev/null || git fetch -q --unshallow; git show 6015f0436:companions/orders-relay/relay.mjs > relay-live.mjs
           (cd ../.. && node_modules/.bin/esbuild orders-server/server.ts --bundle --platform=node --format=esm --packages=external --log-level=warning --outfile=e2e/rw/orders-new.mjs)
-          git show 6015f0436:companions/orders-server/server.ts > /dev/null; mkdir -p /tmp/s35; git -C "$GITHUB_WORKSPACE" archive 6015f0436 companions/orders-server | tar x -C /tmp/s35; cp -r /tmp/s35/companions/orders-server ../../orders-server-35; (cd ../.. && node_modules/.bin/esbuild orders-server-35/server.ts --bundle --platform=node --format=esm --packages=external --log-level=warning --outfile=e2e/rw/orders-live.mjs)
-          $B ../../orders-relay/relay.mjs --outfile=relay-slim.mjs
+          git show 6015f0436:companions/orders-server/server.ts > /dev/null; mkdir -p /tmp/s35; git -C "$GITHUB_WORKSPACE" archive 6015f0436 companions | tar x -C /tmp/s35; ln -s "$GITHUB_WORKSPACE/companions/node_modules" /tmp/s35/companions/node_modules; (cd /tmp/s35/companions && node_modules/.bin/esbuild orders-server/server.ts --bundle --platform=node --format=esm --packages=external --log-level=warning --outfile="$GITHUB_WORKSPACE/companions/e2e/rw/orders-live.mjs")
+          (cd ../.. && node_modules/.bin/esbuild orders-relay/relay.mjs --bundle --platform=node --format=esm --packages=external --log-level=warning --outfile=e2e/rw/relay-slim.mjs)
           sha256sum gateway-live.mjs gpa-complete.mjs relay-live.mjs relay-slim.mjs orders-live.mjs orders-new.mjs | tee /tmp/files.txt
           grep -q '^8e38783c' /tmp/files.txt; grep -q '^2858372d' /tmp/files.txt; grep -q '^0e3c4e65' /tmp/files.txt; grep -q '^e4ade5a7.*orders-live' /tmp/files.txt
       - name: Core source (the scenes read its records)
@@ -102,8 +102,8 @@ jobs:
           B="../../node_modules/.bin/esbuild --bundle --platform=node --format=esm --packages=external --log-level=warning"
           git fetch -q --depth 1 origin 6015f0436fe2 2>/dev/null || git fetch -q --unshallow; git show 6015f0436:companions/orders-relay/relay.mjs > relay-live.mjs
           (cd ../.. && node_modules/.bin/esbuild orders-server/server.ts --bundle --platform=node --format=esm --packages=external --log-level=warning --outfile=e2e/rw/orders-new.mjs)
-          git show 6015f0436:companions/orders-server/server.ts > /dev/null; mkdir -p /tmp/s35; git -C "$GITHUB_WORKSPACE" archive 6015f0436 companions/orders-server | tar x -C /tmp/s35; cp -r /tmp/s35/companions/orders-server ../../orders-server-35; (cd ../.. && node_modules/.bin/esbuild orders-server-35/server.ts --bundle --platform=node --format=esm --packages=external --log-level=warning --outfile=e2e/rw/orders-live.mjs)
-          $B ../../orders-relay/relay.mjs --outfile=relay-slim.mjs
+          git show 6015f0436:companions/orders-server/server.ts > /dev/null; mkdir -p /tmp/s35; git -C "$GITHUB_WORKSPACE" archive 6015f0436 companions | tar x -C /tmp/s35; ln -s "$GITHUB_WORKSPACE/companions/node_modules" /tmp/s35/companions/node_modules; (cd /tmp/s35/companions && node_modules/.bin/esbuild orders-server/server.ts --bundle --platform=node --format=esm --packages=external --log-level=warning --outfile="$GITHUB_WORKSPACE/companions/e2e/rw/orders-live.mjs")
+          (cd ../.. && node_modules/.bin/esbuild orders-relay/relay.mjs --bundle --platform=node --format=esm --packages=external --log-level=warning --outfile=e2e/rw/relay-slim.mjs)
           sha256sum gateway-live.mjs gpa-complete.mjs relay-live.mjs relay-slim.mjs orders-live.mjs orders-new.mjs | tee /tmp/files.txt
           grep -q '^8e38783c' /tmp/files.txt; grep -q '^2858372d' /tmp/files.txt; grep -q '^0e3c4e65' /tmp/files.txt; grep -q '^e4ade5a7.*orders-live' /tmp/files.txt
       - name: Core source (the scenes read its records)
