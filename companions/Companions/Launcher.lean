@@ -1917,7 +1917,8 @@ def MIN_POOL_SHARES : UInt64 := 20 * InsuranceModule.DEAD_INS_SHARES
   requireKeyEq (AccountView.keyPtr lp) (AccountView.dataPtr rcfg + RcfgOff.lpPfl) LErr.badRiskCfg
   return lp
 
-/-- Op 2 (`Distribute`). The buffer's part goes to the buffer while the market is open and its pool has `MIN_POOL_SHARES`. Else, and with no
+/-- Op 2 (`Distribute`). The buffer's part goes to the buffer while its pool has `MIN_POOL_SHARES`, also after the market is resolved: anybody
+    resolves a market, so the status must not decide who gets the fees (Core takes money into the buffer then, if it has a key). Else, and with no
     pool for the liquidity's part: `splitProtocol`, `splitLiquidity`, `splitCreator`. A record without a liquidity part needs 13 accounts. -/
 def handleDistribute (input : Ptr) : SolanaM Unit := do
   let (n, cfg, _, progId) ← parseIxOnly input
@@ -1962,9 +1963,8 @@ def handleDistribute (input : Ptr) : SolanaM Unit := do
   let bb ← loadU64 rData RecOff.bufferBps
   let lb ← loadU64 rData RecOff.liquidityBps
   SolanaM.require (pb <= BPS_DEN && bb <= BPS_DEN - pb && lb <= BPS_DEN - pb - bb) LErr.badParams
-  let st ← loadU8 mData MktOff.status
   let held ← bufHeld bufPool mkt cData mData
-  let bufOk := held != 0 && (st == STATUS_ACTIVE || st == STATUS_WINDDOWN)
+  let bufOk := held != 0
   let lp ← if lb == 0 then pure mkt else lpOf n bufPool mkt cData rData
   let pAmt := splitProtocol a pb bb lb bufOk
   let bAmt := planBuffer a bb bufOk

@@ -39,7 +39,7 @@ const HELP: Readonly<Record<number, string>> = {
   200: "the maker takes no orders now",
   201: "the maker does not trade this market",
   505: "the last deposit has to stay for the pool's waiting time",
-  508: "the pool has lost everything: nothing can be put in",
+  508: "the pool has lost nearly everything: it takes money again when fees have come in, or when worthless shares were given up",
   509: "the receipt still holds shares",
   510: "a share costs more now than when the deposit was quoted: ask for a new quote",
   511: "a withdrawal from this pool has to be asked for first",
@@ -47,7 +47,7 @@ const HELP: Readonly<Record<number, string>> = {
   513: "the waiting time of the withdrawal is not over",
   514: "a withdrawal is asked for already",
   515: "the shares pay less now than when the payout was quoted: ask for a new quote",
-  516: "the shares are worth something: withdraw them",
+  516: "the shares are worth something, or fees wait for them: have the fees paid out first, then withdraw",
 };
 /** what a refusal with this number means for the user, or "" */
 export const errorHelp = (code: number): string => HELP[code] ?? "";
