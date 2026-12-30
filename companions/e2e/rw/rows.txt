@@ -1,6 +1,4 @@
-# How many seats a server holds when a line takes 1,000 subscriptions, as the paid node of today. (200 is the control: it has to go on today's servers)
-seats200-live PAID_MOST=1000 RATE=8x40 SEATS=200 RELAYFILE=relay-live.mjs
-seats400-live PAID_MOST=1000 RATE=8x40 SEATS=400 RELAYFILE=relay-live.mjs
-seats400-both PAID_MOST=1000 RATE=8x40 SEATS=400 RELAYFILE=relay-slim.mjs SERVERFILE=orders-new.mjs
-seats1000-both PAID_MOST=1000 RATE=8x40 SEATS=1000 RELAYFILE=relay-slim.mjs SERVERFILE=orders-new.mjs
-seats2000-both PAID_MOST=1000 RATE=8x40 SEATS=2000 RELAYFILE=relay-slim.mjs SERVERFILE=orders-new.mjs
+# The fault of 28 December for 45 s (accounts refused over http, subscriptions refused, lines cut), then 40 s in which the node is well: when do orders go again?
+dec28-live RATE=5x50,5x50 FAULT=15x45 RELAYFILE=relay-live.mjs
+dec28-slim RATE=5x50,5x50 FAULT=15x45 RELAYFILE=relay-slim.mjs
+dec28-both RATE=5x50,5x50 FAULT=15x45 RELAYFILE=relay-slim.mjs SERVERFILE=orders-new.mjs
