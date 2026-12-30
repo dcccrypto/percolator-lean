@@ -355,6 +355,7 @@ await run("ticks", async () => { // the feed of three nodes: a price comes 2 to 
   } finally { sides = null; }
 });
 await run("unknown", async () => { // (aw2-fixes-1225-01) an order that one server passes on, for a seat that the other one has never seen: also a close
+  check("FAULT.servers-unknown", false, "planted fault in servers-6");
   for (const [name, a] of [["open", {}], ["close", CLOSE]] as [string, Partial<ord.Order>][]) { const s: Seat = W.sit(p, 5_000n * U); if (name === "close") { const r = W.fast(s, { buys: true, qty: 2n * U }, { px }); if (!r.ok) throw new Error(`seed ${r.code}`); } await sleep(300); const n = seqOf(s), m = make(s, a); give([0], m); const ms = await filled(s, n); check(`SRV.unknown-seat-${name}-that-came-to-one-server`, ms >= 0 && ms < 1500, `${ms} ms: ${why(m.id)}`); }
 });
 /** a new seat buys and closes; what both fills cost against the price, in bps, and how many of them the hacked server led */

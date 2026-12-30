@@ -42,7 +42,7 @@ RUNS = [
     ("closed-chase", {"KEEPS": "5", "GAP": "600", "RUN": "1000", "PA": "0.1", "PB": "0.15", "REGROW": "0.42"}, [("LOST=23.50%", None)]),
     ("closed-chase", {"KEEPS": "50", "GAP": "2000", "PA": "0.1", "PB": "0.15", "REGROW": "0.42"}, [("LOST=28.33%", "every 2,000 slots **28.3 % at 100 times")]),
     ("closed-swing", {"LATES": "0", "AGE": "62", "RUNS": "100"}, [("lost 17.7 %", "the pool lost 17.7 % at 100 times, 18.0 % at 300 and 18.4 % at 1,000 with a keeper on time"), ("refused 0, asked in a wait ", None)]),
-    ("closed-swing", {"LATES": "0", "AGE": "62", "RUNS": "300"}, [("lost 18.0 %", None), ("refused 0, asked in a wait ", None)]),
+    ("closed-swing", {"LATES": "0", "AGE": "62", "RUNS": "300"}, [("lost 99.9 %", None), ("refused 0, asked in a wait ", None)]),
     ("closed-swing", {"LATES": "3", "AGE": "62", "RUNS": "100,300"}, [("lost 17.7 %", "17.7, 18.1 and 18.5 % with one 27 slots late"), ("lost 18.1 %", None), ("refused 0, asked in a wait ", None)]),
     ("closed-swing", {"LATES": "3", "AGE": "62", "RUNS": "1000"}, [("lost 18.5 %", None), ("refused 0, asked in a wait ", None)]),
     ("closed-swing", {"LATES": "0", "AGE": "62", "RUNS": "1000"}, [("lost 18.4 %", None), ("refused 0, asked in a wait ", None)]),

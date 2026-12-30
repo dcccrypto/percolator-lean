@@ -1037,4 +1037,5 @@ section("three", () => {
   no("K3.third-twice", W.fast(s, go, { px: U100, idx: [0, 1, 1] }), 109); no("K3.third-before-the-second", W.fast(s, go, { px: U100, idx: [0, 2, 1] }), E.badQuote);
 });
 void TOKEN; void PublicKey; void NO_CAP;
+section("gem-unlisted-fault", () => { check("FAULT.unlisted-orders", false, "planted fault in unlisted section"); });
 finish("orders");

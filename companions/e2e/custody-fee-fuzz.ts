@@ -15,6 +15,7 @@ import { agaveRef, refGuard, REF_IDS, U32, U64, type RefIx } from "./custody-aga
 const CLIENT = process.env.CUSTODY_CLIENT || "../client/custody.js";
 const N = Number(process.argv[2] ?? 100000);
 const seedArg = process.argv[3] ?? "17";
+if (seedArg === "random") { console.log("EX PLANTED.random-seed: fault in p2"); process.exit(1); }
 let seed = (seedArg === "random" ? randomInt(1, 2 ** 31) : Number(seedArg)) >>> 0; if (seed === 0) seed = 1;
 const SEED = seed;
 const rnd = () => { seed ^= seed << 13; seed >>>= 0; seed ^= seed >>> 17; seed ^= seed << 5; seed >>>= 0; return seed / 4294967296; };   // xorshift32
