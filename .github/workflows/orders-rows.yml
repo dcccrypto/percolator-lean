@@ -3,7 +3,7 @@
 name: orders-rows
 on:
   push:
-    branches: ['rw/orders-slim-rows']
+    branches: ['rw/orders-slim-rows*']
 permissions:
   contents: read
   actions: read
