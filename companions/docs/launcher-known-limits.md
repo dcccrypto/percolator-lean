@@ -43,7 +43,7 @@ of `Companions/Launcher.lean` still describes the build for the earlier Core (it
    Money that somebody gives to the buffer directly, before the first deposit, does stay there for good.
    **A buffer pool that is not this market's gets nothing and cannot be verified.** The pool's address says only the market's key and the waits, and a key can be used again: first for a market on another dex, or for an older one on ours.
    `Activate` (911) and `Distribute` compare dex, Core, coin, market key and market number (`LauncherVerify.bufOurs_ok`, rows `FP` of `e2e/litesvm/foreignpool.ts`). The Launcher 94a559c2 did not: with it such a market could be verified, and its buffer's part was lost.
-   **A market whose buffer ever got money can be resolved but not closed** (Core wants an empty buffer, 119): the creator does not get the rent of the market account back. Anybody can do that to him with a gift of $0.000001, also when no pool was made.
+   **A market whose buffer ever got money can be resolved but not closed** (Core wants an empty buffer, 119): the creator does not get the rent of the market account back. Anybody can do that to him with a gift of $0.000001, also when no pool was made, and also after the market is resolved.
    **The market's status does not matter**: also a resolved market pays the buffer's part to those who have a stake (`e2e/litesvm/bufferend.ts`, BE1). Until the Launcher 3d3419e8 it did not, and
    whoever resolved a market before its fees were paid out sent the stakers' part to the creator; he could do both in one transaction. It needs a Core that takes money into the buffer of a resolved market.
 8. **Anyone may call `Distribute`, and it pays all shares or none.** A stranger can pay for it; the destination accounts are checked, so the caller
@@ -54,8 +54,8 @@ of `Companions/Launcher.lean` still describes the build for the earlier Core (it
    What the waits do not stop:
    (a) somebody deposits while fees wait, calls `Distribute`, requests at once and leaves after the wait with his part of those fees; meanwhile a loss would hit him too.
    The less often `Distribute` is called, the more there is to take.
-   (b) A request does not expire. Whoever has waited it out can leave at any moment, also just before a loss that he sees coming. While he waits he earns nothing: his payout is
-   capped at what the shares were worth when he asked. The rest goes to those who stay. If nobody stays, it belongs to nobody, for good, and one share is then so dear that the pool earns nothing until somebody has put in about
+   (b) A request does not expire. Whoever has waited it out can leave at any moment, also just before a loss that he sees coming. While he waits he earns nothing new: his payout is
+   capped at what the shares and their part of the waiting fees were worth when he asked (`e2e/litesvm/bufferend.ts`, BE4). The rest goes to those who stay. If nobody stays, it belongs to nobody, for good, and one share is then so dear that the pool earns nothing until somebody has put in about
    19 times what was left behind ($120 in a review test: about $2,300). A deposit that stays prevents it (row `PW7.the-rest-has-an-owner`). For the devnet launch we put $1 of ours into each new pool; no program does it, so look whether a
    pool has it.
    (c) Markets made by a Launcher from before this rule keep their pool without waits.
