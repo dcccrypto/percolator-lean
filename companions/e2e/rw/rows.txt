@@ -1,6 +1,6 @@
-# How many seats a server holds. Today's is full at about 245. (200 is the control)
-seats200-live RATE=8x40 SEATS=200 RELAYFILE=relay-live.mjs
-seats400-live RATE=8x40 SEATS=400 RELAYFILE=relay-live.mjs
-seats400-both RATE=8x40 SEATS=400 RELAYFILE=relay-slim.mjs SERVERFILE=orders-new.mjs
-seats1000-both RATE=8x40 SEATS=1000 RELAYFILE=relay-slim.mjs SERVERFILE=orders-new.mjs
-seats2000-both RATE=8x40 SEATS=2000 RELAYFILE=relay-slim.mjs SERVERFILE=orders-new.mjs
+# How many seats a server holds when a line takes 1,000 subscriptions, as the paid node of today. (200 is the control: it has to go on today's servers)
+seats200-live PAID_MOST=1000 RATE=8x40 SEATS=200 RELAYFILE=relay-live.mjs
+seats400-live PAID_MOST=1000 RATE=8x40 SEATS=400 RELAYFILE=relay-live.mjs
+seats400-both PAID_MOST=1000 RATE=8x40 SEATS=400 RELAYFILE=relay-slim.mjs SERVERFILE=orders-new.mjs
+seats1000-both PAID_MOST=1000 RATE=8x40 SEATS=1000 RELAYFILE=relay-slim.mjs SERVERFILE=orders-new.mjs
+seats2000-both PAID_MOST=1000 RATE=8x40 SEATS=2000 RELAYFILE=relay-slim.mjs SERVERFILE=orders-new.mjs
