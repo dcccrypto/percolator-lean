@@ -28,7 +28,7 @@ export class Posts {
   /** what the chain says of a fill: confirmed, or refused in a confirmed block */
   confirmed(sig, err) { const x = this.fills.get(sig); if (!x || x.over) return; x.over = true; this.n[err ? "refused" : "confirmed"]++; }
   /** the node was asked: it knows the fill, or it does not (then it has lost it, or never had it) */
-  status(sig, s) { const x = this.fills.get(sig); if (!x || !x.sent) return; if (s && (s.confirmationStatus === "confirmed" || s.confirmationStatus === "finalized")) return this.confirmed(sig, s.err); x.known = !!s; x.lost = !s && this.now() - x.last > 800; }
+  status(sig, s) { const x = this.fills.get(sig); if (!x || !x.sent) return; if (s && (s.confirmationStatus === "confirmed" || s.confirmationStatus === "finalized")) return this.confirmed(sig, s.err); x.known = !!s; if (s) x.lost = x.missing = false; else if (this.now() - x.last > 800) x.lost = x.missing = true; /* stays so over the next posts, until the node knows it: they may fall into the same dropped blocks, and at 0.24 s a slot there is no time to ask first */ }
   /** the post did not reach the node: it goes again soon */
   failed(sig) { const x = this.fills.get(sig); if (!x || x.over) return; x.fails = (x.fails ?? 0) + 1; if (x.fails <= 3) { x.lost = true; x.failed = this.now(); } }
   alive(x, t) { return !x.over && t - x.wanted < WANTED && !(this.slot && x.slot && this.slot > x.slot + LIFE); }
@@ -58,7 +58,7 @@ export class Posts {
       if (t - (x.sent === 1 ? x.sentAt : x.last) >= (x.sent === 1 ? AGAIN : EVERY) && (!again || x.sent < again.sent || (x.sent === again.sent && x.last < again.last))) again = x;
     }
     if (this.reads.length && (!first || this.turn % 4 === 3)) { this.turn++; const r = this.reads.shift(); r.ok(); return { read: true }; }
-    const go = (x, why) => { this.turn++; x.sent++; x.last = t; x.sentAt ??= t; x.lost = false; x.failed = undefined; this.n[why]++; return { fill: x, why }; };
+    const go = (x, why) => { this.turn++; x.sent++; x.last = t; x.sentAt ??= t; x.lost = !!x.missing; x.failed = undefined; this.n[why]++; return { fill: x, why }; };
     if (first) { if (first.seat) this.seats.set(first.seat, [...(this.seats.get(first.seat) ?? []), t]); return go(first, "first"); } if (lost) return go(lost, "lost"); if (again && this.room > RESERVE) return go(again, "again");
   }
   clean() { const t = this.now(); for (const [k, x] of this.fills) if (t - x.wanted > KEEP) this.fills.delete(k); for (const [k, x] of this.orders) if (t - x.at > KEEP) this.orders.delete(k); for (const k of this.seats.keys()) if (!this.had(k, t)) this.seats.delete(k); }
