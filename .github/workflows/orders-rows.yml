@@ -50,15 +50,15 @@ jobs:
       - name: The files under test
         working-directory: companions/e2e/rw
         run: |
-          set -e; (cd ../../../elfs && grep -E 'risk_controller|long_tail_vault|feed_relay' ../companions/ci/rw-elfs.sha256 | sha256sum -c && grep percolator.so ../companions/ci/rw-core-elfs.sha256 | sed 's#build/##' | sha256sum -c)
+          set -eo pipefail; (cd ../../../elfs && grep -E 'risk_controller|long_tail_vault|feed_relay' ../companions/ci/rw-elfs.sha256 | sha256sum -c && grep percolator.so ../companions/ci/rw-core-elfs.sha256 | sed 's#build/##' | sha256sum -c)
           for f in gateway gpa-complete; do curl -sSfL --retry 5 "https://raw.githubusercontent.com/dcccrypto/percolator-infra/$INFRA/images/rpc-gateway/$f.mjs" -o $f.mjs; done; mv gateway.mjs gateway-live.mjs
           B="../../node_modules/.bin/esbuild --bundle --platform=node --format=esm --packages=external --log-level=warning"
           git fetch -q --depth 1 origin 6015f0436fe2 2>/dev/null || git fetch -q --unshallow; git show 6015f0436:companions/orders-relay/relay.mjs > relay-live.mjs
           (cd ../.. && node_modules/.bin/esbuild orders-server/server.ts --bundle --platform=node --format=esm --packages=external --log-level=warning --outfile=e2e/rw/orders-new.mjs)
-          git show 6015f0436:companions/orders-server/server.ts > /dev/null; mkdir -p /tmp/s35 && git archive 6015f0436 companions/orders-server companions/client companions/core2 | tar x -C /tmp/s35 && cp -r /tmp/s35/companions/orders-server ../../orders-server-35 && (cd ../.. && node_modules/.bin/esbuild orders-server-35/server.ts --bundle --platform=node --format=esm --packages=external --log-level=warning --outfile=e2e/rw/orders-live.mjs)
+          git show 6015f0436:companions/orders-server/server.ts > /dev/null; mkdir -p /tmp/s35; git -C "$GITHUB_WORKSPACE" archive 6015f0436 companions/orders-server | tar x -C /tmp/s35; cp -r /tmp/s35/companions/orders-server ../../orders-server-35; (cd ../.. && node_modules/.bin/esbuild orders-server-35/server.ts --bundle --platform=node --format=esm --packages=external --log-level=warning --outfile=e2e/rw/orders-live.mjs)
           $B ../../orders-relay/relay.mjs --outfile=relay-slim.mjs
           sha256sum gateway-live.mjs gpa-complete.mjs relay-live.mjs relay-slim.mjs orders-live.mjs orders-new.mjs | tee /tmp/files.txt
-          grep -q '^8e38783c' /tmp/files.txt; grep -q '^2858372d' /tmp/files.txt; grep -q '^0e3c4e65' /tmp/files.txt
+          grep -q '^8e38783c' /tmp/files.txt; grep -q '^2858372d' /tmp/files.txt; grep -q '^0e3c4e65' /tmp/files.txt; grep -q '^e4ade5a7.*orders-live' /tmp/files.txt
       - name: Core source (the scenes read its records)
         run: git init -q src/percolator-lean-a653dcf && git -C src/percolator-lean-a653dcf fetch -q --depth 1 https://github.com/dcccrypto/percolator-lean 1dad92c45ed619ce894e63ff5b96c180ad720ea4 && git -C src/percolator-lean-a653dcf checkout -q FETCH_HEAD && mkdir -p src/percolator-lean-a653dcf/build && mkdir -p companions/build && cp elfs/*.so src/percolator-lean-a653dcf/build/ && cp elfs/*.so companions/build/
       - name: Row
@@ -71,7 +71,7 @@ jobs:
           mkdir -p /tmp/out; export OUT=/tmp/out/$NAME.jsonl HAND=evening ONLY=node-hand THREE=1 PAID_MOST=5000 SERVER=orders-server/server.ts MARKETS=127 SEATS=150 SLOTMS=240 LAND=400 SURE=3 DROP=0 LASTS=60000 SUITE=orders-evening SERVERFILE=orders-live.mjs
           for kv in $ROW_ENV; do export "$kv"; done; [ "$DROP" = 0 ] && export DROP=
           (while sleep 1; do cat /proc/net/tcp /proc/net/tcp6 | awk '$4=="06"{w++} $4=="01"{o++} END{print systime(), w+0, o+0}'; done > $OUT.ports) & p=$!
-          timeout 900 e2e/rw/run.sh $SUITE > $OUT.log 2>&1 && r=0 || r=$?; kill $p; tail -5 $OUT.log | cut -c1-600; cp /tmp/files.txt /tmp/out/; echo "rc $r"
+          timeout -k 5 240 e2e/rw/run.sh $SUITE > $OUT.log 2>&1 && r=0 || r=$?; kill $p; tail -5 $OUT.log | cut -c1-600; cp /tmp/files.txt /tmp/out/; echo "rc $r"
           echo "most connections waiting / open: $(awk '{if($2>w)w=$2; if($3>o)o=$3} END{print w, o}' $OUT.ports)" | tee -a $OUT.sum
           python3 -I e2e/rw/rowsum.py $OUT | tee -a $OUT.sum; grep -q '"scene":"evening"\|"scene":"fight' $OUT
       - uses: actions/upload-artifact@v4
@@ -97,15 +97,15 @@ jobs:
       - name: The files under test
         working-directory: companions/e2e/rw
         run: |
-          set -e; (cd ../../../elfs && grep -E 'risk_controller|long_tail_vault|feed_relay' ../companions/ci/rw-elfs.sha256 | sha256sum -c && grep percolator.so ../companions/ci/rw-core-elfs.sha256 | sed 's#build/##' | sha256sum -c)
+          set -eo pipefail; (cd ../../../elfs && grep -E 'risk_controller|long_tail_vault|feed_relay' ../companions/ci/rw-elfs.sha256 | sha256sum -c && grep percolator.so ../companions/ci/rw-core-elfs.sha256 | sed 's#build/##' | sha256sum -c)
           for f in gateway gpa-complete; do curl -sSfL --retry 5 "https://raw.githubusercontent.com/dcccrypto/percolator-infra/$INFRA/images/rpc-gateway/$f.mjs" -o $f.mjs; done; mv gateway.mjs gateway-live.mjs
           B="../../node_modules/.bin/esbuild --bundle --platform=node --format=esm --packages=external --log-level=warning"
           git fetch -q --depth 1 origin 6015f0436fe2 2>/dev/null || git fetch -q --unshallow; git show 6015f0436:companions/orders-relay/relay.mjs > relay-live.mjs
           (cd ../.. && node_modules/.bin/esbuild orders-server/server.ts --bundle --platform=node --format=esm --packages=external --log-level=warning --outfile=e2e/rw/orders-new.mjs)
-          git show 6015f0436:companions/orders-server/server.ts > /dev/null; mkdir -p /tmp/s35 && git archive 6015f0436 companions/orders-server companions/client companions/core2 | tar x -C /tmp/s35 && cp -r /tmp/s35/companions/orders-server ../../orders-server-35 && (cd ../.. && node_modules/.bin/esbuild orders-server-35/server.ts --bundle --platform=node --format=esm --packages=external --log-level=warning --outfile=e2e/rw/orders-live.mjs)
+          git show 6015f0436:companions/orders-server/server.ts > /dev/null; mkdir -p /tmp/s35; git -C "$GITHUB_WORKSPACE" archive 6015f0436 companions/orders-server | tar x -C /tmp/s35; cp -r /tmp/s35/companions/orders-server ../../orders-server-35; (cd ../.. && node_modules/.bin/esbuild orders-server-35/server.ts --bundle --platform=node --format=esm --packages=external --log-level=warning --outfile=e2e/rw/orders-live.mjs)
           $B ../../orders-relay/relay.mjs --outfile=relay-slim.mjs
           sha256sum gateway-live.mjs gpa-complete.mjs relay-live.mjs relay-slim.mjs orders-live.mjs orders-new.mjs | tee /tmp/files.txt
-          grep -q '^8e38783c' /tmp/files.txt; grep -q '^2858372d' /tmp/files.txt; grep -q '^0e3c4e65' /tmp/files.txt
+          grep -q '^8e38783c' /tmp/files.txt; grep -q '^2858372d' /tmp/files.txt; grep -q '^0e3c4e65' /tmp/files.txt; grep -q '^e4ade5a7.*orders-live' /tmp/files.txt
       - name: Core source (the scenes read its records)
         run: git init -q src/percolator-lean-a653dcf && git -C src/percolator-lean-a653dcf fetch -q --depth 1 https://github.com/dcccrypto/percolator-lean 1dad92c45ed619ce894e63ff5b96c180ad720ea4 && git -C src/percolator-lean-a653dcf checkout -q FETCH_HEAD && mkdir -p src/percolator-lean-a653dcf/build && mkdir -p companions/build && cp elfs/*.so src/percolator-lean-a653dcf/build/ && cp elfs/*.so companions/build/
       - name: Row
@@ -118,7 +118,7 @@ jobs:
           mkdir -p /tmp/out; export OUT=/tmp/out/$NAME.jsonl HAND=evening ONLY=node-hand THREE=1 PAID_MOST=5000 SERVER=orders-server/server.ts MARKETS=127 SEATS=150 SLOTMS=240 LAND=400 SURE=3 DROP=0 LASTS=60000 SUITE=orders-evening SERVERFILE=orders-live.mjs
           for kv in $ROW_ENV; do export "$kv"; done; [ "$DROP" = 0 ] && export DROP=
           (while sleep 1; do cat /proc/net/tcp /proc/net/tcp6 | awk '$4=="06"{w++} $4=="01"{o++} END{print systime(), w+0, o+0}'; done > $OUT.ports) & p=$!
-          timeout 900 e2e/rw/run.sh $SUITE > $OUT.log 2>&1 && r=0 || r=$?; kill $p; tail -5 $OUT.log | cut -c1-600; cp /tmp/files.txt /tmp/out/; echo "rc $r"
+          timeout -k 5 480 e2e/rw/run.sh $SUITE > $OUT.log 2>&1 && r=0 || r=$?; kill $p; tail -5 $OUT.log | cut -c1-600; cp /tmp/files.txt /tmp/out/; echo "rc $r"
           echo "most connections waiting / open: $(awk '{if($2>w)w=$2; if($3>o)o=$3} END{print w, o}' $OUT.ports)" | tee -a $OUT.sum
           python3 -I e2e/rw/rowsum.py $OUT | tee -a $OUT.sum; grep -q '"scene":"evening"\|"scene":"fight' $OUT
       - uses: actions/upload-artifact@v4
