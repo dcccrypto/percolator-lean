@@ -3,7 +3,7 @@
 use super::*;
 use crate::core_runtime_tests::sol_ix;
 use crate::new_market::{ix_new_market, Terms};
-use crate::world::{elf, number, size, World, PRICE, U};
+use crate::world::{elf, field, number, size, World, PRICE, U};
 
 // Bytes of a pool and of a receipt, and where their numbers are (`Percolator/Insurance/Impl/Records.lean`).
 const POOL_SIZE: usize = 168;
@@ -290,10 +290,52 @@ fn a_pool_that_lost_everything() {
     assert_eq!(p.cash(), 0);
     p.refused(p.request(p.shares()), &holder, "Custom(", "a request for nothing");
     let (all, total) = (p.shares(), p.word(p.pool, POOL_SHARES));
+    // fees wait in the market, and a part of them may come into the buffer: the shares are not given up
+    let quiet = p.w.svm.get_account(&mkt).unwrap();
+    let mut fees = quiet.clone();
+    let at = field("Market", "rewardAccrued").0;
+    for (waiting, held_up) in [(U, true), (total / all + 1, true), (1, false)] {
+        fees.data[at..at + 8].copy_from_slice(&waiting.to_le_bytes());
+        p.w.svm.set_account(mkt, fees.clone()).unwrap();
+        if held_up {
+            p.refused(p.forfeit(), &holder, "Custom(516)", "fees wait");
+        } else {
+            let before = p.w.svm.clone();
+            p.done(p.forfeit()); // less than one unit of them is for these shares
+            p.w.svm = before;
+        }
+    }
+    p.w.svm.set_account(mkt, quiet).unwrap();
     p.done(p.forfeit());
     assert_eq!((p.shares(), p.word(p.pool, POOL_SHARES)), (0, total - all));
     p.done(p.close());
     p.w.check();
+}
+
+/// One unit is left in the buffer. A share is worth less than a thousandth of a unit then, and the pool takes no deposit:
+/// a few dollars would bring the count of the shares to its end. (#431) It takes one again when money has come in.
+#[test]
+fn a_pool_with_one_unit_left() {
+    let mut p = Pool::new(Kind::Buffer, WAIT);
+    let (mkt, at) = (p.mkt, field("Market", "buffer").0);
+    let total = p.word(p.pool, POOL_SHARES);
+    let full = p.w.svm.get_account(&mkt).unwrap();
+    let who = Keypair::new();
+    let from = create_tok_acc(&mut p.w.svm, &p.w.mint, &who.pubkey(), 10 * U);
+    let receipt = create_prog_acc_kp(&mut p.w.svm, &p.ins, RECEIPT_SIZE);
+    let deposit = p.deposit(receipt.pubkey(), who.pubkey(), from, U);
+    for (left, opens) in [(1, false), (total / 1_000 - 1, false), (total / 1_000, true)] {
+        let mut lost = full.clone();
+        lost.data[at..at + 8].copy_from_slice(&left.to_le_bytes());
+        p.w.svm.set_account(mkt, lost).unwrap();
+        let sent = p.w.send(deposit.clone(), &[&receipt, &who]);
+        if opens {
+            sent.unwrap();
+        } else {
+            let error = sent.expect_err("a share is worth too little");
+            assert!(error.contains("Custom(508)"), "{error}");
+        }
+    }
 }
 
 /// Anybody can send SOL to the address of a pool before the pool is there. That does not stop it.
