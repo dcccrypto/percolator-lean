@@ -323,6 +323,7 @@ export function coSign(me: { /** the order as the other one has it: the trader m
   if (f.b !== me.idx || f.a === f.b || !me.keys[f.a]) throw new Error("sign: not for this server");
   if (f.pb !== e.px) throw new Error("sign: not the price given here"); if (tooOld(e.pxAt, me.now, me.m.oldest)) throw new Error("sign: the price has grown too old");
   if (f.cap > me.cap) throw new Error("sign: over the limit seen here");
+  if (!f.cap && opens(e.s.o, me.pos)) throw new Error("sign: no openings now"); // (the feed has said 0 since the order came)
   // the leader's own words must not spoil the fill either: the same bound as in `terms`, and nothing that the chain is sure to refuse
   if (!e.s.o.reduceOnly && f.cap * 2n < me.cap) throw new Error("sign: far under the limit seen here"); if (f.refreshTrader !== me.holds.trader || f.refreshPool !== me.holds.pool) throw new Error(UNLIKE);
   // a price is good for `FRESH_SLOTS` from the slot in which it came, not from the slot in which somebody asks: else he could wait and choose
