@@ -5,7 +5,7 @@
  * No clock and no socket in here: `now` comes from outside, and `next()` says what to send.
  */
 import bs58 from "bs58";
-export const AGAIN = 1200, EVERY = 400, /** a first post that has waited so long comes too late to land */ STALE = 1200, /** the servers hand a fill over each 150 ms, and each 900 ms after its news */ WANTED = 1000, /** slots that a fill can land in, less the one it needs */ LIFE = 9, RESERVE = 20, /** calls without an answer */ OWED = 20, /** the gateway ends a call by then */ GONE = 12_000, PROBE = 500, ASK = 400, KEEP = 10_000, MOST = 5_000;
+export const AGAIN = 1200, EVERY = 400, /** a first post that has waited so long comes too late to land */ STALE = 1200, /** the servers hand a fill over each 150 ms, and each 900 ms after its news */ WANTED = 1000, /** slots that a fill can land in, less the one it needs */ LIFE = 9, RESERVE = 20, /** calls without an answer */ OWED = 20, /** the gateway ends a call by then */ GONE = 12_000, PROBE = 500, ASK = 400, /** without a word for so long, a fill is worth a question. On devnet nine of ten are confirmed by then */ OVERDUE = 1000, /** what the node has lost goes this often while there is room */ SOON = 200, KEEP = 10_000, MOST = 5_000;
 const TAG = Buffer.from("PLORDER1");
 /** a transaction's name, and the seat and number of the order in it; undefined: not a transaction */
 export function nameOf(raw) {
@@ -32,9 +32,9 @@ export class Posts {
   /** the post did not reach the node: it goes again soon */
   failed(sig) { const x = this.fills.get(sig); if (!x || x.over) return; x.fails = (x.fails ?? 0) + 1; if (x.fails <= 3) { x.lost = true; x.failed = this.now(); } }
   alive(x, t) { return !x.over && t - x.wanted < WANTED && !(this.slot && x.slot && this.slot > x.slot + LIFE); }
-  /** fills that are overdue while there is little room: worth a question, at most each ASK ms */
+  /** fills that are overdue: one question for all of them, at most each ASK ms. What the node does not know stood in a dropped block, and has about a second left to land */
   question() {
-    const t = this.now(); if (t - this.asked < ASK || this.room >= this.burst / 2) return []; const v = [...this.fills.values()].filter((x) => x.sent && this.alive(x, t)); if (!v.some((x) => t - x.last >= 800 || t - x.sentAt >= AGAIN)) return [];
+    const t = this.now(); if (t - this.asked < ASK) return []; const v = [...this.fills.values()].filter((x) => x.sent && this.alive(x, t)); if (!v.some((x) => t - x.last >= OVERDUE || t - x.sentAt >= AGAIN)) return [];
     this.asked = t; return v.sort((a, b) => a.sentAt - b.sentAt).slice(0, 250).map((x) => x.sig);
   }
   /** a call has gone out; the function that it returns says that its answer is here */
@@ -54,7 +54,7 @@ export class Posts {
     let first, lost, again; for (const x of this.fills.values()) {
       if (!this.alive(x, t)) continue;
       if (!x.sent) { if (t - x.born > STALE && !x.second) { x.over = true; this.n.stale++; continue; } if (!x.second) { if (!first || this.before(x, first, t)) first = x; } else if (!lost || (x.close && !lost.close) || (x.close === lost.close && x.came < lost.at)) { lost = x; lost.at = x.came; } continue; }
-      if (x.lost && t - x.last >= (x.failed === undefined ? EVERY : 200)) { if (!lost || (x.close && !lost.close) || (x.close === lost.close && x.last < lost.at)) { lost = x; lost.at = x.last; } continue; }
+      if (x.lost && t - x.last >= (x.failed === undefined && this.room <= RESERVE ? EVERY : SOON)) { if (!lost || (x.close && !lost.close) || (x.close === lost.close && x.last < lost.at)) { lost = x; lost.at = x.last; } continue; }
       if (t - (x.sent === 1 ? x.sentAt : x.last) >= (x.sent === 1 ? AGAIN : EVERY) && (!again || x.sent < again.sent || (x.sent === again.sent && x.last < again.last))) again = x;
     }
     if (this.reads.length && (!first || this.turn % 4 === 3)) { this.turn++; const r = this.reads.shift(); r.ok(); return { read: true }; }
