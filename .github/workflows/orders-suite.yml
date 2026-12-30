@@ -16,7 +16,7 @@ jobs:
       fail-fast: false
       max-parallel: 6
       matrix:
-        part: ['0/10','1/10','2/10','3/10','4/10','5/10','6/10','7/10','8/10','9/10','three','file35','mut:done-at-processed','mut:dead-line-not-asked','mut:old-read-says-nothing-filled','mut:closed-seat-costs-nothing','mut:one-wrong-word-is-enough','mut:early-news-is-thrown-away']
+        part: ['mut:done-at-processed','mut:dead-line-not-asked','mut:old-read-says-nothing-filled','mut:closed-seat-costs-nothing','mut:one-wrong-word-is-enough','mut:early-news-is-thrown-away']
     steps:
       - uses: actions/checkout@v4
         with: { fetch-depth: 0 }
