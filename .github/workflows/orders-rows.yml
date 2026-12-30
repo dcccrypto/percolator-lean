@@ -60,7 +60,7 @@ jobs:
           sha256sum gateway-live.mjs gpa-complete.mjs relay-live.mjs relay-slim.mjs orders-live.mjs orders-new.mjs | tee /tmp/files.txt
           grep -q '^8e38783c' /tmp/files.txt; grep -q '^2858372d' /tmp/files.txt; grep -q '^0e3c4e65' /tmp/files.txt
       - name: Core source (the scenes read its records)
-        run: git init -q src/percolator-lean-a653dcf && git -C src/percolator-lean-a653dcf fetch -q --depth 1 https://github.com/dcccrypto/percolator-lean 1dad92c45ed619ce894e63ff5b96c180ad720ea4 && git -C src/percolator-lean-a653dcf checkout -q FETCH_HEAD && mkdir -p src/percolator-lean-a653dcf/build && cp elfs/percolator.so src/percolator-lean-a653dcf/build/
+        run: git init -q src/percolator-lean-a653dcf && git -C src/percolator-lean-a653dcf fetch -q --depth 1 https://github.com/dcccrypto/percolator-lean 1dad92c45ed619ce894e63ff5b96c180ad720ea4 && git -C src/percolator-lean-a653dcf checkout -q FETCH_HEAD && mkdir -p src/percolator-lean-a653dcf/build && mkdir -p companions/build && cp elfs/*.so src/percolator-lean-a653dcf/build/ && cp elfs/*.so companions/build/
       - name: Row
         working-directory: companions
         env:
@@ -107,7 +107,7 @@ jobs:
           sha256sum gateway-live.mjs gpa-complete.mjs relay-live.mjs relay-slim.mjs orders-live.mjs orders-new.mjs | tee /tmp/files.txt
           grep -q '^8e38783c' /tmp/files.txt; grep -q '^2858372d' /tmp/files.txt; grep -q '^0e3c4e65' /tmp/files.txt
       - name: Core source (the scenes read its records)
-        run: git init -q src/percolator-lean-a653dcf && git -C src/percolator-lean-a653dcf fetch -q --depth 1 https://github.com/dcccrypto/percolator-lean 1dad92c45ed619ce894e63ff5b96c180ad720ea4 && git -C src/percolator-lean-a653dcf checkout -q FETCH_HEAD && mkdir -p src/percolator-lean-a653dcf/build && cp elfs/percolator.so src/percolator-lean-a653dcf/build/
+        run: git init -q src/percolator-lean-a653dcf && git -C src/percolator-lean-a653dcf fetch -q --depth 1 https://github.com/dcccrypto/percolator-lean 1dad92c45ed619ce894e63ff5b96c180ad720ea4 && git -C src/percolator-lean-a653dcf checkout -q FETCH_HEAD && mkdir -p src/percolator-lean-a653dcf/build && mkdir -p companions/build && cp elfs/*.so src/percolator-lean-a653dcf/build/ && cp elfs/*.so companions/build/
       - name: Row
         working-directory: companions
         env:
