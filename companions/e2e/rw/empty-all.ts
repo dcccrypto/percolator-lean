@@ -118,6 +118,13 @@ section("lastfees", () => {
     if (how === "early") stuck("lastfees.early", r.left, r.left >= share && r.left <= share + 2_000n, why); else ok(`lastfees.${how}.only-the-part-of-the-locked-shares-stays`, r.left <= 1_000n + share / 500n, why); }
 });
 
+// 8b. fees that are earned already but wait in the market when the only staker asks to leave: with and without a Distribute in front of the request
+section("askfirst", () => {
+  const got = [false, true].map((first) => { const c = new Case({ stakes: [100n * U], pool: 100_000n * U }), W = c.W; for (const n of ["a", "b", "c", "d"]) c.sit(n, 3_000n * U); for (let i = 0; i < 6; i++) for (const n of ["a", "b", "c", "d"]) { c.trade(n, 50n * U); W.wait(2); c.trade(n, -50n * U, true); }
+    if (first) c.distribute(); c.staker(0); W.wait(1600); if (!first) c.distribute(); const st = c.M().status; c.staker(0); return { st, pays: c.paid.get("stake 0") ?? 0n, left: c.M().buffer }; });
+  ok("askfirst.the-payout-belongs-in-front-of-the-request", got[1].pays - got[0].pays > 38n * U && got[0].st === 0, `a running market, $240 of fees wait: asked alone the staker of $100 gets ${usd(got[0].pays)} and ${usd(got[0].left)} stays with nobody; with Distribute in front ${usd(got[1].pays)} and ${usd(got[1].left)}`);
+});
+
 // 11. the market of the bounty: 130 in the pool, 50 in the buffer, our seat of 20 with a position of 5; a stranger with the rest of the room, and one with a speck who never comes back
 section("bounty", () => {
   for (const [how, to] of [["quiet", 100n], ["up", 130n], ["down", 70n]] as const) { const c = new Case({ pool: 130n * U, stakes: [50n * U] }), W = c.W; c.lateStakes = true; c.sit("ours", 20n * U, 50_000n); c.sit("stranger", 20n * U, -150_000n); c.sit("speck", U, 1n); c.walk(to * U, 100); const at = usd(W.markOf(c.p)); if (!c.dead().ok) throw new Error("op 14"); const t0 = W.slot as bigint; c.drain(rng(14), ["speck"]);
