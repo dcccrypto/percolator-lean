@@ -2114,7 +2114,7 @@ def stateErr (r : UInt64) : UInt64 := if r == 1 then RErr.badSource else if r ==
   requireKeyEq (cData + CfgOff.sourceFeedId) (root + RootOff.pushSet) RErr.notRegistered
   SolanaM.require (!(← keyIsZero (root + RootOff.control))) RErr.notRegistered
 
-/-- `InitRelay`: what the pool of a user's market can lose while the price stands still. Funding has no base rate, so only trades set it, it fades, and it has a low limit: with a base rate
+/-- What the pool of a user's market can lose while the price stands still. Funding has no base rate, so only trades set it, it fades, and it has a low limit: with a base rate
     or a premium that stays, whoever holds the side that is paid takes money from the pool for ever, and the pool's loss book does not count it. And a position's least margin is small: a pool with less than
     that could not take over the last seats (`PoolOrders.carries`), and its money would stay in. Core never changes these terms. -/
 @[noinline] def checkUserFunding (mData : Ptr) : SolanaM Unit := do
@@ -2124,12 +2124,17 @@ def stateErr (r : UInt64) : UInt64 := if r == 1 then RErr.badSource else if r ==
   let fade := f >>> 48
   SolanaM.require ((f &&& 0xFFFF) == 0 && fade >= 1 && fade <= USER_MAX_FADE) RErr.userTerms
 
-/-- `InitRelay`: the market has the user terms, and its open-interest limit at the price of now is inside the feed's `capUsd`. Neither the
-    market's limit nor the feed's cap can be raised by the market's creator. -/
-@[noinline] def checkUserMarket (mData fd : Ptr) (lim : UInt64) : SolanaM Unit := do
+/-- The terms of a user's market. `InitRelay` asks for them, and so does the RiskController when it makes the pool (`userPool`): then no pool is born locked on a market whose relay
+    is of an older version of this program and took other terms. -/
+@[noinline] def checkUserTerms (mData : Ptr) : SolanaM Unit := do
   SolanaM.require (userTermsU (← loadU64 mData MktOff.maxMoveBps) (← loadU64 mData MktOff.imBps) (← loadU64 mData MktOff.mmBps)
     (← loadU64 mData MktOff.maxStaleness) (← loadU64 mData MktOff.fundingCfg)) RErr.userTerms
   checkUserFunding mData
+
+/-- `InitRelay`: the market has the user terms, and its open-interest limit at the price of now is inside the feed's `capUsd`. Neither the
+    market's limit nor the feed's cap can be raised by the market's creator. -/
+@[noinline] def checkUserMarket (mData fd : Ptr) (lim : UInt64) : SolanaM Unit := do
+  checkUserTerms mData
   let most ← mulDiv64Ceil (← loadU64 mData MktOff.maxOi) lim POS_SCALE
   SolanaM.require (most <= (← loadU64 fd PushFeed.FeedOff.capUsd)) RErr.oiCap
 

@@ -5,7 +5,7 @@
   1. `lockGate_ok`, `nothing_leaves_before_the_end`: op 5 succeeds only if the pool is not locked or its end has come, whatever accounts it was given.
   2. `notice_ok`: op 24 needs the signature of the creator, a lock, and no end yet; it writes the end, 7 days of chain time from now, and nothing else.
   3. `initReportKey_ok`, `initLock_ok`, `born_locked`: InitRisk ends with the lock on a market of a user, and takes no report key that looks like one.
-     `userPool_ok` (in `born_locked` too): who makes such a pool is who takes the money out. `userMarket_ok`: such a market has no funding that goes on without trades.
+     `userPool_ok` (in `born_locked` too): who makes such a pool is who takes the money out, and the market has `GoodTerms`: no funding that goes on without trades. `userMarket_ok`: the relay asks for the same.
   4. `only_closes_after_the_end`: after the end every fill that succeeds leaves the seat flat, or on its side and not larger.
   5. `dueNow_before`, `dueNow_ok`, `duePx_ok`, `duePx_near`, `duePx_pays_at_most`: from the end on its price is at most 1 % from the mark, has no fee and never costs more than the seat has.
   6. `half_is_carried`: a pool can carry a side that is worth half of its money.
@@ -373,24 +373,59 @@ theorem initLock_ok {m c : Ptr} {s t : SvmState} (h : initLock m c s = .ok () t)
     · rw [MemBytes.readU64_writeU64_disj _ _ _ _ (by omega) (by omega) (by omega), MemBytes.readU64_writeU64_disj _ _ _ _ (by omega) (by omega) (by omega),
         MemBytes.readU64_writeU64_disj _ _ _ _ (by omega) (by omega) (by omega), rd_self]
 
-/-- **One owner.** On a user's market InitRisk goes on only if the wallet that makes the pool, and so the one that can give notice, is the one that will take the money out. -/
+/-- The terms of a user's market that keep its pool while the price stands still: the least margin is at most $0.001, and funding has no base rate, is at most 5 per 10,000 in 8 hours and fades
+    within 3,600 slots, or there is none. -/
+abbrev GoodTerms (s : SvmState) (m : Ptr) : Prop :=
+  (s.readU64 (m + MktOff.minMm)).toNat ≤ 1000 ∧ ((s.readU64 (m + MktOff.fundingCfg) >>> 32) &&& 0xFFFF).toNat ≤ 5 ∧
+    (s.readU64 (m + MktOff.fundingCfg) = 0 ∨
+      (s.readU64 (m + MktOff.fundingCfg) &&& 0xFFFF = 0 ∧ 1 ≤ (s.readU64 (m + MktOff.fundingCfg) >>> 48).toNat ∧ (s.readU64 (m + MktOff.fundingCfg) >>> 48).toNat ≤ 3600))
+
+theorem userTerms_ok {m : Ptr} {s t : SvmState} (h : FeedRelay.checkUserTerms m s = .ok () t) : t = s ∧ GoodTerms s m := by
+  unfold FeedRelay.checkUserTerms at h
+  iterate 5 replace h := SvmPeel.bind_loadU64_ok h
+  obtain ⟨terms, h⟩ := SvmPeel.bind_require_ok h
+  have most := ((FeedRelay.userTermsU_iff ..).mp terms).2.2.2.2.2
+  unfold FeedRelay.checkUserFunding at h
+  replace h := SvmPeel.bind_loadU64_ok h
+  obtain ⟨mm, h⟩ := SvmPeel.bind_require_ok h
+  replace h := SvmPeel.bind_loadU64_ok h
+  have least : (s.readU64 (m + MktOff.minMm)).toNat ≤ 1000 := UInt64.le_iff_toNat_le.mp (by simpa using mm)
+  split at h <;> rename_i z
+  · obtain ⟨-, e⟩ := bpure h
+    exact ⟨e, least, most, .inl (by simpa using z)⟩
+  · obtain ⟨r, e⟩ := (require_ok_iff ..).mp h
+    simp only [Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq, ge_iff_le, UInt64.le_iff_toNat_le] at r
+    exact ⟨e, least, most, .inr ⟨r.1.1, r.1.2, r.2⟩⟩
+
+/-- **The relay of a user's market is made only with these terms.** `userTermsU_iff` has the other terms. Core never changes them. -/
+theorem userMarket_ok {m fd : Ptr} {lim : UInt64} {s t : SvmState} (h : FeedRelay.checkUserMarket m fd lim s = .ok () t) : GoodTerms s m := by
+  unfold FeedRelay.checkUserMarket at h
+  obtain ⟨⟨⟩, s1, h1, -⟩ := (bind_ok_iff ..).mp h
+  exact (userTerms_ok h1).2
+
+/-- **One owner, and terms that keep the pool.** On a user's market InitRisk goes on only if the wallet that makes the pool, and so the one that can give notice, is the one that will take the money out;
+    and only with the terms that the relay asks for, so also where the relay is of an older version that took others. -/
 theorem userPool_ok {m : Ptr} {dex payer : AccountView} {lpAuth : Ptr} {s t : SvmState} (h : userPool m dex payer lpAuth s = .ok () t) :
-    t = s ∧ (s.readU64 (m + MktOff.maxMoveBps) = USER_MOVE_BPS → readPubkey s lpAuth = readPubkey s (AccountView.keyPtr payer)) := by
+    t = s ∧ (s.readU64 (m + MktOff.maxMoveBps) = USER_MOVE_BPS → readPubkey s lpAuth = readPubkey s (AccountView.keyPtr payer) ∧ GoodTerms s m) := by
   unfold userPool at h
   replace h := SvmPeel.bind_loadU64_ok h
   split at h <;> rename_i u
   · obtain ⟨-, e⟩ := bpure h
     exact ⟨e, fun x => absurd u (by rw [x]; decide)⟩
-  · unfold dexClosed at h
+  · obtain ⟨⟨⟩, s1, h1, h⟩ := (bind_ok_iff ..).mp h
+    obtain ⟨e1, good⟩ := userTerms_ok h1
+    subst e1
+    try dsimp only at h
+    unfold dexClosed at h
     svm_peel_all h
     unfold requireKeyEq at h
     replace h := SvmPeel.bind_pubkeyEq_ok h
     obtain ⟨e, r⟩ := (require_ok_iff ..).mp h
-    exact ⟨r, fun _ => by simpa using e⟩
+    exact ⟨r, fun _ => ⟨by simpa using e, good⟩⟩
 
 set_option maxHeartbeats 1000000 in
 /-- **Op 0, for every input.** The last thing that InitRisk does is `initLock`, on this pool and on the market of account 4: if that is a market of a user, the pool ends up locked and without an
-    end. The report key that came with the instruction did not look like a lock, and the pool has one owner (`userPool_ok`): account 2, the payer. -/
+    end. The report key that came with the instruction did not look like a lock, and the pool has one owner (`userPool_ok`), account 2, the payer, and a market with `GoodTerms`. -/
 theorem born_locked {input : Ptr} {s t : SvmState} (h : handleInit input s = .ok () t) (hhi : input.toNat + 1000 ≤ 2 ^ 64) :
     ∃ a1 a2 a3 mkt s1, AccountView.nextCursor (Input.firstAccount input) s = .ok a1 s ∧ AccountView.nextCursor a1 s = .ok a2 s ∧
       AccountView.nextCursor a2 s = .ok a3 s ∧ AccountView.nextCursor a3 s = .ok mkt s ∧
@@ -398,7 +433,7 @@ theorem born_locked {input : Ptr} {s t : SvmState} (h : handleInit input s = .ok
       (s1.readU64 (AccountView.dataPtr mkt + MktOff.maxMoveBps) = USER_MOVE_BPS → Locked t (cfgOf input) ∧ endOf t (cfgOf input) = NEVER) ∧
       (∃ key s2, ¬ Marked s2 key ∧ ∃ s3, initReportKey (AccountView.dataPtr mkt) (cfgOf input) key s2 = .ok () s3) ∧
       ∃ lpAuth s4, userPool (AccountView.dataPtr mkt) a3 a1 lpAuth s4 = .ok () s4 ∧
-        (s4.readU64 (AccountView.dataPtr mkt + MktOff.maxMoveBps) = USER_MOVE_BPS → readPubkey s4 lpAuth = readPubkey s4 (AccountView.keyPtr a1)) := by
+        (s4.readU64 (AccountView.dataPtr mkt + MktOff.maxMoveBps) = USER_MOVE_BPS → readPubkey s4 lpAuth = readPubkey s4 (AccountView.keyPtr a1) ∧ GoodTerms s4 (AccountView.dataPtr mkt)) := by
   have e := cfgOf_nat hhi
   have b : (cfgOf input).toNat + 472 ≤ 2 ^ 64 := by omega
   unfold handleInit at h
@@ -576,30 +611,6 @@ theorem only_closes_after_the_end {c m lp td sim : Ptr} {s t : SvmState} (h : po
   obtain ⟨s1, s2, r, no⟩ := no_opening_after_the_end h
   obtain ⟨taL, taR, l1, l2, e⟩ := pfgRec_ok r hs
   exact ⟨s1, s2, taL, taR, l1, l2, r, fun hc hw en => openPart_zero (e ▸ no hc hw en)⟩
-
-/-! ### The terms of the market -/
-
-/-- **A relay of a user's market is made only if funding has no base rate, fades within 3,600 slots and is at most 5 per 10,000 in 8 hours, or if there is none; and if the least margin is at most $0.001.**
-    `userTermsU_iff` has the other terms. Core never changes them. -/
-theorem userMarket_ok {m fd : Ptr} {lim : UInt64} {s t : SvmState} (h : FeedRelay.checkUserMarket m fd lim s = .ok () t) :
-    (s.readU64 (m + MktOff.minMm)).toNat ≤ 1000 ∧ ((s.readU64 (m + MktOff.fundingCfg) >>> 32) &&& 0xFFFF).toNat ≤ 5 ∧
-      (s.readU64 (m + MktOff.fundingCfg) = 0 ∨
-        (s.readU64 (m + MktOff.fundingCfg) &&& 0xFFFF = 0 ∧ 1 ≤ (s.readU64 (m + MktOff.fundingCfg) >>> 48).toNat ∧ (s.readU64 (m + MktOff.fundingCfg) >>> 48).toNat ≤ 3600)) := by
-  unfold FeedRelay.checkUserMarket at h
-  iterate 5 replace h := SvmPeel.bind_loadU64_ok h
-  obtain ⟨terms, h⟩ := SvmPeel.bind_require_ok h
-  have most := ((FeedRelay.userTermsU_iff ..).mp terms).2.2.2.2.2
-  obtain ⟨⟨⟩, s1, h1, -⟩ := (bind_ok_iff ..).mp h
-  unfold FeedRelay.checkUserFunding at h1
-  replace h1 := SvmPeel.bind_loadU64_ok h1
-  obtain ⟨mm, h1⟩ := SvmPeel.bind_require_ok h1
-  replace h1 := SvmPeel.bind_loadU64_ok h1
-  refine ⟨UInt64.le_iff_toNat_le.mp (by simpa using mm), most, ?_⟩
-  split at h1 <;> rename_i z
-  · exact .inl (by simpa using z)
-  · obtain ⟨r, -⟩ := (require_ok_iff ..).mp h1
-    simp only [Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq, ge_iff_le, UInt64.le_iff_toNat_le] at r
-    exact .inr ⟨r.1.1, r.1.2, r.2⟩
 
 /-! ### 5. Op 22 -/
 

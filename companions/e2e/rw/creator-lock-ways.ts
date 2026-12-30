@@ -3,7 +3,7 @@
 import { Keypair, PublicKey } from "@solana/web3.js";
 // @ts-ignore a directory chosen by run.sh
 import { check, finish, packFunding } from "@litesvm/world.js";
-import { Case, U, rc, usd, type Seat } from "./empty-kit.js";
+import { Case, U, core, rc, usd, type Seat } from "./empty-kit.js";
 
 const P0 = 100n * U, DAY = 86_400n, abs = (x: bigint) => (x < 0n ? -x : x), ONLY = process.env.PARTS?.split(",");
 const part = (name: string, f: () => void) => { if (ONLY && !ONLY.includes(name)) return; const t = Date.now(); try { f(); } catch (e: any) { check(`${name}.runs-to-the-end`, false, String(e?.message ?? e).slice(0, 300)); } console.log(`TIME ${name} ${((Date.now() - t) / 1000).toFixed(1)} s`); };
@@ -38,6 +38,32 @@ part("KEYS", () => {
   check("KEYS.a-second-key-for-the-money-is-refused [RED]", two.code === 1028, two.u ? "LANDED" : `refused with ${two.code}`); check("KEYS.nor-an-address-that-cannot-sign-notice [RED]", none.code === 1028, none.u ? "LANDED" : `refused with ${none.code}`); check("KEYS.the-creator-s-own", one.u !== null, `${one.code}`);
   if (two.u) { const by = (k: Keypair) => W.send(rc.notice(W.rc, { cfg: two.u.rcfg, creator: k.publicKey }), [k]); const a = by(other), b = by(two.u.l.creator); console.log(`  before: notice by the key of the money ${a.ok ? "lands" : a.code}, by the wallet that made the pool ${b.ok ? "lands" : b.code}`); }
   try { const p = W.pyth(20_000n * U, {}, { lpAuth: other.publicKey }); check("KEYS.a-pool-on-a-public-feed-is-free-to-choose", !!p); } catch (e: any) { check("KEYS.a-pool-on-a-public-feed-is-free-to-choose", false, String(e.message).slice(0, 80)); }
+});
+
+// ================================================================ the controller is upgraded before the relay: a market that an older relay took gets no pool, so it never shows a lock
+part("ORDER", () => {
+  const c = new Case({ pool: 1_000n * U, stakes: [] }), W = c.W, make = (relayed: any) => { try { const u = W.userMarket(c.p.src.key, 1_000n * U, {}, { spreadBps: 100n }, relayed); return { code: null, lock: rc.lockOf(W.data(u.rcfg)) !== null }; } catch (e: any) { return { code: Number(/refused with (\d+)/.exec(String(e.message))?.[1] ?? -1), lock: false }; } };
+  for (const [id, t] of [["a-base-rate", { fundingCfg: packFunding({ base: 10_000n, max: 100n }) }], ["a-limit-over-5", { fundingCfg: packFunding({ max: 6n, decay: 3600n }) }], ["funding-that-stays", { fundingCfg: packFunding({ max: 5n }) }], ["a-large-least-margin", { minMm: 10n * U }], ["a-thin-margin", { imBps: 1_999n }]] as [string, any][]) { const r = make(t); check(`ORDER.no-pool-on-${id} [RED]`, r.code === 982, r.code === null ? `LANDED${r.lock ? ", with a lock" : ""}` : `refused with ${r.code}`); }
+  const g = make({ fundingCfg: APP }); check("ORDER.a-pool-on-what-our-app-sends", g.code === null && g.lock, `${g.code}`);
+});
+
+// ================================================================ after the end: the creator has left, the market is empty and still active. What is left in it and how it ends
+part("AFTER", () => {
+  const left = (stakes: bigint[]) => { const c = new Case({ pool: 10_000n * U, stakes, terms: { tradeFeeBps: 50n } }), W = c.W, s = c.stakers[0], n = s ? (s.shares() as bigint) : 0n; if (s) { W.must(s.ask(n), [s.k]); s.asked = true; } const a = c.sit("a", 2_000n * U, 10n * U); c.trade("a", -5n * U, true); say(c); W.days(7); W.wait(2_000); W.step(c.p, P0, 2); const r = W.under(c.p, [a]); if (!r.ok || recs(c) !== 0n) throw new Error(`op 22: ${r.code}, records ${recs(c)}`); return { c, W, s, n, a, fees: c.M().rewardAccrued as bigint }; };
+  const out = (c: Case) => { const b = c.W.balance(c.lpTok) as bigint, r = c.lpOut(); return { ok: !!r?.ok && c.F(c.p.lp)!.capital === 0n, got: (c.W.balance(c.lpTok) as bigint) - b }; };
+  { // the order of the page: pay the fees out, then the pool's money, then let the price stop
+    const { c, W, s, n, fees } = left([100n * U]); check("AFTER.fees-wait-at-the-end", fees > 0n, usd(fees)); check("AFTER.first-the-fees", c.distribute() && c.M().rewardAccrued === 0n); const o = out(c); check("AFTER.then-the-pool-in-one-go", o.ok && o.got > 10_000n * U && c.M().status === 0, `${usd(o.got)}, status ${c.M().status}`);
+    const late = c.sit("late", 100n * U), r = trade(c, late, U); check("AFTER.the-empty-market-stays-shut", !r.ok && r.code === 1057, `${r.code}`); check("AFTER.no-new-fees-can-come", c.M().rewardAccrued === 0n && c.M().oiLong === 0n);
+    const f = W.stake(c.p.l, 50n * U), k = f.shares() as bigint; W.must(f.ask(k), [f.k]); W.wait(2_000); const b0 = W.balance(f.tok) as bigint; W.must(f.take(k), [f.k]); check("AFTER.a-stake-that-came-too-late-leaves-again", (W.balance(f.tok) as bigint) - b0 >= 50n * U - 10n, usd((W.balance(f.tok) as bigint) - b0));
+    check("AFTER.nobody-posts-and-anybody-ends-it", c.dead().ok && W.send(core.resolveMarket(W.core, { market: c.m })).ok && c.M().status === 2); const b1 = W.balance(s.tok) as bigint; W.must(s.take(n), [s.k]); const got = (W.balance(s.tok) as bigint) - b1, part = (fees * 1600n) / 10_000n; check("AFTER.then-the-stake-gets-its-part-of-the-fees", got >= 100n * U + part - 10_000n, `${usd(got)}, its part of the fees ${usd(part)}`);
+  }
+  { // the wrong order loses nothing: the fees come into the pool, and op 5 pays once more
+    const { c } = left([]), o = out(c), d = c.distribute(), p = out(c); check("AFTER.fees-paid-out-late-come-with-a-second-op-5", o.ok && d && p.ok && p.got > 0n, `${usd(o.got)}, then ${usd(p.got)}`); const W = c.W; check("AFTER.without-a-stake-the-market-goes", c.dead().ok && W.send(core.resolveMarket(W.core, { market: c.m })).ok && W.send(core.closeMarket(W.core, { market: c.m, rentTo: c.M().rentTo })).ok && !c.alive());
+  }
+});
+part("RESOLVED", () => { // a locked market that ends before any notice: everything waits for the notice, nothing is lost
+  const c = new Case({ pool: 10_000n * U, stakes: [100n * U], terms: { tradeFeeBps: 50n } }), W = c.W; c.sit("a", 2_000n * U, 10n * U); c.trade("a", -10n * U, true); check("RESOLVED.ends", c.dead().ok && W.send(core.resolveMarket(W.core, { market: c.m })).ok); const was = W.money(c.p.lp) as bigint; check("RESOLVED.fees-are-paid-out", c.distribute()); const all = W.money(c.p.lp) as bigint;
+  const r = c.lpOut(); check("RESOLVED.the-pool-stays-locked", all > was && !!r && !r.ok && r.code === 1056, `${r?.code}`); check("RESOLVED.notice", say(c).ok); W.days(7); const b = W.balance(c.lpTok) as bigint, e = c.lpOut(); check("RESOLVED.then-all-of-it-with-the-fees", !!e?.ok && (W.balance(c.lpTok) as bigint) - b === all, usd((W.balance(c.lpTok) as bigint) - b));
 });
 
 // ================================================================ (d) small pools give everything back

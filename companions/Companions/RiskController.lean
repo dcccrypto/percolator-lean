@@ -1221,9 +1221,11 @@ theorem initAuthOk_refuses (a b c d e : Bool) (h : c = false ∨ d = false ∨ e
   pubkeyCopy (cData + CfgOff.riskKey) key
 
 /-- What only the pool of a user's market must have. A closed dex: no ordinary wallet may stand on the other side. And one owner: the wallet that makes the pool, which is the one that can give notice
-    (`handleNotice`), is also the one that takes the money out. With two, a lost first key locks the money of the second for ever, and the first can end the second's market. -/
+    (`handleNotice`), is also the one that takes the money out. With two, a lost first key locks the money of the second for ever, and the first can end the second's market.
+    And the terms that the relay asks for (982, its number): whichever of the two programs is upgraded first, a pool with other terms is never made, so it never shows a lock. -/
 @[noinline] def userPool (mData : Ptr) (dex payer : AccountView) (lpAuth : Ptr) : SolanaM Unit := do
   if (← loadU64 mData MktOff.maxMoveBps) != USER_MOVE_BPS then return ()
+  FeedRelay.checkUserTerms mData
   SolanaM.require (← dexClosed dex) RErr.bindMismatch
   requireKeyEq lpAuth (AccountView.keyPtr payer) RErr.unauthorized
 
