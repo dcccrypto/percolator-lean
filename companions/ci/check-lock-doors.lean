@@ -2,6 +2,8 @@
    Not theorems: this program reads the compiled definitions, from `PoolOrders.entrypoint` down through every constant it uses.
    A. Core's withdrawal (Op 7) is built in one function, `cpiWithdraw`; only `handleLpWithdraw` and `lpWithdrawClosed` call it, only `handleLpWithdraw` calls that, only `dispatch` calls `handleLpWithdraw`.
       The one other function that builds it is `cpiSeatWithdraw`: there the seat signs, not the pool (it does not use the pool's tag `TAG_RC`). No other function that calls another program writes a 7.
+   C. Every function that trades a seat against the pool also calls the gate behind which nothing opens after the end (`fillPost`, which begins with `postFillGate`; op 1 calls `postFillGate` itself).
+      Op 23 trades two seats with each other, and Core is told that both only close (`writeOrder .. 1 1`).
    B. In the 32 bytes of the lock (200 to 231 of the pool's data) only the functions of the table below can write.
    Run after `lake build Companions.PoolOrders`: `lake env lean --run ci/check-lock-doors.lean`. `DUMP=1` prints everything that it found. -/
 import Lean
@@ -90,6 +92,19 @@ def main (_ : List String) : IO UInt32 := do
     let ok := if f == w then ops == ["7"] && asPool else if seat then ops == ["7"] && !asPool else !ops.isEmpty && !ops.contains "7" && !ops.contains "?"
     if !ok then bad := true
     IO.println s!"{if ok then "ok  " else "FAIL"} {f} calls another program; op {ops}"
+  -- C
+  let po (s : String) := n ("Companions.PoolOrders." ++ s)
+  let uses (f c : Name) : Bool := ((val f).map (·.getUsedConstants.contains c)).getD false
+  for (t, g) in [(po "cpiSeatTrade", po "fillPost"), (rc "cpiTrade", rc "postFillGate")] do
+    let fs := users t
+    if fs.isEmpty then IO.println s!"FAIL: nobody calls {t}"; bad := true
+    for f in fs do
+      let ok := uses f g
+      if !ok then bad := true
+      IO.println s!"{if ok then "ok  " else "FAIL"} {f} trades with {t} and calls {g}"
+  bad := (← expect "who calls openEnded" (users (rc "openEnded")) [rc "postFillGate"]) || bad
+  bad := (← expect "who calls cpiPairTrade" (users (po "cpiPairTrade")) [po "closeTwo"]) || bad
+  if !uses (po "fillPost") (rc "postFillGate") then IO.println "FAIL: fillPost does not call postFillGate"; bad := true
   -- B
   let allowed : List Name := [rc "initReportKey", rc "initLock", rc "setEnd", rc "handleInit"]
   let mut writers : List Name := []
