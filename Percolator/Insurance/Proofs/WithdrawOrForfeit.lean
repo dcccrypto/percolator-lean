@@ -68,10 +68,18 @@ theorem nobody_is_stuck : Withdraw.NobodyIsStuck := by
       dsimp only at zero
       rwa [ite_eq_right free] at zero
     by_cases lent : kind = .insurance ∧ w.mkt.before.insFronted ≠ 0
-    · exact .inr (.inr ⟨⟨funded, lives⟩, zero, lent.1, lent.2⟩)
+    · exact .inr (.inr ⟨⟨funded, lives⟩, zero, .inl lent⟩)
+    by_cases fees : kind = .buffer ∧ w.mkt.before.rewardAccrued ≠ 0
+    · exact .inr (.inr ⟨⟨funded, lives⟩, zero, .inr fees⟩)
     refine .inr (.inl (forfeits ?_))
-    have money : moneyBehind w.pool.before w.mkt.before = w.cash := by
+    have money : Forfeit.moneyWithFees w.pool.before w.mkt.before = w.cash := by
       have kinds : w.pool.before.poolKind = kind.byte := well.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+      have noFees : w.pool.before.poolKind = 0 ∨ w.mkt.before.rewardAccrued = 0 := by
+        rw [kinds]
+        cases kind with
+        | insurance => exact .inl rfl
+        | buffer => exact .inr (Classical.not_not.mp fun some_ => fees ⟨rfl, some_⟩)
+      rw [ForfeitPromises.money_same _ _ noFees]
       unfold moneyBehind
       rw [kinds]
       cases kind with

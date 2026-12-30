@@ -45,16 +45,18 @@ theorem alive_iff (d : Forfeit) : Alive d.inputs ↔ IsMarketOf d.pool.before d.
   exact ⟨fun ⟨⟨h1, h2⟩, h3, h4⟩ => ⟨h1, long.mp h2, h3, h4⟩, fun ⟨h1, h2, h3, h4⟩ => ⟨⟨h1, long.mpr h2⟩, h3, h4⟩⟩
 
 theorem money_is (d : Forfeit) (there : IsMarketOf d.pool.before d.mkt) :
-    (moneyOf d.inputs).toNat = moneyBehind d.pool.before d.mkt.before := by
-  unfold moneyOf moneyBehind
+    (moneyOf d.inputs).toNat = Forfeit.moneyWithFees d.pool.before d.mkt.before := by
+  unfold moneyOf Forfeit.moneyWithFees moneyBehind
   rw [ite_eq_left ((alive_iff d).mpr there)]
   change (if d.pool.before.poolKind = 0 then (if d.mkt.before.insurance.toNat + d.mkt.before.insFronted.toNat < 2 ^ 64
     then d.mkt.before.insurance + d.mkt.before.insFronted else 0xFFFFFFFFFFFFFFFF)
-    else d.mkt.before.buffer : UInt64).toNat = _
+    else (if d.mkt.before.buffer.toNat + d.mkt.before.rewardAccrued.toNat < 2 ^ 64
+      then d.mkt.before.buffer + d.mkt.before.rewardAccrued else 0xFFFFFFFFFFFFFFFF) : UInt64).toNat = _
   by_cases kind : d.pool.before.poolKind = 0
-  · rw [ite_eq_left kind, ite_eq_left kind]
+  · rw [ite_eq_left kind, ite_eq_left kind, ite_eq_left kind]
     exact sat_add _ _
   · rw [ite_eq_right kind, ite_eq_right kind]
+    exact sat_add _ _
 
 /-- What the handler calculates is the text's `worth`. -/
 theorem worth_is (d : Forfeit) :
@@ -179,6 +181,31 @@ theorem money_small (p : Pool) (m : Percolator.Rec.Market) : moneyBehind p m < 2
   split
   all_goals omega
 
+/-- The money here is at least what a request counts, and the same if no fees wait. -/
+theorem money_more (p : Pool) (m : Percolator.Rec.Market) : moneyBehind p m ≤ Forfeit.moneyWithFees p m := by
+  unfold Forfeit.moneyWithFees
+  split
+  · exact Nat.le_refl _
+  · next kind =>
+    unfold moneyBehind
+    rw [ite_eq_right kind]
+    have := m.buffer.toNat_lt
+    omega
+
+theorem money_same (p : Pool) (m : Percolator.Rec.Market) (none : p.poolKind = 0 ∨ m.rewardAccrued = 0) :
+    Forfeit.moneyWithFees p m = moneyBehind p m := by
+  unfold Forfeit.moneyWithFees
+  split
+  · rfl
+  · next kind =>
+    have zero : m.rewardAccrued.toNat = 0 := by
+      rw [none.resolve_left kind]
+      rfl
+    unfold moneyBehind
+    rw [ite_eq_right kind]
+    have := m.buffer.toNat_lt
+    omega
+
 theorem request_or_forfeit : Forfeit.RequestOrForfeit := fun f r same wf wr all pos held none waits room => by
   simp only [Forfeit.SameAs, Prod.mk.injEq] at same
   obtain ⟨c, pid, pool, receipt, owner, mkt⟩ := same
@@ -210,14 +237,19 @@ theorem request_or_forfeit : Forfeit.RequestOrForfeit := fun f r same wf wr all 
   have small : r.worth < 2 ^ 64 := by
     refine Nat.lt_of_le_of_lt (Nat.div_le_of_le_mul ?_) (money_small r.pool.before r.mkt.before)
     exact Nat.mul_le_mul_right _ le
-  have worth : IsMarketOf f.pool.before f.mkt → f.worth = r.worth := fun there => by
+  have more : IsMarketOf f.pool.before f.mkt → r.worth ≤ f.worth := fun there => by
     unfold Forfeit.worth Request.worth
     rw [ite_eq_left there, all, p, q, m]
+    exact Nat.div_le_div_right (Nat.mul_le_mul_left _ (money_more _ _))
+  have never : r.ok → ¬ f.ok := by
+    rw [RequestPromises.only_and_always.2, only_and_always.2]
+    rintro ⟨_, there, _, _, _, positive, _⟩ ⟨_, _, _, zero⟩
+    exact absurd (Nat.le_zero.mp (zero ▸ more (market.mp there))) (Nat.pos_iff_ne_zero.mp positive)
+  refine ⟨never, fun noFees => ⟨never, ?_⟩⟩
+  have worth : IsMarketOf f.pool.before f.mkt → f.worth = r.worth := fun there => by
+    unfold Forfeit.worth Request.worth
+    rw [ite_eq_left there, all, p, q, m, money_same _ _ noFees]
   rw [RequestPromises.only_and_always.2, only_and_always.2]
-  constructor
-  · rintro ⟨_, there, _, _, _, positive, _⟩ ⟨_, _, _, zero⟩
-    rw [worth (market.mp there)] at zero
-    exact absurd zero (Nat.pos_iff_ne_zero.mp positive)
   · intro no
     have rich : f.worth ≠ 0 := fun zero => no ⟨wf, q ▸ all ▸ pos, by
       rw [← p, ← q, ← all]
@@ -227,6 +259,22 @@ theorem request_or_forfeit : Forfeit.RequestOrForfeit := fun f r same wf wr all 
       rw [ite_eq_right gone])
     exact ⟨wr, market.mpr there, pos, UInt64.le_iff_toNat_le.mpr (Nat.le_of_eq (congrArg UInt64.toNat all)), some_,
       Nat.pos_of_ne_zero (worth there ▸ rich), waits, none, small, room⟩
+
+theorem no_fees_are_given_up : Forfeit.NoFeesAreGivenUp := fun d ok there kind => by
+  obtain ⟨_, pos, held, zero⟩ := (only_and_always.2 d).mp ok
+  have pos := UInt64.lt_iff_toNat_lt.mp pos
+  have held := UInt64.le_iff_toNat_le.mp held
+  change 0 < _ at pos
+  have total : 0 < d.pool.before.totalShares.toNat := Nat.lt_of_lt_of_le pos held
+  unfold Forfeit.worth Forfeit.moneyWithFees at zero
+  rw [ite_eq_left there, ite_eq_right kind] at zero
+  have less := (Nat.div_eq_zero_iff_lt total).mp zero
+  by_cases fits : d.mkt.before.buffer.toNat + d.mkt.before.rewardAccrued.toNat ≤ 2 ^ 64 - 1
+  · rwa [Nat.min_eq_left fits] at less
+  · rw [Nat.min_eq_right (by omega)] at less
+    have small := d.pool.before.totalShares.toNat_lt
+    have := Nat.le_mul_of_pos_left (2 ^ 64 - 1) pos
+    omega
 
 end Percolator.Insurance.Proofs.ForfeitPromises
 

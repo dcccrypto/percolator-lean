@@ -8,6 +8,9 @@ import Percolator.Insurance.Impl.Records
 # Percolator.Insurance.Impl.Forfeit
 
 Op 6 `Forfeit`, as one declared handler: give up shares that are worth nothing.
+
+Ours, not upstream: for a buffer pool the fees that wait in the market count as money. Our Launcher's `Distribute` pays
+a part of them into the buffer, and whoever forfeits a moment before gives that part to those who stay.
 -/
 
 namespace Percolator.InsuranceModule
@@ -21,7 +24,8 @@ accounts Forfeit := pool, receipt, owner, mkt
 structure ForfeitRead where
   shares : UInt64
   total : UInt64
-  /-- The money behind the pool as `RequestWithdraw` counts it, with what is lent. 0 when the pool's market is gone. -/
+  /-- The money behind the pool as `RequestWithdraw` counts it, with what is lent, and for a buffer with the fees that
+      wait in the market. 0 when the pool's market is gone. -/
   money : UInt64
 
 open Forfeit LeanSVM.Verify.Query in
@@ -40,7 +44,7 @@ open Forfeit LeanSVM.Verify.Query in
           (← Percolator.Rec.Market.q.marketId mkt) == (← Pool.q.marketId pool))
         (branch (kind == 0)
           (do satAdd (← Percolator.Rec.Market.q.insurance mkt) (← Percolator.Rec.Market.q.insFronted mkt))
-          (Percolator.Rec.Market.q.buffer mkt))
+          (do satAdd (← Percolator.Rec.Market.q.buffer mkt) (← Percolator.Rec.Market.q.rewardAccrued mkt)))
         (Pure.pure 0))
     (Pure.pure 0)
   return { shares, total, money }

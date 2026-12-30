@@ -220,8 +220,9 @@ def Withdraw.SameAs {kind} (w : Withdraw kind) (f : Forfeit) : Prop :=
     (f.c, f.pid, f.pool.key, f.receipt.key, f.owner.key, f.mkt.key)
 
 /-- 7. In a pool without a waiting time for withdrawals nobody is stuck. Whoever holds shares, once the time after the
-    last deposit is over, can withdraw all of them for at least 1, or forfeit them. There is one exception: insurance is
-    lent out, and so much that their part of the rest is less than one unit. `w` and `f` are two well formed attempts,
+    last deposit is over, can withdraw all of them for at least 1, or forfeit them. There are two exceptions: insurance
+    is lent out, and so much that their part of the rest is less than one unit; or a buffer is worth that little and
+    fees wait in its market (`Forfeit`, 6). `w` and `f` are two well formed attempts,
     `w` for all shares, and Core accepts a payment. (`LiveChain`: no account is stored without lamports. Solana
     guarantees it at the start of a transaction. `Due` asks that the pool has at least the shares of the receipt: over
     any history it does, `SharesAreCovered`.) In a pool with a waiting time, `Forfeit.RequestOrForfeit` takes this
@@ -229,7 +230,8 @@ def Withdraw.SameAs {kind} (w : Withdraw kind) (f : Forfeit) : Prop :=
 def Withdraw.NobodyIsStuck : Prop := ∀ {kind} (w : Withdraw kind) (f : Forfeit), w.SameAs f →
   w.WellFormed → f.WellFormed → w.Due → ¬ w.waits → w.shares = w.receipt.before.shares.toNat → w.least = 1 →
   (0 < w.payout → w.CoreAccepts) → LiveChain w.c →
-  w.ok ∨ f.ok ∨ w.MarketLives ∧ w.payout = 0 ∧ kind = .insurance ∧ w.mkt.before.insFronted ≠ 0
+  w.ok ∨ f.ok ∨ w.MarketLives ∧ w.payout = 0 ∧ (kind = .insurance ∧ w.mkt.before.insFronted ≠ 0 ∨
+    kind = .buffer ∧ w.mkt.before.rewardAccrued ≠ 0)
 
 /-- 8. If Core is the real one, the payout arrives: exactly it leaves the vault for the account that you named, the
     market has exactly that much less for this kind of pool and is otherwise the same, also what is lent out, and Core
