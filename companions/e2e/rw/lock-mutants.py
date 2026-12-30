@@ -1,0 +1,56 @@
+#!/usr/bin/env python3
+"""Mutants of the creator's lock and of the terms of a user's market: each takes one guard away, and a NAMED row of creator-lock.ts or creator-lock-ways.ts must fail.
+Usage, in companions/ of a throwaway copy (it edits the sources and puts them back): lock-mutants.py NAME ..|all|list. Env as for run.sh, and S (lean-svm's .lake/build), LEAN_PATH. Builds are not certified."""
+import os, re, shutil, subprocess, sys
+C = "Companions/"; R, K, O, F = C + "RiskController.lean", C + "PoolLock.lean", C + "PoolOrders.lean", C + "FeedRelay.lean"
+LOCK, WAYS = "creator-lock", "creator-lock-ways"
+GATE = "  lockGate cData -- first of all, for both ways out of the pool below\n"
+OPEN = "  openEnded cData (← loadU64 sim Sim.opening) -- from a locked pool's end on nothing opens; right after `pfgRec`, so that nothing stands between the two\n"
+M = [  # name, file, [(old, new)], suite, parts, row that must fail, what the real program answers, what a missing guard allows
+ ("lk_withdraw", R, [(GATE, "")], LOCK, "BIRTH", "BIRTH.nothing-leaves-an-empty-market", "1056", "the creator takes the money out while the market runs"),
+ ("lk_deleted_market", R, [(GATE, ""), ("    -- before the Core call, so a refusal moves nothing\n", "    lockGate cData\n")], LOCK, "DOOR", "DOOR.the-first-attack", "1056", "the creator ends and deletes the market, and takes the money out"),
+ ("lk_open_after_end", R, [(OPEN, "")], LOCK, "OPEN", "OPEN.a-new-position", "1057", "somebody keeps opening, and the pool is never empty"),
+ ("lk_notice_anybody", R, [("  let _ ← canonBump TAG_CFG (cData + CfgOff.market) (AccountView.keyPtr creator) progId (AccountView.keyPtr rcfg) RErr.unauthorized\n  let (_, ts)", "  let (_, ts)")], LOCK, "NOTICE", "NOTICE.a-stranger-cannot", "1028", "a stranger ends any market in 7 days"),
+ ("lk_notice_unsigned", R, [("  SolanaM.require (← AccountView.isSigner creator) Err.missingRequiredSignature\n", "")], LOCK, "NOTICE", "NOTICE.not-without-a-signature", "MissingRequiredSignature", "the same, with the creator's address and no signature"),
+ ("lk_notice_twice", K, [("  SolanaM.require ((← loadU64 cData LockOff.end_) == NEVER) LkErr.noNotice\n", "")], LOCK, "NOTICE", "NOTICE.once", "1058", "the end moves after it was announced"),
+ ("lk_notice_no_lock", K, [("  SolanaM.require ((← bornLocked cData) == 1) LkErr.noNotice\n", ""), ("  SolanaM.require ((← loadU64 cData LockOff.end_) == NEVER) LkErr.noNotice\n", "")], LOCK, "PYTH", "PYTH.notice", "1058", "notice writes into the report key of a pool without a lock"),
+ ("lk_six_days", K, [("def NOTICE_SECS : UInt64 := 604800", "def NOTICE_SECS : UInt64 := 518400")], LOCK, "NOTICE", "NOTICE.seven-days-of-the-chain", "604800", "the end comes a day early"),
+ ("lk_not_born", R, [("  initLock mData cData\n", "")], LOCK, "BIRTH", "BIRTH.locked-for-ever", "a lock", "new pools have no lock"),
+ ("lk_report_key", R, [("  SolanaM.require ((← bornLocked cData) == 0) RErr.unauthorized -- a locked pool has no report key\n", "")], LOCK, "BIRTH", "BIRTH.the-lock-is-no-key", "1028", "the 32 bytes of the lock count as a key"),
+ ("lk_false_lock", R, [("  SolanaM.require ((← lockMark key) == 0) RErr.badParams\n", "")], LOCK, "PYTH", "PYTH.a-key-that-looks-like-a-lock", "1023", "a pool on a public feed shows a lock that it does not have"),
+ ("lk_due_far", O, [("  if (← markBehind (← loadU64 mData MktOff.markPrice) (← loadU64 c 56) (← loadU64 c 64)) == 1 then return 0\n  return 1\n\n/-- The price for such a seat", "  return 1\n\n/-- The price for such a seat")], LOCK, "FAR", "FAR.a-dip-takes-nothing", "nothing", "after the end a short dip closes every healthy seat at its bottom"),
+ ("lk_due_fee", O, [("let px ← if due == 1 then duePx mData (c + 56) can qty (!long) else underPx mData (c + 56) can qty (!long)", "let px ← underPx mData (c + 56) can qty (!long)")], LOCK, "CLOSE", "CLOSE.at-the-mark.the-price-and-no-fee-for-a-liquidation", "no fee", "whoever is still in at the end pays the fee of a liquidation"),
+ ("lk_due_never", O, [("  storeU64 c 72 (← pastEnd (AccountView.dataPtr rcfg) ts)\n", "  storeU64 c 72 0\n")], LOCK, "CLOSE", "CLOSE.at-the-mark.both-flat", "both flat", "a dollar on each side holds the pool for ever"),
+ ("up_two_keys", R, [("  requireKeyEq lpAuth (AccountView.keyPtr payer) RErr.unauthorized\n", "")], WAYS, "KEYS", "KEYS.a-second-key-for-the-money-is-refused", "1028", "a lost key locks another owner's money for ever"),
+ ("up_terms", R, [("  FeedRelay.checkUserTerms mData\n", "")], WAYS, "ORDER", "ORDER.no-pool-on-a-base-rate", "982", "a pool is locked on a market whose terms drain it, if the relay is upgraded second"),
+ ("fr_terms", F, [("  checkUserTerms mData\n", "")], WAYS, "FUNDING", "FUNDING.a-base-rate-is-refused", "982", "any terms"),
+ ("fr_base", F, [("(f &&& 0xFFFF) == 0 && fade >= 1", "fade >= 1")], WAYS, "FUNDING", "FUNDING.a-base-rate-is-refused", "982", "funding drains the pool while the price stands still"),
+ ("fr_stays", F, [("fade >= 1 && fade <= USER_MAX_FADE", "fade <= USER_MAX_FADE")], WAYS, "FUNDING", "FUNDING.one-that-never-fades-is-refused", "982", "funding that a few trades have set goes on for ever"),
+ ("fr_fades_late", F, [("fade >= 1 && fade <= USER_MAX_FADE", "fade >= 1")], WAYS, "FUNDING", "FUNDING.one-that-fades-late-is-refused", "982", "the same for days"),
+ ("fr_least_margin", F, [("  SolanaM.require ((← loadU64 mData MktOff.minMm) <= USER_MAX_MIN_MM) RErr.userTerms\n", "")], WAYS, "FUNDING", "FUNDING.a-large-least-margin-is-refused", "982", "the last seats of a small pool cannot be closed"),
+ ("fr_limit", F, [("def USER_MAX_FUND_8H  : UInt64 := 5 ", "def USER_MAX_FUND_8H  : UInt64 := 100 "), ("((f >>> 32) &&& 0xFFFF).toNat ≤ 5 := by", "((f >>> 32) &&& 0xFFFF).toNat ≤ 100 := by")], WAYS, "FUNDING", "FUNDING.a-limit-over-5-is-refused", "982", "twenty times the funding"),
+]
+S = os.environ.get("S", "")
+def one(name, f, subs, suite, parts, row, code, allows):
+    src = open(f).read(); new = src
+    for a, b in subs:
+        if new.count(a) != 1: print(f"BAD {name}: the text occurs {new.count(a)} times: {a[:60]!r}"); return False
+        new = new.replace(a, b)
+    out = f"/tmp/mutant-{name}"; shutil.rmtree(out, ignore_errors=True); shutil.copytree("build", out); line = src[:src.index(subs[0][0])].count("\n") + 1
+    try:
+        open(f, "w").write(new)
+        for mod, so in (("PoolOrders", "risk_controller"), ("FeedRelay", "feed_relay")):
+            if mod == "FeedRelay" and f != F: continue
+            for cmd in (["lake", "build", f"Companions.{mod}"], [S + "/bin/lean-svm", "build", f"Companions.{mod}", f"Companions.{mod}.entrypoint", "-o", f"{out}/{so}.so"]):
+                r = subprocess.run(cmd, capture_output=True, text=True)
+                if r.returncode: print(f"BAD {name}: does not build\n" + (r.stdout + r.stderr)[-1500:]); return False
+    finally: open(f, "w").write(src)
+    r = subprocess.run(["e2e/rw/run.sh", suite], capture_output=True, text=True, env={**os.environ, "OURS_DIR": out, "RISK_SO": out + "/risk_controller.so", "PARTS": parts, "VERBOSE": "1"})
+    fails = [l for l in r.stdout.splitlines() if l.startswith("FAIL")]; hit = [l for l in fails if l.startswith("FAIL " + row)]
+    print("sha256 " + subprocess.run(["sha256sum", out + "/risk_controller.so", out + "/feed_relay.so"], capture_output=True, text=True).stdout.replace("\n", "  "))
+    print(f"{'killed' if hit else 'SURVIVED'}: {name} at {f}:{line} by {row}, the real program answers {code}; mutant: {hit[0][len('FAIL ' + row):].strip(' :') if hit else (r.stdout + r.stderr)[-400:]!r}; {len(fails)} rows failed; allows: {allows}", flush=True); return bool(hit)
+if __name__ == "__main__":
+    a = sys.argv[1:]
+    if a == ["list"]: print(" ".join(m[0] for m in M)); sys.exit()
+    if a == ["tsv"]: print("mutant\tfile:line\tkilling row\texpected code"); [print(f"{m[0]}\t{m[1]}:{open(m[1]).read().split(m[2][0][0])[0].count(chr(10)) + 1}\t{m[5]}\t{m[6]}") for m in M]; sys.exit()
+    sys.exit(0 if all([one(*m) for m in M if a == ["all"] or m[0] in a]) else 1)
