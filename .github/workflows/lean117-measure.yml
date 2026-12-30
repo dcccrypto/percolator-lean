@@ -7,7 +7,7 @@ permissions:
   contents: read
   actions: read
 env:
-  HEADSHA: c7b682d514bce5b2e580444977b399da89f0e4e5
+  HEADSHA: 14ac4cc3729239a810a2579848ec82a6e9a15a0b
   ELF_RUN: '52601343459'   # the companions run that built and certified the programs of this code
 jobs:
   scene:
@@ -24,6 +24,16 @@ jobs:
           - {take: 4, variant: new, scene: door-list, list: ''}
           - {take: 5, variant: new, scene: door-list, list: ''}
           - {take: 6, variant: new, scene: door-list, list: ''}
+          - {take: 2, variant: new, scene: door-list, list: down}
+          - {take: 3, variant: new, scene: door-list, list: down}
+          - {take: 4, variant: new, scene: door-list, list: down}
+          - {take: 5, variant: new, scene: door-list, list: down}
+          - {take: 6, variant: new, scene: door-list, list: down}
+          - {take: 4, variant: live, scene: door-list, list: ''}
+          - {take: 5, variant: live, scene: door-list, list: ''}
+          - {take: 6, variant: live, scene: door-list, list: ''}
+          - {take: 2, variant: new, scene: door-list, list: late}
+          - {take: 3, variant: new, scene: door-list, list: late}
           - {take: 1, variant: prev, scene: door-list, list: ''}
           - {take: 1, variant: old, scene: door-list, list: ''}
           - {take: 2, variant: old, scene: door-list, list: ''}
