@@ -4,7 +4,7 @@ M={
  "done-at-processed":("if (sure) final(id, j, sig, logs); else say(","if (sure || !sure) final(id, j, sig, logs); else say(","sure,dropped"),
  "dead-line-not-asked":("now() - j.seen!.at > SURE_MS","now() - j.seen!.at > 1e9","sure"),
  "old-read-says-nothing-filled":("BigInt(got.context.slot) > o.lastSlot && !!a","!!a","sure"),
- "closed-seat-costs-nothing":("(x.gone ?? 0) > 1) return true","(x.gone ?? 0) > 99) return true","leave,shut-later,shut"),
+ "closed-seat-costs-nothing":("(x.gone ?? 0) > 1) return true","(x.gone ?? 0) > 99) return true","shut-moved,shut-later"),
  "one-wrong-word-is-enough":("(x.gone ?? 0) > 1) return true","(x.gone ?? 0) > 0) return true","lost-marks"),
  "early-news-is-thrown-away":("recent.set(id, { a, slot: c.slot, t: now() }); return; }","return; }","sure"),
 }
