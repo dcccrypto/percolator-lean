@@ -53,6 +53,15 @@ part("SMALL", () => {
   console.log(`  a least margin of $10 and ${usd(W.money(c.p.lp))} in the pool: records ${held}, op 5 ${r?.code ?? "landed"}`); check("SMALL.why-the-least-margin-has-a-limit", held > 0n && r?.code === 1036);
 });
 
+// ================================================================ (d) the pool's gain is larger than its money and not paid yet: op 23 counts it, op 22 does not. A settlement (Core op 10, anybody) pays it
+part("OWED", () => {
+  const c = new Case({ pool: 1_000n * U, stakes: [500n * U], terms: { imBps: 10_000n, mmBps: 1_000n } }), W = c.W, w = c.sit("w", 6_000n * U), x = c.sit("x", 3_000n * U), o = [trade(c, w, -1_900_000n), trade(c, x, 950_000n)].map((r) => (r.ok ? "ok" : r.code));
+  c.walk(1_500n * U, 420); const px = W.markOf(c.p) as bigint; say(c); W.days(7); W.step(c.p, px, 2);
+  const go = () => { for (let i = 0; i < 4 && recs(c) > 0n; i++) { W.two(c.p, x, w); W.under(c.p, [x, w]); W.under(c.p, [w, x]); W.step(c.p, px, 2); } return recs(c); }, q0 = [W.size(c.p, x), W.size(c.p, w)], stuck = go(), q1 = [W.size(c.p, x), W.size(c.p, w)];
+  for (const k of [w.pfl, x.pfl, c.p.lp]) if (W.held(k).length) W.send(W.refreshOf(k)); const left = go(), r = c.lpOut();
+  check("OWED.empties-after-a-settlement", o.every((v) => v === "ok") && left === 0n && !!r?.ok && c.F(c.p.lp)!.capital === 0n, `opened ${o}, the price at ${usd(px)}; seats ${q0} then ${q1}, records without a settlement ${stuck}, with one ${left}, op 5 ${r?.code ?? "landed"}`);
+});
+
 // ================================================================ (a) what a trader wins from a locked pool
 /** one day: a seat with `share` percent of the pool, the price goes to `to`, the seat closes. What the pool lost */
 const day = (c: Case, s: Seat, long: boolean, share: bigint, to: bigint) => { const W = c.W, eq = W.money(c.p.lp) as bigint, px = W.markOf(c.p) as bigint, q = (((eq * share) / 100n) * U) / px; const o = trade(c, s, long ? q : -q); if (!o.ok) return { code: o.code, lost: 0n }; c.walk(to, 260, true); const x = trade(c, s, long ? -q : q, true); return { code: x.ok ? null : x.code, lost: eq - (W.money(c.p.lp) as bigint) }; };

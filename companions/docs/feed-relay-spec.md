@@ -46,7 +46,8 @@ list: the relay accepts it because of what it is.
 - **What is accepted** (`InitRelay`). The feed belongs to the program and the pusher set that the registrar named with op 7 `SetPush` (else 976 /
   978), and it has a price (973). The cfg keeps program, set and feed key; a later `SetPush` does not move an existing market.
 - **Fixed terms** (982). The market: `maxMoveBps` exactly 90, initial margin at least 20 %, maintenance margin at least 10 %, `maxStaleness` 1,500 to
-  9,000 slots, funding at most 100 bps in 8 hours. The relay: no smoothing, `maxSourceAge` 150 slots, `maxConfBps` 200, `multBps` at most 20,000. The
+  9,000 slots, the least margin (`minMm`) at most 1,000 atoms ($0.001). Funding: none, or no base rate, at most 5 bps in 8 hours,
+  and a premium that fades in 1 to 3,600 slots. The relay: no smoothing, `maxSourceAge` 150 slots, `maxConfBps` 200, `multBps` at most 20,000. The
   guardian is the root's registrar: a creator who could halt could freeze a falling price and end the market at the old one.
 - **The marker.** `maxMoveBps` 90 tells RiskController that an order needs `FeedCheck`. So a market on a Pyth feed cannot have it (982).
 - **The cap** (983). The market's `maxOi` at the price of now is inside the feed's `capUsd`, which only the feed's admin raises, after a day.

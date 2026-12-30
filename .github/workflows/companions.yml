@@ -261,7 +261,7 @@ jobs:
       - name: The creator's lock (docs/creator-lock.md), its parts side by side
         if: ${{ !cancelled() && matrix.part == 'lock' }}
         working-directory: companions
-        run: CORE_SO=$GITHUB_WORKSPACE/$PIN/build/percolator.so J=4 e2e/rw/creator-lock.sh > /tmp/lock.log 2>&1 && r=0 || r=$?; CORE_SO=$GITHUB_WORKSPACE/$PIN/build/percolator.so e2e/rw/run.sh creator-lock-cu >> /tmp/lock.log 2>&1 || r=1; cp /tmp/creator-lock-parts/*.log /tmp/; cat /tmp/lock.log; exit $r
+        run: CORE_SO=$GITHUB_WORKSPACE/$PIN/build/percolator.so J=4 e2e/rw/creator-lock.sh > /tmp/lock.log 2>&1 && r=0 || r=$?; CORE_SO=$GITHUB_WORKSPACE/$PIN/build/percolator.so e2e/rw/run.sh creator-lock-cu >> /tmp/lock.log 2>&1 || r=1; CORE_SO=$GITHUB_WORKSPACE/$PIN/build/percolator.so e2e/rw/run.sh creator-lock-ways >> /tmp/lock.log 2>&1 || r=1; cp /tmp/creator-lock-parts/*.log /tmp/; cat /tmp/lock.log; exit $r
       - name: The numbers of docs/closed-dex.md
         if: ${{ !cancelled() && startsWith(matrix.part, 'page') }}
         working-directory: companions
