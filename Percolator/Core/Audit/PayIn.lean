@@ -17,6 +17,10 @@ before you sign: what you pay into a portfolio belongs to its owner, and only th
 the insurance or the buffer is not yours any more: the key that the market names can take it out, and if it names
 none, the money goes to another pot when the market is resolved (Op 16).
 
+A buffer that has a key takes money also after the market is resolved: fees that a program divides then still reach
+those who hold the buffer. Anybody can pay in, so anybody can keep a resolved market open (Op 26 wants an empty buffer)
+until the key takes the money out.
+
 There is one predicate `Allowed`: every successful call meets it (1), and a call that meets it succeeds if the token
 program accepts the payment (2). Then what the call does. A refused call changes nothing: the runtime ensures it.
 
@@ -39,13 +43,19 @@ def Goal.op : Goal → UInt8
   | .insurance => IxOp.depositInsurance
   | .buffer => IxOp.depositBuffer
 
-/-- The account `acct` is a portfolio of this dex, or a market of this dex that is not resolved. -/
+/-- The account `acct` is a portfolio of this dex, or a market of this dex that is not resolved. For the buffer also a
+    resolved one, if the buffer has a key. -/
 def Goal.Takes (kind : Goal) (acct : ChainAcct) (pid dex : Pubkey) : Prop :=
   match kind with
   | .portfolio => IsRecord acct pid Rec.Portfolio.accountSize Rec.Portfolio.marker ∧ (Rec.Portfolio.readBytes acct.data).dex = dex
-  | _ => IsRecord acct pid Rec.Market.size Rec.Market.marker ∧ (Rec.Market.readBytes acct.data).dex = dex ∧
+  | .insurance => IsRecord acct pid Rec.Market.size Rec.Market.marker ∧ (Rec.Market.readBytes acct.data).dex = dex ∧
       ((Rec.Market.readBytes acct.data).status = STATUS_ACTIVE ∨
         (Rec.Market.readBytes acct.data).status = STATUS_WINDDOWN)
+  | .buffer => IsRecord acct pid Rec.Market.size Rec.Market.marker ∧ (Rec.Market.readBytes acct.data).dex = dex ∧
+      ((Rec.Market.readBytes acct.data).status = STATUS_ACTIVE ∨
+        (Rec.Market.readBytes acct.data).status = STATUS_WINDDOWN ∨
+        (Rec.Market.readBytes acct.data).status = STATUS_RESOLVED ∧
+          (Rec.Market.readBytes acct.data).bufferAuth ≠ Pubkey.zero)
 
 /-- The sum that grows: the free money of a portfolio, the insurance or the buffer of a market. -/
 def Goal.holds (kind : Goal) (data : ByteArray) : UInt64 :=
@@ -88,8 +98,8 @@ def Call.TokensReady {kind : Goal} (d : Call kind) : Prop :=
 /-- 1. Nothing else succeeds, also not with fewer or more than seven accounts. -/
 def OnlyIf : Prop := (∀ (kind : Goal) (d : Call kind), d.ok → d.Allowed) ∧ Call.ExactlyThisManyAccounts
 
-/-- 2. You can always pay in: into a portfolio at any time, and into a market until it is resolved. So you can always
-    add money to a position that is short. Nothing here speaks of a price or of open positions. -/
+/-- 2. You can always pay in: into a portfolio at any time, into a market until it is resolved, and into a buffer that
+    has a key also after that. So you can always add money to a position that is short. Nothing here speaks of a price or of open positions. -/
 def Works : Prop := ∀ (kind : Goal) (d : Call kind), d.Allowed → d.TokensReady →
   LocalTxSetup d.c d.metas d.sg d.ix d.pid → d.ok
 
@@ -139,7 +149,10 @@ def Shown {kind : Goal} (signed unsigned : Call kind) : Prop :=
   unsigned.c = signed.c ∧ unsigned.pid = signed.pid ∧ unsigned.metas = signed.metas ∧ unsigned.ix = signed.ix ∧
   unsigned.sg = [] ∧ ¬ unsigned.ok
 
-/-- For each goal one call that succeeds, and the same call without the signature, which is refused. -/
-def PromisesNV : Prop := ∀ kind : Goal, ∃ signed unsigned : Call kind, Shown signed unsigned
+/-- For each goal one call that succeeds, and the same call without the signature, which is refused. And such a pair for
+    the buffer of a resolved market. -/
+def PromisesNV : Prop := (∀ kind : Goal, ∃ signed unsigned : Call kind, Shown signed unsigned) ∧
+  ∃ signed unsigned : Call .buffer, Shown signed unsigned ∧
+    (Rec.Market.readBytes signed.goal.old.data).status = STATUS_RESOLVED
 
 end Percolator.Core.Audit.PayIn
