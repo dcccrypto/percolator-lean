@@ -44,6 +44,8 @@ export type Signed = { key: PublicKey; sig: Uint8Array; o: ord.Order; portfolio:
 export type Market = { pool: ord.Pool; relayCfg: PublicKey; relayRoot: PublicKey; pusherSet: PublicKey; /** what the relay reads (`relayCfg` byte 72) */ source: PublicKey; /** ms: nothing is signed at a price older than this (`maxAgeMs` in the market's line). None: only the slots say it */ oldest?: number };
 /** Whose price is `at` old: no signature. Two clocks of one machine are compared, the feed's and this server's */
 export const tooOld = (at: number | undefined, now: number, most: number | undefined): No | undefined => (most !== undefined && !(at !== undefined && now - at <= most) ? new No("price", "the price has grown too old: send the order again") : undefined);
+/** `maxAgeMs` in the market's line. Left out: no such limit. Anything there that is no time, `null` too (what JSON makes of a broken number), lets nothing be signed */
+export const oldestOf = (x: { maxAgeMs?: unknown }): number | undefined => { if (x.maxAgeMs === undefined) return undefined; const v = Number(x.maxAgeMs); return Number.isFinite(v) && v > 0 ? v : 0; };
 /** a price that has less than this left when it comes is no order's one price: the two signatures would come too late */
 export const SIGN_ROOM_MS = 1000;
 /** all that is not in the order; `a` leads and pays, `b` is the other signer */

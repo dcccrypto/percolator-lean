@@ -3,7 +3,7 @@ import { Keypair, VersionedTransaction } from "@solana/web3.js";
 import { ed25519 } from "@noble/curves/ed25519";
 import * as ord from "../client/orders.js";
 import { settle } from "../core2/math.js";
-import { accept, Addresses, Answers, big, capOf, check, coSign, fillTx, gone, greeting, idOf, jobId, logId, saidId, saidOf, KEEP_MS, LEADERS_DOING, Leaning, LIVE_MS, MONEY, moneyIn, No, off, Partners, Places, REFUSED, signedBy, sigOf, Slots, Spoilt, STALE, Waits, terms, tickOf, tooOld, UNLIKE, WRONG, type Fill, type Market, type Signed } from "../orders-server/rules.js";
+import { accept, Addresses, Answers, big, capOf, check, coSign, fillTx, gone, greeting, idOf, jobId, logId, saidId, saidOf, KEEP_MS, LEADERS_DOING, Leaning, LIVE_MS, MONEY, moneyIn, No, off, oldestOf, Partners, Places, REFUSED, signedBy, sigOf, Slots, Spoilt, STALE, Waits, terms, tickOf, tooOld, UNLIKE, WRONG, type Fill, type Market, type Signed } from "../orders-server/rules.js";
 
 let good = 0, bad = 0; const ok = (n: string, x: boolean) => { x ? good++ : (bad++, console.log(`FAIL ${n}`)); };
 const code = (f: () => unknown) => { try { f(); return "none"; } catch (e: any) { return e.code ?? e.message; } }, codeOf = (p: Promise<unknown>) => p.then(() => "none", (e) => e.code);
@@ -13,7 +13,7 @@ process.exitCode = 1; // until the last line: a promise that nobody answers ends
 const main = async () => {
   // one price, the first made after the order arrived; ticks of the same moment or before do not count
   { // a market whose line says `maxAgeMs`: nothing is signed at an older price
-    ok("old.none-said", tooOld(1, 1e9, undefined) === undefined && tooOld(undefined, 5, undefined) === undefined); ok("old.at-the-edge", tooOld(1_000, 5_000, 4_000) === undefined && tooOld(999, 5_000, 4_000)?.code === "price"); ok("old.no-time-is-old", tooOld(undefined, 5, 4_000)?.code === "price" && tooOld(NaN, 5, 4_000)?.code === "price"); ok("old.a-broken-number-signs-nothing", tooOld(4, 5, 0)?.code === "price");
+    ok("old.none-said", tooOld(1, 1e9, undefined) === undefined && tooOld(undefined, 5, undefined) === undefined); ok("old.at-the-edge", tooOld(1_000, 5_000, 4_000) === undefined && tooOld(999, 5_000, 4_000)?.code === "price"); ok("old.no-time-is-old", tooOld(undefined, 5, 4_000)?.code === "price" && tooOld(NaN, 5, 4_000)?.code === "price"); ok("old.a-broken-number-signs-nothing", tooOld(4, 5, 0)?.code === "price" && [null, "x", NaN, -1, 0, {}, JSON.parse("1e999")].every((v) => oldestOf({ maxAgeMs: v }) === 0)); ok("old.the-line-says-it", oldestOf({ maxAgeMs: 4_000 }) === 4_000 && oldestOf({}) === undefined);
     const a = new Answers(900n), s = sign(); a.take(s, 100, 1001n); a.tick({ at: 101, px: 3n }, 1001n); ok("old.the-time-is-kept", a.get(idOf(s.o))?.pxAt === 101); a.tick({ at: 900, px: 4n }, 1001n); ok("old.a-later-line-makes-it-no-younger", a.get(idOf(s.o))?.pxAt === 101 && a.get(idOf(s.o))?.px === 3n); }
   { // (council rw-final-doors-1227-r7, F1) whoever signs chooses how the signature begins: only the trader's name goes by that
     const s = sign(), t = sign({ qty: 2n * U }), u: Signed = { ...t, sig: Buffer.concat([Buffer.from(s.sig.subarray(0, 8)), Buffer.from(t.sig.subarray(8))]) }, v: Signed = { ...s, sig: Buffer.concat([Buffer.from(s.sig.subarray(0, 63)), Buffer.from([s.sig[63] ^ 1])]) }, w: Signed = { ...s, o: { ...s.o, worst: s.o.worst + 1n } };

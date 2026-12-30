@@ -2,6 +2,8 @@
  * From a price to a filled order, with nothing in between left out: SOL priced by the real robots (percolator-oracle-keeper, src/lean-sol-pusher.ts) and the real orders feeds (src/lean-sol-orders.ts), three real order servers
  * (orders-server/server.ts) and the certified programs in LiteSVM, at the pace that mainnet has now (215 ms a slot). KEEPER: a checkout of that repository with its packages. Three homes: each has its own robot, its own feed, its own
  * server, its own key and its own price services (played on this machine, a little apart, so that a copied price would show). Two nodes. Nothing leaves this machine.
+ *
+ * LIVE_MIN=2880 LIVE_OUT=file.jsonl: no test but a measurement of how late our price is (sol-lag.mjs reads the file). The same robots, feeds, programs and local chain, and the real public price services, which are only read: no key, so no Pyth, and Jupiter's open address.
  */
 import fs from "node:fs";
 import os from "node:os";
@@ -20,12 +22,12 @@ import * as ord from "../../client/orders.js";
 import * as core from "../../core2/index.js";
 import * as PF from "../../client/pushfeed.js";
 
-const KEEPER = path.resolve(process.env.KEEPER ?? ""), SLOT_MS = Number(process.env.SLOT_MS ?? 215), GENESIS = "LocaLchain1111111111111111111111111111111111", ONLY = (process.env.ONLY ?? "").split(",").filter(Boolean);
+const KEEPER = path.resolve(process.env.KEEPER ?? ""), SLOT_MS = Number(process.env.SLOT_MS ?? 215), GENESIS = "LocaLchain1111111111111111111111111111111111", LIVE = Number(process.env.LIVE_MIN ?? 0), ONLY = (process.env.ONLY ?? "").split(",").filter(Boolean);
 if (!fs.existsSync(`${KEEPER}/src/lean-sol-orders.ts`)) { console.log("FAIL sol-orders: KEEPER names no checkout of the robots"); process.exit(2); }
 const Server: any = (WebSocket as any).WebSocketServer ?? (WebSocket as any).Server, now = Date.now, sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms)), b58 = (k: PublicKey) => k.toBase58(), three = [0, 1, 2], HOMES = ["aws", "railway", "david"];
 const port = 21_000 + Math.floor(Math.random() * 20_000), dir = fs.mkdtempSync(path.join(os.tmpdir(), "sol-orders-")), kids: Record<string, ChildProcess> = {}, bundle = `e2e/rw/.sol-server.${process.pid}.mjs`;
 process.on("exit", () => { Object.values(kids).forEach((k) => k.kill("SIGKILL")); fs.rmSync(bundle, { force: true }); if (!process.env.KEEP) fs.rmSync(dir, { recursive: true, force: true }); });
-const listen = (at: number, f: (body: string, url: string) => unknown, ms = 0) => new Promise<void>((up) => { http.createServer((q, r) => { let b = ""; q.on("data", (d) => (b += d)); q.on("end", () => { const x = f(b, q.url ?? ""); setTimeout(() => { if (x === undefined) { r.statusCode = 503; r.end("busy"); } else { r.setHeader("content-type", "application/json"); r.end(JSON.stringify(x)); } }, ms); }); }).listen(at, "127.0.0.1", () => up()); });
+const listen = (at: number, f: (body: string, url: string) => unknown, ms = 0) => new Promise<void>((up) => { http.createServer((q, r) => { let b = ""; q.on("data", (d) => (b += d)); q.on("end", async () => { const x = await f(b, q.url ?? ""); setTimeout(() => { if (x === undefined) { r.statusCode = 503; r.end("busy"); } else { r.setHeader("content-type", "application/json"); r.end(JSON.stringify(x)); } }, ms); }); }).listen(at, "127.0.0.1", () => up()); });
 
 // ---- the settings: the robots' example file, for this chain. The feed carries the hash that the robot's own tool says ----
 const policy = JSON.parse(fs.readFileSync(`${KEEPER}/src/lean/solprice/example/settings.json`, "utf8")).policy;
@@ -45,7 +47,7 @@ const p = W.user(100_000n * U, {}, { spreadBps: 100n }, 60n * U, 1_000_000n * U)
 for (const buys of [true, false]) { const r = W.fast(W.sit(p, 20_000n * U), { buys, qty: 5n * U }, { px: 60n * U }); if (!r.ok) throw new Error(`seed ${r.code}\n${r.logs.join("\n")}`); }
 
 // ---- the chain, behind two nodes ----
-const up = [true, true], subs: { w: WebSocket; id: number; kind: string; key: string; node: number }[] = [], fate = new Map<string, { slot: number; err: any }>(), done = new Set<string>(); let subId = 1;
+/** a measurement: the slot that two public nodes name (the feeds date the pools' and Jupiter's blocks by them) */ const mainnetSlot: (number | undefined)[] = [undefined, undefined], up = [true, true], subs: { w: WebSocket; id: number; kind: string; key: string; node: number }[] = [], fate = new Map<string, { slot: number; err: any }>(), done = new Set<string>(); let subId = 1;
 const acct = (k: string, cut?: number) => { const a = W.get(new PublicKey(k)); return a && { lamports: Number(a.lamports), data: [(cut ? a.data.subarray(0, cut) : a.data).toString("base64"), "base64"], owner: b58(a.owner), executable: false, rentEpoch: 0, space: a.data.length }; }, ctx = () => ({ slot: Number(W.slot), apiVersion: "2.0.0" });
 const note = (s: (typeof subs)[number], method: string, result: any) => { if (up[s.node] && s.w.readyState === WebSocket.OPEN) s.w.send(JSON.stringify({ jsonrpc: "2.0", method, params: { subscription: s.id, result } })); }, news = (kind: string, ks: string[], f: (k: string) => any) => { for (const s of subs) if (s.kind === kind && ks.includes(s.key)) note(s, `${kind}Notification`, { context: ctx(), value: f(s.key) }); };
 const fills: { seat: string; seq: bigint; px: bigint; qty: bigint; prices: bigint[]; by: string }[] = [], posts: { by: string; px: number; ok: boolean }[] = [], refused: number[] = [];
@@ -68,14 +70,14 @@ const rpc = (m: string, a: any[]): any => {
   }
 };
 for (const n of [0, 1]) {
-  await listen(port + 2 * n, (b) => { if (!up[n]) return; const one = (x: any) => ({ jsonrpc: "2.0", id: x.id, result: rpc(x.method, x.params ?? []) }), j = JSON.parse(b); return Array.isArray(j) ? j.map(one) : one(j); }, 20);
+  await listen(port + 2 * n, (b, path_) => { if (!up[n] || (path_ === "/slots" && LIVE && b.includes('"getSlot"') && !mainnetSlot[n])) return; const one = (x: any) => ({ jsonrpc: "2.0", id: x.id, result: path_ === "/slots" && LIVE && x.method === "getSlot" ? mainnetSlot[n] : rpc(x.method, x.params ?? []) }), j = JSON.parse(b); return Array.isArray(j) ? j.map(one) : one(j); }, 20);
   new Server({ port: port + 2 * n + 1, host: "127.0.0.1" }).on("connection", (w: WebSocket) => { if (!up[n]) return w.terminate(); w.on("error", () => {}); w.on("message", (d) => { const x = JSON.parse(String(d)), k = /^(account|logs|slot)Subscribe$/.exec(x.method)?.[1]; if (k) { const id = subId++; subs.push({ w, id, node: n, kind: k, key: k === "logs" ? x.params[0].mentions[0] : k === "account" ? x.params[0] : "" }); w.send(JSON.stringify({ jsonrpc: "2.0", id: x.id, result: id })); } else w.send(JSON.stringify({ jsonrpc: "2.0", id: x.id, result: true })); }); w.on("close", () => { for (let i = subs.length - 1; i >= 0; i--) if (subs[i].w === w) subs.splice(i, 1); }); });
 }
 const down = (n: number) => { up[n] = false; subs.filter((s) => s.node === n).forEach((s) => s.w.terminate()); };
 /** slots go by the clock, however busy this machine is; somebody cranks once a second */
 const first = { slot: W.slot as bigint, at: now() }; let cranked = now(); setInterval(() => {
   const s = first.slot + BigInt(Math.floor((now() - first.at) / SLOT_MS)); if (s <= W.slot) return; real(s - W.slot); for (const x of subs) if (x.kind === "slot") note(x, "slotNotification", { slot: Number(s), parent: Number(s) - 1, root: Number(s) - 32 });
-  if (now() - cranked >= 1_000) { cranked = now(); W.send(W.crankIx(W.relayOf(p.l))); news("account", [b58(market)], (k) => acct(k)); }
+  if (!LIVE && now() - cranked >= 1_000) { cranked = now(); W.send(W.crankIx(W.relayOf(p.l))); news("account", [b58(market)], (k) => acct(k)); }
 }, 40);
 
 // ---- the price services: each home asks its own ----
@@ -86,11 +88,16 @@ const poolAcct = (k: string, px: number) => { const x = fix[k]; if (!x) return n
 /** Jupiter's block is as late as it was on 30 Dec 2026: 1 to 27 slots, and it moves in jumps */ let block = Number(W.slot); const jump = () => { block = Number(W.slot) - 1; setTimeout(jump, 1_500 + Math.random() * 3_000); }; jump();
 const word = (id: Id, px: number, body: string): unknown => { const s = Math.floor(now() / 1000), bid = String(px * 0.9999), ask = String(px * 1.0001);
   switch (id) {
-    case "pools": { const q = JSON.parse(body); return { jsonrpc: "2.0", id: q.id, result: { context: { slot: 5 }, value: q.params[0].map((k: string) => poolAcct(k, px)) } }; }
+    case "pools": { const q = JSON.parse(body); return { jsonrpc: "2.0", id: q.id, result: { context: { slot: Number(W.slot) - 2 }, value: q.params[0].map((k: string) => poolAcct(k, px)) } }; }
     case "jupiter": return { [SOL]: { usdPrice: px, blockId: block, decimals: 9 } }; case "pyth": return { parsed: [{ id: PYTH, price: { price: String(Math.round(px * 1e8)), conf: "3000000", expo: -8, publish_time: s - 1 } }] };
     case "coinbase": return { bids: [[bid, "1", 1]], asks: [[ask, "1", 1]], auction_mode: false, time: new Date().toISOString() }; case "kraken": return { error: [], result: { SOLUSD: { asks: [[ask, "1", s]], bids: [[bid, "1", s - 4]] } } }; case "bitstamp": return { bid, ask, timestamp: String(s) };
   } };
-const outside = (h: number, id: Id) => port + 100 + 10 * h + IDS.indexOf(id); for (const h of three) for (const id of IDS) await listen(outside(h, id), (b) => { const px = says[h][id]; return px === undefined ? undefined : word(id, px, b); }, 60);
+const outside = (h: number, id: Id) => port + 100 + 10 * h + IDS.indexOf(id);
+/** a measurement: the real services, read only. The three homes share this machine's address, so one answer serves all who ask within `ms`; that makes the price up to so much later than it will be, never earlier */
+const NODES = ["https://solana-rpc.publicnode.com", "https://api.mainnet-beta.solana.com"], REAL: Record<Id, { host: string; ms: number } | undefined> = { pools: { host: NODES[0], ms: 800 }, jupiter: { host: "https://lite-api.jup.ag", ms: 1_800 }, pyth: undefined, coinbase: { host: "https://api.exchange.coinbase.com", ms: 800 }, kraken: { host: "https://api.kraken.com", ms: 1_600 }, bitstamp: { host: "https://www.bitstamp.net", ms: 800 } };
+const shared = new Map<string, { t: number; got: Promise<any> }>(), ask = async (u: string, body?: string) => { const r = await fetch(u, { signal: AbortSignal.timeout(2_000), ...(body ? { method: "POST", body, headers: { "content-type": "application/json" } } : {}) }); if (!r.ok) throw new Error(`${r.status}`); return r.json(); };
+const passOn = async (id: Id, path_: string, body: string) => { const to = REAL[id]; if (!to) return undefined; let x = shared.get(id); if (!x || now() - x.t > to.ms) { shared.set(id, (x = { t: now(), got: id === "pools" ? ask(to.host, body) : ask(to.host + path_) })); x.got.catch(() => {}); } try { return await x.got; } catch { return undefined; } };
+for (const h of three) for (const id of IDS) await listen(outside(h, id), (b, u) => { if (LIVE) return passOn(id, u, b); const px = says[h][id]; return px === undefined ? undefined : word(id, px, b); }, LIVE ? 0 : 60);
 
 // ---- the three homes ----
 execFileSync("node_modules/.bin/esbuild", [process.env.SERVER ?? "orders-server/server.ts", "--bundle", "--platform=node", "--format=esm", "--packages=external", "--log-level=warning", `--outfile=${bundle}`]);
@@ -98,7 +105,7 @@ const day = (d: number) => new Date(now() + d * 86_400_000).toISOString().slice(
 const node = (n: number) => ({ url: `http://127.0.0.1:${port + 2 * n}/` }), url = (i: number) => `ws://127.0.0.1:${port + 20 + i}`, feedAt = (h: number) => `http://127.0.0.1:${port + 30 + h}`;
 three.forEach((h) => {
   const asks = { v: 1, robot: `robot-${h + 1}`, home: HOMES[h], rpc: [node(h % 2), node(1 - (h % 2))], poolsNode: { url: `http://127.0.0.1:${outside(h, "pools")}/` }, hosts: Object.fromEntries(IDS.slice(1).map((id) => [id, `http://127.0.0.1:${outside(h, id)}`])) }; put(`${HOMES[h]}/key.json`, [...PUSH[h].secretKey]); put(`${HOMES[h]}/home.json`, { ...asks, keyFile: "key.json", healthFile: "health.json" });
-  put(`${HOMES[h]}/orders.json`, { ...asks, port: port + 30 + h, marketsFile: "markets.json", minUsd: 5, pool: { controller: b58(W.rc), cfg: pool, relay: b58(W.relay), relayCfg: b58(p.l.oracleCfg.publicKey) } });
+  put(`${HOMES[h]}/orders.json`, { ...asks, rpc: asks.rpc.map((x) => ({ url: `${x.url}slots` })), port: port + 30 + h, marketsFile: "markets.json", minUsd: 5, pool: { controller: b58(W.rc), cfg: pool, relay: b58(W.relay), relayCfg: b58(p.l.oracleCfg.publicKey) } });
   // the server of a home has one node of its own: home 1 the second, the others the first
   put(`${HOMES[h]}/server.json`, { idx: h, port: port + 20 + h, peers: three.map(url), rpc: `http://127.0.0.1:${port + 2 * (h === 0 ? 0 : 1)}`, wss: `ws://127.0.0.1:${port + 2 * (h === 0 ? 0 : 1) + 1}`, feed: feedAt(h), burst: 1000, markets: path.join(dir, HOMES[h], "markets.json"), keys: keys.map(b58), keyFile: path.join(dir, HOMES[h], "key.json"), delay: { peer: 15 } });
 });
@@ -128,6 +135,19 @@ async function both(name: string, px: number, one?: { s: Seat }) {
 const scene = async (name: string, f: () => Promise<void>) => { if (ONLY.length && !ONLY.includes(name)) return; const n = refused.length; try { if (name !== "all") { all(60.3); if (!(await until(async () => (await Promise.all(three.map(feedPx))).every((x) => near(x, 60.3, 20)), 20_000))) throw new Error("the feeds do not follow"); } await f(); } catch (e: any) { check(`SOL.${name}.crash`, false, String(e?.stack ?? e).slice(0, 900)); } if (refused.length > n) console.log(`note ${name}: the program refused ${refused.slice(n).join()}`); };
 const feedPx = async (h: number): Promise<number | undefined> => { try { const x: any = await (await fetch(feedAt(h), { signal: AbortSignal.timeout(1_000) })).json(); return x.order && x.order.ageMs < 6_000 ? x.order.px : undefined; } catch { return undefined; } }, chain = () => W.feedOf(p.src.key), near = (a: number | undefined, b: number, bp = 1) => a !== undefined && Math.abs(a / b - 1) * 1e4 <= bp;
 
+// ---- a measurement in place of the scenes ----
+if (LIVE) {
+  const out = fs.createWriteStream(process.env.LIVE_OUT!, { flags: "a" }), put_ = (x: object) => out.write(`${JSON.stringify(x)}\n`), end = now() + LIVE * 60_000, again = (f: () => void) => { if (now() < end) setTimeout(f, 2_000); };
+  NODES.forEach((u, n) => { const f = async () => { const t = now(); try { mainnetSlot[n] = (await ask(u, JSON.stringify({ jsonrpc: "2.0", id: 1, method: "getSlot", params: [{ commitment: "processed" }] }))).result; } catch { mainnetSlot[n] = undefined; } setTimeout(f, Math.max(200, 900 - (now() - t))); }; void f(); });
+  // what everybody can see first: the best bid and ask of the fastest books, as they are pushed
+  const mid: Record<string, number> = {}, book = (k: string, u: string, hello: object | undefined, read: (x: any) => [unknown, unknown] | undefined) => { let heard_ = now(); const w = new WebSocket(u), look = setInterval(() => { if (now() - heard_ > 20_000) w.terminate(); }, 5_000); w.on("open", () => { if (hello) w.send(JSON.stringify(hello)); }); w.on("message", (d) => { heard_ = now(); try { const x = read(JSON.parse(String(d))); if (x) { const [b, a] = x.map(Number); if (b > 0 && a >= b) mid[k] = (a + b) / 2; } } catch { /* no book */ } }); w.on("error", () => {}); w.on("close", () => { clearInterval(look); delete mid[k]; again(() => book(k, u, hello, read)); }); };
+  book("binance", "wss://data-stream.binance.vision/ws/solusdt@bookTicker", undefined, (x) => [x.b, x.a]); book("coinbase", "wss://ws-feed.exchange.coinbase.com", { type: "subscribe", product_ids: ["SOL-USD"], channels: ["ticker"] }, (x) => (x.type === "ticker" ? [x.best_bid, x.best_ask] : undefined)); book("kraken", "wss://ws.kraken.com/v2", { method: "subscribe", params: { channel: "ticker", symbol: ["SOL/USD"], event_trigger: "bbo" } }, (x) => (x.channel === "ticker" ? [x.data[0].bid, x.data[0].ask] : undefined));
+  three.forEach((h) => { start.robot(h); start.feed(h); const read = async () => { try { const r = await fetch(`${feedAt(h)}/ticks`); let rest = ""; for await (const d of r.body as any) { const l = (rest + Buffer.from(d).toString()).split("\n"); rest = l.pop()!; for (const x of l) if (x) { const j = JSON.parse(x); put_({ k: "tick", h, t: now(), at: j.at, px: Number(j.px) / 1e6 }); } } } catch { /* it starts */ } again(read); }; void read(); });
+  let was = "", seen = 0n; const every = setInterval(() => { const t = now(), m = JSON.stringify(mid); if (m !== was) { was = m; put_({ k: "ref", t, ...mid }); } const f = chain(); if (f.publishSlot !== seen && f.price > 0n) { seen = f.publishSlot; put_({ k: "chain", t, px: Number(f.price) / 1e6 }); } }, 200);
+  const died = setInterval(() => { for (const [n, k] of Object.entries(kids)) if (k.exitCode !== null || k.signalCode) { put_({ k: "died", t: now(), n }); if (n.startsWith("robot")) start.robot(Number(n.at(-1))); else start.feed(Number(n.at(-1))); } }, 10_000);
+  while (now() < end) await sleep(1_000); clearInterval(every); clearInterval(died); await new Promise((ok) => out.end(ok)); console.log(logs()); process.exit(0);
+}
+
 // ---- the scenes ----
 three.forEach((h) => { start.robot(h); start.feed(h); });
 if (!(await until(async () => (await Promise.all(three.map(feedPx))).every((x) => x !== undefined) && new Set(posts.filter((x) => x.ok).map((x) => x.by)).size === 3, 60_000))) { console.log(logs()); check("SOL.starts", false, "no price from all three homes"); finish("sol-orders"); }
@@ -138,7 +158,10 @@ await scene("all", async () => {
   await both("all", 60); all(60.3); check("SOL.the-chain-follows", await until(() => near(Number(chain().price), 60.3e6, 15), 20_000), `${chain().price}`); await sleep(3_000); await both("after-a-move", 60.3);
 });
 await scene("away", async () => {
-  for (const id of ["pyth", "jupiter", "kraken"] as Id[]) { away(id); await sleep(500); await both(`${id}-away`, 60.3); all(60.3); await sleep(2_500); }
+  for (const id of ["jupiter", "kraken"] as Id[]) { away(id); await sleep(500); await both(`${id}-away`, 60.3); all(60.3); await sleep(2_500); }
+  // without Pyth the second maker is Jupiter, whose block is often too old: an order may hear that there is no price, but whatever fills is right and young, and who is in gets out on the chain
+  away("pyth"); await sleep(3_500); { const s = await sit(); let a: any, no: string[] = [], tries = 0; while (!a?.f && tries++ < 8) { a = await send(s, "pyth-away, open"); no.push(...a.no); } check("SOL.pyth-away-opens-in-the-end", !!a.f && Number(a.f.px) >= 60.3e6 * 1.009 && Number(a.f.px) <= 60.3e6 * 1.026 && a.age <= 4_000 && a.after, `${tries} tries, filled at ${a.f?.px}, price ${a.age} ms old; ${[...new Set(no)].join("; ")}`); console.log(`NUM pyth-away: filled at try ${tries}`);
+    check("SOL.pyth-away-the-chain-goes-on", await until(() => W.slot - chain().publishSlot < 75n, 5_000), `${W.slot - chain().publishSlot} slots old`); const ask = W.ask(s); let r: any; await until(() => { r = W.settleAsk(s); return r.ok; }, 40_000); check("SOL.pyth-away-closes-on-the-chain", ask.ok && !!r?.ok && size(s) === 0n, `ask ${ask.code}, close ${r?.code}`); all(60.3); await sleep(2_500); }
   says[0].pools = 90; says[1].pyth = 40; await sleep(2_000); await both("another-liar-in-two-homes", 60.3); all(60.3);
 });
 await scene("node", async () => { down(0); await sleep(2_000); await both("one-node-away", 60.3); check("SOL.robots-go-on", await until(() => W.slot - chain().publishSlot < 75n, 5_000), `${W.slot - chain().publishSlot} slots old`); up[0] = true; await ups(); });
