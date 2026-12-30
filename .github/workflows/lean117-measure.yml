@@ -1,4 +1,4 @@
-# Not for merging: before/after numbers and mutants of percolator-lean#120, each on a runner of its own.
+# Not for merging: the attacker's close-under-load scene of percolator-lean#120, ten rounds on each side.
 name: lean117-measure
 on:
   push:
@@ -7,43 +7,17 @@ permissions:
   contents: read
   actions: read
 env:
-  HEADSHA: 14ac4cc3729239a810a2579848ec82a6e9a15a0b
-  ELF_RUN: '52601343459'   # the companions run that built and certified the programs of this code
+  ELF_RUN: '52601343459'
+  HEADSHA: ff707b16d55d3d626928aecf8f6fd5a0098f014a
 jobs:
-  scene:
+  busy:
     runs-on: ubuntu-latest
     timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix:
-        take: [1, 2, 3]
+        take: [1, 2, 3, 4, 5]
         variant: [new, live]
-        scene: [door-list, door-starve, door-honest]
-        list: ['']
-        include:
-          - {take: 4, variant: new, scene: door-list, list: ''}
-          - {take: 5, variant: new, scene: door-list, list: ''}
-          - {take: 6, variant: new, scene: door-list, list: ''}
-          - {take: 2, variant: new, scene: door-list, list: down}
-          - {take: 3, variant: new, scene: door-list, list: down}
-          - {take: 4, variant: new, scene: door-list, list: down}
-          - {take: 5, variant: new, scene: door-list, list: down}
-          - {take: 6, variant: new, scene: door-list, list: down}
-          - {take: 4, variant: live, scene: door-list, list: ''}
-          - {take: 5, variant: live, scene: door-list, list: ''}
-          - {take: 6, variant: live, scene: door-list, list: ''}
-          - {take: 2, variant: new, scene: door-list, list: late}
-          - {take: 3, variant: new, scene: door-list, list: late}
-          - {take: 1, variant: prev, scene: door-list, list: ''}
-          - {take: 1, variant: old, scene: door-list, list: ''}
-          - {take: 2, variant: old, scene: door-list, list: ''}
-          - {take: 1, variant: new, scene: door-honest, list: down}
-          - {take: 1, variant: new, scene: door-list, list: down}
-          - {take: 1, variant: new, scene: door-starve, list: down}
-          - {take: 1, variant: new, scene: door-list, list: late}
-          - {take: 1, variant: new, scene: door-starve, list: late}
-          - {take: 1, variant: new, scene: door-list, list: cut}
-          - {take: 1, variant: new, scene: door-starve, list: cut}
     steps:
       - uses: actions/checkout@v4
         with: {fetch-depth: 0}
@@ -55,49 +29,20 @@ jobs:
         with: {node-version: 22}
       - run: npm ci --ignore-scripts --no-audit --no-fund
         working-directory: companions
-      - name: Core source (the harness reads one file of it)
+      - name: Core source
         run: |
           P=src/percolator-lean-a653dcf; git init -q $P; git -C $P fetch -q --depth 1 https://github.com/dcccrypto/percolator-lean 1dad92c45ed619ce894e63ff5b96c180ad720ea4; git -C $P checkout -q FETCH_HEAD
       - name: Run
         working-directory: companions
-        env: {V: '${{ matrix.variant }}', S: '${{ matrix.scene }}', LIST: '${{ matrix.list }}', TAKE: '${{ matrix.take }}'}
+        env: {V: '${{ matrix.variant }}', TAKE: '${{ matrix.take }}'}
         run: |
           export CORE_SO=$GITHUB_WORKSPACE/src/percolator-lean-a653dcf/build/percolator.so
-          L=/tmp/$V-$S${LIST:+-$LIST}-take$TAKE.log
-          { echo "head $HEADSHA  variant $V  scene $S  LIST=$LIST  take $TAKE  $(date -u +%FT%TZ)  cores $(nproc)"; } > $L
-          if [ $V != new ]; then if [ $V = live ]; then R=$(git rev-parse 77e8b3906^{commit}); elif [ $V = prev ]; then R=$(git rev-parse 174baf7d5^{commit}); else R=$(git rev-parse 9141aa8d1^{commit}); fi; d=orders-server-$V; mkdir $d; for f in server rules pays; do git show $R:companions/orders-server/$f.ts > $d/$f.ts; done; export SERVER=$d/server.ts; (cd $d && sha256sum server.ts rules.ts) >> $L; else sha256sum orders-server/server.ts orders-server/rules.ts >> $L; fi
-          sha256sum e2e/rw/orders-servers.ts $CORE_SO >> $L
-          ONLY=$S e2e/rw/run.sh orders-servers >> $L 2>&1; r=$?
-          echo "exit $r" >> $L; grep -E "^ *(FAIL|NUM)|ok / |crash" $L | cut -c1-600
+          L=/tmp/busy-$V-take$TAKE.log
+          { echo "head $HEADSHA  variant $V  scene r4-busy  take $TAKE  $(date -u +%FT%TZ)  cores $(nproc)"; } > $L
+          if [ $V = live ]; then R=$(git rev-parse 77e8b3906^{commit}); d=orders-server-live; mkdir $d; for f in server rules pays; do git show $R:companions/orders-server/$f.ts > $d/$f.ts; done; export SERVER=$d/server.ts; (cd $d && sha256sum server.ts rules.ts) >> $L; else sha256sum orders-server/server.ts orders-server/rules.ts >> $L; fi
+          sha256sum e2e/rw/attack-r4.ts $CORE_SO >> $L
+          ONLY=r4-busy e2e/rw/run.sh attack-r4 >> $L 2>&1; r=$?
+          echo "exit $r" >> $L; grep -E "^ *(FAIL|NUM)|ok / |crash" $L | cut -c1-900
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() }}
-        with: {name: 'scene-${{ matrix.variant }}-${{ matrix.scene }}-${{ matrix.list }}-${{ matrix.take }}', path: '/tmp/*.log'}
-  mutant:
-    runs-on: ubuntu-latest
-    timeout-minutes: 90
-    strategy:
-      fail-fast: false
-      matrix:
-        id: [N01, N02, N03, N04, N05, N06, N07, N08, N09, N10, N11, N12, N13, N14, N15, N16, N17, N18, N19, N20, N21, N22, N23, N24, N25, N26, N27, N28]
-    steps:
-      - uses: actions/checkout@v4
-        with: {fetch-depth: 1}
-      - uses: actions/download-artifact@v4
-        with: {name: core-elfs, path: src/percolator-lean-a653dcf/build, run-id: '${{ env.ELF_RUN }}', github-token: '${{ github.token }}'}
-      - uses: actions/download-artifact@v4
-        with: {pattern: 'elf-*', path: companions/build, merge-multiple: true, run-id: '${{ env.ELF_RUN }}', github-token: '${{ github.token }}'}
-      - uses: actions/setup-node@v4
-        with: {node-version: 22}
-      - run: npm ci --ignore-scripts --no-audit --no-fund
-        working-directory: companions
-      - name: Core source
-        run: |
-          P=src/percolator-lean-a653dcf; git init -q $P; git -C $P fetch -q --depth 1 https://github.com/dcccrypto/percolator-lean 1dad92c45ed619ce894e63ff5b96c180ad720ea4; git -C $P checkout -q FETCH_HEAD
-      - name: Mutant
-        env: {ID: '${{ matrix.id }}'}
-        run: |
-          mkdir -p .measure/run; { echo "head $HEADSHA  mutant $ID  $(date -u +%FT%TZ)"; mkdir -p .measure/elfs/core; cp src/percolator-lean-a653dcf/build/percolator.so .measure/elfs/core/; sha256sum companions/orders-server/server.ts companions/orders-server/rules.ts companions/e2e/rw/orders-servers.ts companions/e2e/orders-server-unit.ts .measure/elfs/core/percolator.so; } > /tmp/$ID.log
-          TREE=.. python3 .measure/r2/mutants.py $ID | tee -a /tmp/$ID.log; grep -E "ok / |FAIL" .measure/run/mutant-r2-$ID.log | cut -c1-300 | tee -a /tmp/$ID.log
-      - uses: actions/upload-artifact@v4
-        if: ${{ !cancelled() }}
-        with: {name: 'mutant-${{ matrix.id }}', path: '/tmp/N*.log'}
+        with: {name: 'busy-${{ matrix.variant }}-${{ matrix.take }}', path: '/tmp/*.log'}
