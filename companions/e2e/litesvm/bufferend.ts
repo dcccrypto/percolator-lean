@@ -153,4 +153,11 @@ for (const [gift, stake] of [[1_000n * U, 900n * U], [1_000n * U, 60n * U], [50n
   trades(W, W.sit(p, 10_000n * U), 5, 50n * U); const buf = part(W.of(M, "rewardAccrued"), 1600n), had = W.of(M, "buffer"); W.must(W.distributeIx(p.l, W.payees(p.l))); const got = W.of(M, "buffer") - had;
   check(`BE7.a-gift-of-${usd(gift)}-taken-back-leaves-the-fees-to-the-${usd(stake)}-that-stay (red before)`, before >= 20_000n && got === buf && W.conserved(), `${before} shares, then ${shares(W, p.l)}; the creator has ${usd(back)} back; buffer ${usd(got)} of ${usd(buf)}`);
 }
+// ================================================================ BE8: a gift of $0.001 before the first stake locks 2,000 shares (a limit that docs/buffer-exits.md states)
+for (const dollar of [false, true]) {
+  const W = world(), p = W.user(50_000n * U, { tradeFeeBps: 50n, maxOi: 5_000n * U }), M = p.l.market.publicKey; W.donate(24, M, 1_000n); leave(W, W.stake(p.l, 1_001n)); const left = shares(W, p.l), s = dollar ? W.stake(p.l, 1n * U) : null;
+  trades(W, W.sit(p, 10_000n * U), 5, 50n * U); const buf = part(W.of(M, "rewardAccrued"), 1600n), had = W.of(M, "buffer"); W.must(W.distributeIx(p.l, W.payees(p.l))); const got = W.of(M, "buffer") - had;
+  if (!s) check("BE8.the-fees-go-to-a-buffer-that-nobody-owns", left === 2_000n && buf > 0n && got === buf && W.conserved(), `${left} shares left, all locked; buffer ${usd(got)}`);
+  else { const out = leave(W, s); check("BE8.a-dollar-staked-first-gets-them-back", got === buf && out >= 1n * U + (buf * 997n) / 1000n && W.conserved(), `${usd(out)} for $1 and ${usd(buf)} of fees`); }
+}
 finish("bufferend");

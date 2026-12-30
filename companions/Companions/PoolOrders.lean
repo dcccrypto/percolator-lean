@@ -1772,7 +1772,8 @@ pool has no part. A side opens at a fifth of the pool at most, so this begins wh
 /-- Op 22 `CloseUnder` `[rcfg(W), percProg, dex, mkt(W), lp(W), rcPda, relayCfg, source, then n x (pfl(W), seat(W), rec(W))]`, data `[22]`, n = 1 to 8
     (anybody): closes the seats that do not reach the margin `lineBps` of their position, at the mark nor at the source's price, each whole and against
     the pool; Core Op 12 for those that owe more than they have. Left out without an error: enough margin, no position, a pool that could not carry the
-    contracts; and on a market with a public feed a position of which the pool does not hold the other side. No Refresh is needed. From the end of a locked pool on: any seat (`dueNow`).
+    contracts; and on a market with a public feed a position of which the pool does not hold the other side. No Refresh is needed. From the end of a locked pool on: any seat (`dueNow`);
+    a Refresh of the seats and then of the pool first gives the pool what the losers owe it, so that it can carry more.
     Op 23 (`closeTwo`) begins the same way. -/
 def handleCloseUnder (input : Ptr) : SolanaM Unit := do
   let (n, rcfg, ix, progId) ← parseIxOnly input
