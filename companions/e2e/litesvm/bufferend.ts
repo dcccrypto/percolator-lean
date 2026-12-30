@@ -1,9 +1,10 @@
 /**
  * The loss buffer at the end of a market, on the real programs: who gets the buffer's part of the fees when somebody resolves first (BE1), a buffer that losses have
- * brought down to one unit (BE2), shares that are given up while fees wait (BE3), and a staker who asks to leave before anybody pays the fees out (BE4). With Core baf7946f, InsuranceModule 9c4d01fa and Launcher 3d3419e8 the rows
+ * brought down to one unit (BE2), shares that are given up while fees wait (BE3), a staker who asks to leave before anybody pays the fees out (BE4), the way out of a market that has ended (BE5), a creator's token account that is not theirs any more (BE6), and whoever was first in and leaves (BE7). With Core baf7946f, InsuranceModule 9c4d01fa and Launcher 3d3419e8 the rows
  * marked (red before) fail. The money of the vault is counted after every step.
  */
 import { PublicKey } from "@solana/web3.js";
+import { AuthorityType, createSetAuthorityInstruction } from "@solana/spl-token";
 import { OrderWorld, type GPool, type Seat } from "./orderworld.js";
 import { TOKEN, U, ACTIVE, WINDDOWN, RESOLVED, check, finish } from "./world.js";
 import type { Launch } from "./launcherworld.js";
@@ -103,5 +104,53 @@ for (const ended of [false, true]) {
   { // fees of trades after the request go to those who stay: the limit is what the stake and the waiting fees were worth
     const { W, p, M, alice } = start(); if (!ended) { const cap = W.of(M, "buffer") + W.of(M, "rewardAccrued"); W.must(alice.ask(alice.shares()), [alice.k]); W.must(W.payIx(24, M, seatless(W, 5_000n * U).kp.publicKey, lastTok!, 5_000n * U), [lastKp!]); W.wait(1501); const out = take(W, alice);
       check("BE4.a-gain-after-the-request-is-not-paid-with-it", out <= cap && out >= cap - 2_000n && W.conserved(), `${usd(out)} of ${usd(W.of(M, "buffer") + out)}`); } void p; }
+}
+
+// ================================================================ BE5: a market that has ended pays everybody their part, and the last one leaves nothing behind that nobody can ever take
+{
+  const start = () => { const W = world(), p = W.user(50_000n * U, { tradeFeeBps: 50n, maxOi: 5_000n * U }), M = p.l.market.publicKey, alice = W.stake(p.l, 1_000n * U); return { W, p, M, alice, t: W.sit(p, 10_000n * U) }; };
+  const end = (W: OrderWorld, M: PublicKey, resolve = true) => { W.wait(Number(W.of(M, "maxStaleness")) + 1); W.must(resolve ? [W.windDownIx(M), W.resolveIx(M)] : [W.windDownIx(M)]); };
+  const take = (W: OrderWorld, s: Staker, n = s.shares()) => { const had = W.balance(s.tok); W.must(s.take(n), [s.k]); return W.balance(s.tok) - had; };
+  const NOBODY = 2_000n; // what the 1,000 shares that nobody holds own of $1,000, rounded up
+  for (const how of ["resolved", "winding-down"]) { // nothing waits when they ask; trades bring fees after that; then the market ends
+    const { W, p, M, alice, t } = start(); W.wait(151); W.must(alice.ask(alice.shares()), [alice.k]); const cap = W.of(M, "buffer"); trades(W, t, 10, 50n * U); end(W, M, how === "resolved"); W.wait(1501);
+    const buf = part(W.of(M, "rewardAccrued"), 1600n); W.must(W.distributeIx(p.l, W.payees(p.l))); const out = take(W, alice), left = W.of(M, "buffer"), note = `the staker has ${usd(out)}, ${usd(left)} stays behind`;
+    if (how === "resolved") check("BE5.the-last-one-gets-the-fees-of-after-the-request (red before)", buf > U && out >= cap + buf - NOBODY && left < NOBODY && W.conserved(), note);
+    else check("BE5.but-not-while-a-loss-can-still-come", out <= cap && left >= buf && W.conserved(), note); // whoever has asked may leave at any moment, and does not earn as well
+  }
+  { // two have asked: both get the same, whoever goes first
+    const { W, p, M, alice, t } = start(), bob = W.stake(p.l, 1_000n * U); W.wait(151); for (const s of [alice, bob]) W.must(s.ask(s.shares()), [s.k]); const cap = W.of(M, "buffer") / 2n; trades(W, t, 10, 50n * U); end(W, M); W.wait(1501);
+    const buf = part(W.of(M, "rewardAccrued"), 1600n); W.must(W.distributeIx(p.l, W.payees(p.l))); const a = take(W, alice), b = take(W, bob);
+    check("BE5.two-get-the-same-whoever-goes-first (red before)", a >= cap + buf / 2n - NOBODY && b >= a - NOBODY && b <= a + NOBODY && W.of(M, "buffer") < 2n * NOBODY && W.conserved(), `${usd(a)}, ${usd(b)}, ${usd(W.of(M, "buffer"))} stays behind`);
+  }
+  { // the same for a request for a part
+    const { W, p, M, alice, t } = start(); W.wait(151); const half = alice.shares() / 2n; W.must(alice.ask(half), [alice.k]); const cap = W.of(M, "buffer") / 2n; trades(W, t, 10, 50n * U); end(W, M); W.wait(1501);
+    const all = W.of(M, "buffer") + part(W.of(M, "rewardAccrued"), 1600n); W.must(W.distributeIx(p.l, W.payees(p.l))); const a = take(W, alice, half), b = leave(W, alice);
+    check("BE5.half-now-and-the-rest-later (red before)", a > cap && a + b >= all - NOBODY && W.conserved(), `${usd(a)} + ${usd(b)} of ${usd(all)}`);
+  }
+  { // the last gain is claimed after they have asked: what the market still holds becomes fees only then
+    const W = world(true), l = W.live(W.feed(0x72, P), 1, { imBps: 2000n, mmBps: 1500n, liqFeeBps: 0n, tradeFeeBps: 50n, maxMoveBps: 100n, maxOi: 10_000n * U, maxStaleness: 1500n, minMm: 1000n }), M = l.market.publicKey, alice = W.stake(l, 1_000n * U), long = W.owner(5_000n * U), short = W.owner(5_000n * U);
+    W.trade(M, long, short, 20n * U); for (let i = 0; i < 10 && W.of(M, "markPrice") < 105n * U; i++) { W.wait(2); W.price(l, 105n * U); } W.wait(1501); W.must(W.windDownIx(M)); for (const o of [long, short]) { W.refresh(o); W.must(W.clearIx(M, o.pfl)); }
+    W.donate(8, M, 100n * U); W.must(W.resolveIx(M)); W.must(W.distributeIx(l, W.payees(l))); const cap = W.of(M, "buffer"); W.must(alice.ask(alice.shares()), [alice.k]); W.wait(1501); W.must(W.claimIx(M, long.pfl)); const f = W.of(M, "rewardAccrued"); W.must(W.distributeIx(l, W.payees(l)));
+    const out = take(W, alice); check("BE5.what-the-last-claim-sets-free-too (red before)", f >= 100n * U && out >= cap + part(f, 1600n) - NOBODY && W.of(M, "buffer") < NOBODY && W.conserved(), `fees ${usd(f)}, staker ${usd(out)}, ${usd(W.of(M, "buffer"))} stays behind`);
+  }
+  { // nobody can come in at the end and take a part of it
+    const { W, p, M, t } = start(); trades(W, t, 1, 50n * U); end(W, M, false); const eve = W.staker(p.l, 1_000n * U), put = [eve.new_, eve.put()], by = [eve.receipt, eve.k]; W.refused("BE5.no-stake-in-a-market-that-winds-down", put, by, 101);
+    W.must(W.resolveIx(M)); W.refused("BE5.no-stake-in-a-resolved-market", put, by, 101);
+  }
+}
+
+// ================================================================ BE6: a creator who gives their token account away does not hold up the payout
+{
+  const W = world(), p = W.user(50_000n * U, { tradeFeeBps: 50n, maxOi: 5_000n * U }), M = p.l.market.publicKey, alice = W.stake(p.l, 1_000n * U), t = W.sit(p, 10_000n * U); trades(W, t, 2, 50n * U); const buf = part(W.of(M, "rewardAccrued"), 1600n), had = W.of(M, "buffer"), to = W.payees(p.l);
+  W.must(createSetAuthorityInstruction(to.creator, p.l.creator.publicKey, AuthorityType.AccountOwner, W.admin.publicKey), [p.l.creator]);
+  W.refused("BE6.not-to-an-account-that-is-not-the-creators", W.distributeIx(p.l, to), [], 908); W.must(W.distributeIx(p.l, { ...to, creator: W.token(p.l.creator.publicKey, 0n) }));
+  check("BE6.any-other-account-of-theirs-does", W.of(M, "buffer") === had + buf && leave(W, alice) >= 1_000n * U + buf - 2_000n && W.conserved());
+}
+// ================================================================ BE7: whoever was first in cannot shut the fees off for those who stay
+for (const [gift, stake] of [[1_000n * U, 900n * U], [1_000n * U, 60n * U], [50n * U, 40n * U]] as [bigint, bigint][]) { // the creator is first in with $0.02, gives money, lets others in, and leaves with 95 % of the gift
+  const W = world(), p = W.user(50_000n * U, { tradeFeeBps: 50n, maxOi: 5_000n * U }), M = p.l.market.publicKey, eve = W.stake(p.l, 20_000n); W.donate(24, M, gift); W.stake(p.l, stake); const before = shares(W, p.l), back = leave(W, eve);
+  trades(W, W.sit(p, 10_000n * U), 5, 50n * U); const buf = part(W.of(M, "rewardAccrued"), 1600n), had = W.of(M, "buffer"); W.must(W.distributeIx(p.l, W.payees(p.l))); const got = W.of(M, "buffer") - had;
+  check(`BE7.a-gift-of-${usd(gift)}-taken-back-leaves-the-fees-to-the-${usd(stake)}-that-stay (red before)`, before >= 20_000n && got === buf && W.conserved(), `${before} shares, then ${shares(W, p.l)}; the creator has ${usd(back)} back; buffer ${usd(got)} of ${usd(buf)}`);
 }
 finish("bufferend");

@@ -148,7 +148,7 @@ export const MIN_BUF_COOLDOWN = 150n, MIN_BUF_DELAY = 1500n;
  *  `liquidity`: for every record with `liquidityBps` above 0: the pool's config (`deriveRiskCfg` in risk.ts) and, once the pool is there, its portfolio
  *  (`lpPfl` at byte 104 of the config). Send it in the transaction of every deposit into the buffer, before the deposit: whoever comes in has a
  *  share of what waits otherwise. */
-export const MIN_POOL_SHARES = 20_000n;
+export const MIN_POOL_SHARES = 2_000n;
 export function distribute(lp: PublicKey, a: {
   cfg: PublicKey; record: PublicKey; percolator: PublicKey; dex: PublicKey; market: PublicKey; splitPda: PublicKey;
   mint: PublicKey; dexVault: PublicKey; protocolTok: PublicKey; creatorTok: PublicKey; tokenProgram: PublicKey; bufTok: PublicKey; bufPool: PublicKey;
