@@ -146,7 +146,7 @@ const main = async () => {
   // a close asks no limit of the other server: one of them may have none (paused, no robots, no node that shows the pool)
   { const t = (x: Partial<ord.Order>, mine: bigint, other: bigint) => !!terms({ ...sign().o, ...x }, { seen: 1001n, cap: mine }, { seen: 1001n, cap: other }, 1002n); ok("limit.a-close-needs-none", t({ reduceOnly: true }, 100n, 0n) && t({ reduceOnly: true }, 0n, 100n) && t({ reduceOnly: true }, 0n, 0n) && !t({}, 100n, 49n) && t({}, 100n, 50n)); }
   // a node that takes the socket and cuts it at once: in a process of its own, for without `patient` nothing in it ever runs again
-  for (const [name, on, good_] of [["a-node-that-cuts", true, true], ["control.without-patient-it-hangs", false, false]] as [string, boolean, boolean][]) { const r = spawnSync(process.execPath, ["--import", "tsx", "e2e/orders-server-cut.ts", on ? "patient" : ""], { encoding: "utf8", timeout: 20_000, maxBuffer: 1 << 20, stdio: ["ignore", "pipe", "ignore"] }); ok(`socket.${name}`, good_ ? /^alive after \d+ sockets/m.test(r.stdout) : r.status === 3); }
+  for (const [name, on, good_] of [["a-node-that-cuts", true, true], ["control.without-patient-it-hangs", false, false]] as [string, boolean, boolean][]) { const r = spawnSync(process.execPath, ["--import", "tsx", process.argv[1].replace(/orders-server-unit/, "orders-server-cut"), on ? "patient" : ""], { encoding: "utf8", timeout: 20_000, maxBuffer: 1 << 20, stdio: ["ignore", "pipe", "ignore"] }); ok(`socket.${name}`, good_ ? /^alive after \d+ sockets/m.test(r.stdout) : r.status === 3); }
   console.log(`orders-server: ${good} ok / ${bad} failed`); process.exit(bad ? 1 : 0);
 };
 main();
