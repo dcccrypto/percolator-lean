@@ -7,7 +7,7 @@ permissions:
   contents: read
   actions: read
 env:
-  HEADSHA: ff707b16d55d3d626928aecf8f6fd5a0098f014a
+  HEADSHA: dc6e307f30ac543f57ea73b41300f766247fe45c
   ELF_RUN: '52601343459'   # the companions run that built and certified the programs of this code
 jobs:
   scene:
