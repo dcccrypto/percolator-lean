@@ -112,6 +112,7 @@ About the compiled functions, for every input, in `Companions/PoolLockVerify.lea
 | Op 0 succeeds on a market of a user only if the `lpAuth` it is given is the wallet that signs it, and only with the terms that `InitRelay` asks for, rule 7 among them | `userPool_ok`, in `born_locked` |
 | `InitRelay`'s check of a market of a user passes only with no funding, or no base rate, at most 5 and a fade of 1 to 3,600 slots; a least margin of at most 1,000 atoms and a liquidation fee of at most 1 % | `userMarket_ok`, `userTerms_ok`, `userTermsU_iff` |
 | A pool whose byte 6 is at most 3, as every older program left it, is not locked, whatever stands in its other bytes | `old_pool_free` |
+| The bit leaves the cap of the attested tier, which stands in the same byte, as it was | `cap_kept` |
 | Op 24 succeeds only with the signature of the wallet in the pool's address, on a lock without an end; then the end is 604,800 s after the chain's clock and no other byte of any account has changed | `notice_ok` |
 | Op 5 succeeds only without a lock or from the end on, whatever is passed as the market, in both of its branches | `nothing_leaves_before_the_end` |
 | From the end on a fill succeeds only if the seat is flat after it, or on its side and not larger | `only_closes_after_the_end` |

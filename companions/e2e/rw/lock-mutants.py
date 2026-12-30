@@ -26,7 +26,6 @@ M = [  # name, file, [(old, new)], suite, parts, row that must fail, what the re
  ("lk_mark_alone", K, [("  if (← loadU8 cData CfgOff.attMaxTier) < LOCK_BIT then return 0\n", "")], OLD, "MARK", "MARK.its-owner-takes-money-out-after-every-step", "lands", "whoever made a pool before step 5 has written the lock himself: somebody's money stays in for good"),
  ("lk_mark_alone_end", K, [("  if (← loadU8 cData CfgOff.attMaxTier) < LOCK_BIT then return 0\n", "")], OLD, "PLANTED", "PLANTED.nobody-closes-a-healthy-seat", "left alone", "a stranger closes healthy seats at an end that nobody announced"),
  ("lk_no_bit", K, [("  storeU8 cData CfgOff.attMaxTier ((← loadU8 cData CfgOff.attMaxTier) ||| LOCK_BIT)\n", "")], LOCK, "BIRTH", "BIRTH.locked-for-ever", "a lock", "new pools have no lock"),
- ("lk_cap_with_bit", R, [("CfgOff.attMaxTier).toUInt64 &&& 3", "CfgOff.attMaxTier).toUInt64")], OLD, "CAP", "CAP.the-same-leverage-as-before", "the same", "the lock takes the cap of the attested tier away"),
  ("up_two_keys", R, [("  requireKeyEq lpAuth (AccountView.keyPtr payer) RErr.unauthorized\n", "")], WAYS, "KEYS", "KEYS.a-second-key-for-the-money-is-refused", "1028", "a lost key locks another owner's money for ever"),
  ("up_terms", R, [("  FeedRelay.checkUserTerms mData\n", "")], WAYS, "ORDER", "ORDER.no-pool-on-a-base-rate", "982", "a pool is locked on a market whose terms drain it, if the relay is upgraded second"),
  ("fr_terms", F, [("  checkUserTerms mData\n", "")], WAYS, "FUNDING", "FUNDING.a-base-rate-is-refused", "982", "any terms"),

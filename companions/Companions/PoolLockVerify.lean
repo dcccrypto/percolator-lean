@@ -37,6 +37,10 @@ def Marked (s : SvmState) (k : Ptr) : Prop := s.readU64 (k + 16) = LOCK_A ∧ s.
 /-- The pool whose data is at `c` was born locked. -/
 def Locked (s : SvmState) (c : Ptr) : Prop := LOCK_BIT ≤ s.readU8 (c + CfgOff.attMaxTier) ∧ Marked s (c + LockOff.end_)
 
+/-- **The bit does not touch the cap that it shares a byte with**: what `liveTarget` reads out of the byte (`&&& 3`) is the cap that InitRisk stored, with the bit or without. -/
+theorem cap_kept (cap : UInt8) (h : cap ≤ 3) : (cap ||| LOCK_BIT).toUInt64 &&& 3 = cap.toUInt64 ∧ cap.toUInt64 &&& 3 = cap.toUInt64 := by
+  revert h; revert cap; decide
+
 /-- **A pool of an older program is not locked, whatever key its maker chose.** The launch's InitRisk takes at most 3 for this byte, and no op of it writes there again. -/
 theorem old_pool_free {s : SvmState} {c : Ptr} (h : (s.readU8 (c + CfgOff.attMaxTier)).toNat ≤ 3) : ¬ Locked s c := fun l => by
   have := UInt8.le_iff_toNat_le.mp l.1
