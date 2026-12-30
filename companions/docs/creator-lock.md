@@ -80,16 +80,16 @@ Units of the whole transaction, the smallest of 12 pools (`e2e/rw/creator-lock-c
 
 | | before | with the lock |
 |---|---|---|
-| op 0 (once for a market) | 14,630 | 14,734 (+104) |
-| fill that opens | 16,047 | 16,257 (+210) |
-| fill that makes a position larger | 19,564 | 19,774 (+210) |
+| op 0 (once for a market) | 14,630 | 14,750 (+120) |
+| fill that opens | 16,047 | 16,261 (+214) |
+| fill that makes a position larger | 19,564 | 19,778 (+214) |
 | fill that closes | 17,286 | 17,286 |
-| op 22, 1 healthy seat | 3,329 | 3,387 (+58) |
-| op 22, 7 healthy seats | 12,977 | 13,167 (+190) |
-| op 5, pays | 6,295 | 6,504 (+209) |
-| op 5, refused before the end | | 3,566 |
-| op 24 | | 2,133 |
-| op 22 after the end, closes 1 seat / 6 seats | | 12,605 / 66,694 |
+| op 22, 1 healthy seat | 3,329 | 3,389 (+60) |
+| op 22, 7 healthy seats | 12,977 | 13,169 (+192) |
+| op 5, pays | 6,295 | 6,508 (+213) |
+| op 5, refused before the end | | 3,570 |
+| op 24 | | 2,135 |
+| op 22 after the end, closes 1 seat / 6 seats | | 12,607 / 66,696 |
 
 ## What must change around it
 **Site.** Show the lock and the countdown from `lockOf(account)`; a button "Give notice" for the creator, with the date and "cannot be taken back"; "Take money out" only when `lockEnded` and no record is open; no opening from the end on (the program answers 1057). Use the chain's clock, not the browser's. A pool with `lockOf` = null is an older one: say so, do not show the promise there. Nor where the market's relay account is not owned by our relay program.

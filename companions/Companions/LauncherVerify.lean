@@ -421,21 +421,37 @@ theorem bufHeld_ok {pool mkt : AccountView} {cData mData : Ptr} {r : UInt64} {s 
     · cases h
       refine ⟨h2, fun x => absurd rfl x, fun x => absurd (UInt64.le_iff_toNat_le.mpr (by rw [m]; exact x.2)) b⟩
 
-set_option maxHeartbeats 4000000 in
-/-- THEOREM LV9 `distribute_pays_the_buffer`: whenever `Distribute` succeeds, with a buffer's part above 0 for a pool that LV8 answers for, Core's DepositBuffer has run and succeeded with exactly that
-    part of what the market owed. For every status of the market: the theorem has no condition on it. -/
+/-- The two ways of an `if` that ran. -/
+private theorem ite_run {α : Type} {c : Prop} [Decidable c] {x y : SolanaM α} {s t : SvmState} {r : α} (h : (if c then x else y) s = .ok r t) :
+    (c ∧ x s = .ok r t) ∨ (¬ c ∧ y s = .ok r t) := by
+  by_cases k : c
+  · exact .inl ⟨k, by rwa [ite_eq_left k] at h⟩
+  · exact .inr ⟨k, by rwa [ite_eq_right k] at h⟩
+
+set_option maxHeartbeats 1000000 in
+/-- THEOREM LV9 `distribute_pays_the_buffer`: whenever `Distribute` succeeds, the market owed some `a` above 0, `bufHeld` (LV8) has answered for the pool that was passed, and if the buffer's part of `a`
+    (`planBuffer`, one of the four parts of LV5) is above 0, Core's DepositBuffer has run on this market and succeeded with exactly that part. No condition on the market's status. -/
 theorem distribute_pays_the_buffer {input : Ptr} {s t : SvmState} (h : handleDistribute input s = .ok () t) :
-    ∃ pool mkt : AccountView, ∃ cData mData rData : Ptr, ∃ a bb held : UInt64,
-      (0 < planBuffer a bb (held != 0) → ∃ percProg dex splitPda bufTok mint dexVault tokProg mrec : AccountView, ∃ s1 s2,
+    ∃ pool mkt mrec : AccountView, ∃ cData : Ptr, ∃ a bb held : UInt64,
+      (0 < planBuffer a bb (held != 0) → ∃ percProg dex splitPda bufTok mint dexVault tokProg : AccountView, ∃ s1 s2,
         cpiDeposit IxOp.depositBuffer percProg dex mkt splitPda bufTok mint dexVault tokProg mrec (planBuffer a bb (held != 0)) s1 = .ok () s2) ∧
-      (∃ s1 s2, bufHeld pool mkt cData mData s1 = .ok held s2) ∧
-      (∃ s1 s2, loadU64 mData MktOff.rewardAccrued s1 = .ok a s2) ∧ (∃ s1 s2, loadU64 rData RecOff.bufferBps s1 = .ok bb s2) := by
+      (∃ s1 s2, bufHeld pool mkt cData (AccountView.dataPtr mkt) s1 = .ok held s2) ∧
+      (∃ s1 s2, loadU64 (AccountView.dataPtr mrec) RecOff.bufferBps s1 = .ok bb s2) ∧
+      (∃ s1 s2, loadU64 (AccountView.dataPtr mkt) MktOff.rewardAccrued s1 = .ok a s2) ∧ 0 < a := by
   unfold handleDistribute at h
+  generalize bufHeld = heldF at h ⊢
+  generalize planBuffer = planF at h ⊢
+  generalize cpiDeposit = depF at h ⊢
+  obtain ⟨⟨n, cfg, ix, progId⟩, s0, -, h⟩ := (bind_ok_iff _ _ _ _ _).mp h
+  dsimp only at h
+  repeat with_reducible (have h2 := (bind_ok_iff _ _ _ _ _).mp h; clear h; obtain ⟨_, _, _, h⟩ := h2)
   repeat any_goals first
-    | exact ⟨_, _, _, _, _, _, _, _, fun _ => ⟨_, _, _, _, _, _, _, _, _, _, by assumption⟩, ⟨_, _, by assumption⟩, ⟨_, _, by assumption⟩, ⟨_, _, by assumption⟩⟩
-    | exact ⟨_, _, _, _, _, _, _, _, fun x => absurd x (by assumption), ⟨_, _, by assumption⟩, ⟨_, _, by assumption⟩, ⟨_, _, by assumption⟩⟩
+    | with_reducible exact ⟨_, _, _, _, _, _, _, fun _ => ⟨_, _, _, _, _, _, _, _, _, by assumption⟩, ⟨_, _, by assumption⟩, ⟨_, _, by assumption⟩, ⟨_, _, by assumption⟩,
+        of_decide_eq_true ((require_ok_iff _ _ _ _ _).mp (by assumption)).1⟩
+    | with_reducible exact ⟨_, _, _, _, _, _, _, fun x => absurd x (by assumption), ⟨_, _, by assumption⟩, ⟨_, _, by assumption⟩, ⟨_, _, by assumption⟩,
+        of_decide_eq_true ((require_ok_iff _ _ _ _ _).mp (by assumption)).1⟩
     | with_reducible (have h2 := (bind_ok_iff _ _ _ _ _).mp h; clear h; obtain ⟨_, _, _, h⟩ := h2)
-    | split at h
+    | with_reducible (rcases ite_run h with ⟨_, h⟩ | ⟨_, h⟩)
     | dsimp only at h
 
 end Companions.Launcher.Verify
