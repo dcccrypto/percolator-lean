@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""entrance-breaks.py [unit]: the rows of the entrance (orders-entrance.ts, the scenes `entrance`, `node-cuts` and `hash-hangs` of orders-servers.ts), green on the source, and each of the breaks below red in the row that is named. `unit`: without the scenes, which need the ELFs (see run.sh)."""
+"""entrance-breaks.py [unit | pays]: the rows of the entrance (orders-entrance.ts, orders-pays.ts, the scenes `entrance`, `free-orders`, `held-closes`, `node-cuts` and `hash-hangs` of orders-servers.ts), green on the source, and each of the breaks below red in the row that is named. `unit`: only what needs no ELF (see run.sh); `pays`: without the scenes."""
 import os, shutil, subprocess, sys
 C = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))); os.chdir(C)
 UNIT = [  # name, what it was, what it is, the row that must fail
@@ -25,12 +25,20 @@ UNIT = [  # name, what it was, what it is, the row that must fail
  ("a-quiet-minute-is-saved-up", "Math.min(most, x.n + (Math.max(0, now - x.t) * rate) / 1000)", "x.n + (Math.max(0, now - x.t) * rate) / 1000", "nothing is saved up"),
  ("wallets-are-never-forgotten", "this.left.size > 5_000", "this.left.size > 5_000_000", "wallets of long ago"),
 ]
+PAYS = [  # held against the real programs by orders-pays.ts
+ ("the-fee-is-forgotten", "(opens(o, pos) && dear(o, [px], seat, w) ? ", "(false ? ", "PAYS.as-the-program"),
+ ("no-price-is-a-price", "if (!px) return; try", "try", "PAYS.as-the-program"),
+ ("a-limit-that-fits-is-refused", "check(o, w.market.markPrice, [px], pos)", "check(o, w.market.markPrice, [o.buys ? px + px / 500n : px - px / 500n], pos)", "PAYS.as-the-program"),
+]
+FREE = "if (e) throw e; } // (what another server passes on"
 CALL = "      entrance.take(job, () => jobOf(job), !more, ord.seatFields(rc, acc.get(seat)!.a).wallet.toBase58(), from ? undefined : who, air, now());\n"
 SCENE = [
  ("nobody-is-asked", CALL, "", "SRV.entrance-it-presses"),
  ("a-close-counts-as-an-opening", "jobOf(job), !more,", "jobOf(job), false,", "SRV.entrance-every-close-goes-beside-the-crowd"),
  ("posts-are-not-counted", "air++, fetch(u, { method", "fetch(u, { method", "SRV.entrance-a-node-that-holds-its-calls-ends-openings"),
  ("a-refusal-does-not-hold", "try { await ready(); } catch (e) { const no = e instanceof No ? e : new No(\"busy\", \"try again\"); a.bury(s, no, now()); throw no; }", "await ready();", "SRV.entrance-a-refusal-is-final-and-says-busy"),
+ ("an-order-that-can-not-fill-takes-a-place", FREE, FREE.replace("if (e) throw e; ", ""), "SRV.free-orders-an-honest-opening-comes-in"),
+ ("posts-have-no-bound", " && air < MOST_AIR) send()", ") send()", "SRV.held-closes-no-more-than-the-bound"),
  ("web3js-asks-again-without-a-pause", "  patient(w); ", "  ", "SRV.node-cuts-the-servers-go-on"),
  ("the-newest-block-is-waited-for", "await Promise.race([conn.getLatestBlockhash(\"processed\"), sleep(3000).then(() => { throw new Error(\"no answer\"); })])", "await conn.getLatestBlockhash(\"processed\")", "SRV.hash-hangs-both-servers-ask-again"),
 ]
@@ -44,7 +52,13 @@ def unit(d, row=""):
     finally:
         for f in (src, out):
             if os.path.exists(f): os.remove(f)
-SCENES = ("entrance", "node-cuts", "hash-hangs")
+SCENES = ("entrance", "free-orders", "held-closes", "node-cuts", "hash-hangs")
+def pays(d, row=""):
+    name = f".pays-{os.getpid()}"; src = f"e2e/rw/{name}.ts"
+    try:
+        open(src, "w").write(open("e2e/rw/orders-pays.ts").read().replace("../../orders-server/", f"../../{d}/")); r = subprocess.run(["e2e/rw/run.sh", name], capture_output=True, text=True, timeout=600); return r.returncode, r.stdout + r.stderr
+    finally:
+        if os.path.exists(src): os.remove(src)
 def scene(d, row=""):
     only = next((x for x in SCENES if row.startswith("SRV." + x)), ",".join(SCENES))
     r = subprocess.run(["e2e/rw/run.sh", "orders-servers"], env={**os.environ, "ONLY": only, "SERVER": f"{d}/server.ts"}, capture_output=True, text=True, timeout=600); return r.returncode, r.stdout + r.stderr
@@ -55,12 +69,13 @@ def go(kind, run, breaks):
     for name, a, b, row in breaks:
         d = f".x-entrance-{name}"; shutil.rmtree(d, ignore_errors=True); shutil.copytree("orders-server", d)
         try:
-            hit = [f for f in ("rules.ts", "server.ts") if open(f"{d}/{f}").read().count(a) == 1]
+            hit = [f for f in ("rules.ts", "server.ts", "pays.ts") if open(f"{d}/{f}").read().count(a) == 1]
             if len(hit) != 1: bad.append(f"{name}: its line is not there once"); print("NO LINE", name); continue
             t = open(f"{d}/{hit[0]}").read(); open(f"{d}/{hit[0]}", "w").write(t.replace(a, b)); rc, o = run(d, row)
             ok = rc != 0 and any(l.startswith("FAIL") and row in l for l in o.splitlines()); print("caught" if ok else "NOT CAUGHT", name, "|", row, flush=True)
             if not ok: bad.append(name); print("  ", *said(o), sep="\n  ")
         finally: shutil.rmtree(d, ignore_errors=True)
 go("unit", unit, UNIT)
-if sys.argv[1:] != ["unit"]: go("scene", scene, SCENE)
+if sys.argv[1:] != ["unit"]: go("pays", pays, PAYS)
+if not sys.argv[1:]: go("scene", scene, SCENE)
 print(f"entrance-breaks: {len(bad)} wrong", *bad, sep="\n  "); sys.exit(1 if bad else 0)

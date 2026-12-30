@@ -6,6 +6,7 @@ import type { PublicKey } from "@solana/web3.js";
 import * as ord from "../client/orders.js";
 import * as rc from "../client/risk.js";
 import { simulateRefresh, simulateTrade, type Market, type Portfolio } from "../core2/index.js";
+import { check, No, opens } from "./rules.js";
 
 /** the pool as it is: its settings (the account `pool.cfg`), Core's market and the pool's own portfolio */
 export type PoolNow = { cfg: Buffer; at: PublicKey; market: Market; lp: Portfolio; slot: bigint; /** the limit on a side, 1e-6 USD */ cap: bigint };
@@ -41,6 +42,11 @@ function quote(o: Pick<ord.Order, "buys" | "qty">, prices: bigint[], seat: Portf
 }
 /** Is the price with the fee past the worst price of the order? The program refuses it then (1049), and the servers pay for that. An order that opens nothing: `check` in rules.ts */
 export function dear(o: Pick<ord.Order, "buys" | "qty" | "worst">, prices: bigint[], seat: Portfolio, w: PoolNow): boolean { const q = quote(o, prices, seat, w); return !!q && (o.buys ? q.px > o.worst : q.px < o.worst); }
+
+/** What `lead` would say of this order a moment later if the price stays as it is now: an order that can not fill would take a place of the entrance for nothing, again and again. `px` 0: there is no price, or an old one, and then nothing is said */
+export function hopeless(o: ord.Order, px: bigint, pos: bigint, seat: Portfolio, w: PoolNow): No | undefined {
+  if (!px) return; try { return check(o, w.market.markPrice, [px], pos) ?? (opens(o, pos) && dear(o, [px], seat, w) ? new No("worst", "the price with the pool's fee has passed the worst price of the order") : undefined); } catch { return; }
+}
 
 /** `slack`: money that has to be left over, said of the seat after its refresh: a gain that is not booked yet counts, as it does for the program */
 export function short(o: Pick<ord.Order, "buys" | "qty">, /** the prices of the servers */ prices: bigint[], seat: Portfolio, w: PoolNow, slack: (refreshed: Portfolio) => bigint = () => 0n): Short | undefined {
