@@ -1,0 +1,68 @@
+# Rows of the order path on a made-up node: real servers, relay, gateway and program files. Each row of companions/e2e/rw/rows.txt has a runner of its own (4 cores).
+# A runner has 28,000 local ports and holds a closed one for 60 s; the Mac has 16,384 and 30 s. So a row here shows how many connections were used, not where the Mac stops.
+name: orders-rows
+on:
+  push:
+    branches: ['rw/orders-slim-rows']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: orders-rows-${{ github.sha }}
+env:
+  ELF_RUN: '52834727395'          # a green companions run; its files are compared with ci/*.sha256 below
+  INFRA: 3a5cc8dcacdc4886f8d912c1f01abd5821b61ae7
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      rows: ${{ steps.p.outputs.rows }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: p
+        run: echo "rows=$(grep -vE '^\s*(#|$)' companions/e2e/rw/rows.txt | jq -Rnc '[inputs | capture("^(?<name>\\S+)\\s+(?<env>.*)$")]')" >> "$GITHUB_OUTPUT"
+  row:
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        row: ${{ fromJSON(needs.plan.outputs.rows) }}
+    name: ${{ matrix.row.name }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { pattern: '*elf*', path: elfs, merge-multiple: true, run-id: '${{ env.ELF_RUN }}', github-token: '${{ github.token }}' }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: companions/package-lock.json }
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+        working-directory: companions
+      - name: The files under test
+        working-directory: companions/e2e/rw
+        run: |
+          set -e; (cd ../../../elfs && grep -E 'risk_controller|long_tail_vault|feed_relay' ../companions/ci/rw-elfs.sha256 | sha256sum -c && grep percolator.so ../companions/ci/rw-core-elfs.sha256 | sed 's#build/##' | sha256sum -c)
+          for f in gateway gpa-complete; do curl -sSfL --retry 5 "https://raw.githubusercontent.com/dcccrypto/percolator-infra/$INFRA/images/rpc-gateway/$f.mjs" -o $f.mjs; done; mv gateway.mjs gateway-live.mjs
+          B="../../node_modules/.bin/esbuild --bundle --platform=node --format=esm --packages=external --log-level=warning"
+          git fetch -q --depth 1 origin 6015f0436fe2 2>/dev/null || git fetch -q --unshallow; git show 6015f0436:companions/orders-relay/relay.mjs > relay-live.mjs
+          (cd ../.. && node_modules/.bin/esbuild orders-server/server.ts --bundle --platform=node --format=esm --packages=external --log-level=warning --outfile=e2e/rw/orders-new.mjs)
+          git show 6015f0436:companions/orders-server/server.ts > /dev/null; mkdir -p /tmp/s35 && git archive 6015f0436 companions/orders-server companions/client companions/core2 | tar x -C /tmp/s35 && cp -r /tmp/s35/companions/orders-server ../../orders-server-35 && (cd ../.. && node_modules/.bin/esbuild orders-server-35/server.ts --bundle --platform=node --format=esm --packages=external --log-level=warning --outfile=e2e/rw/orders-live.mjs)
+          $B ../../orders-relay/relay.mjs --outfile=relay-slim.mjs
+          sha256sum gateway-live.mjs gpa-complete.mjs relay-live.mjs relay-slim.mjs orders-live.mjs orders-new.mjs | tee /tmp/files.txt
+          grep -q '^8e38783c' /tmp/files.txt; grep -q '^2858372d' /tmp/files.txt; grep -q '^0e3c4e65' /tmp/files.txt
+      - name: Row
+        working-directory: companions
+        env:
+          ROW_ENV: ${{ matrix.row.env }}
+          NAME: ${{ matrix.row.name }}
+        run: |
+          export CORE_SO=$GITHUB_WORKSPACE/elfs/percolator.so RISK_SO=$GITHUB_WORKSPACE/elfs/risk_controller.so LTV_SO=$GITHUB_WORKSPACE/elfs/long_tail_vault.so RELAY_SO=$GITHUB_WORKSPACE/elfs/feed_relay.so
+          mkdir -p /tmp/out; export OUT=/tmp/out/$NAME.jsonl HAND=evening ONLY=node-hand THREE=1 PAID_MOST=5000 SERVER=orders-server/server.ts MARKETS=127 SEATS=150 SLOTMS=240 LAND=400 SURE=3 DROP=0 LASTS=60000 SUITE=orders-evening SERVERFILE=orders-live.mjs
+          for kv in $ROW_ENV; do export "$kv"; done; [ "$DROP" = 0 ] && export DROP=
+          (while sleep 1; do cat /proc/net/tcp /proc/net/tcp6 | awk '$4=="06"{w++} $4=="01"{o++} END{print systime(), w+0, o+0}'; done > $OUT.ports) & p=$!
+          timeout 900 e2e/rw/run.sh $SUITE > $OUT.log 2>&1; r=$?; kill $p; tail -5 $OUT.log | cut -c1-600; cp /tmp/files.txt /tmp/out/; echo "rc $r"
+          echo "most connections waiting / open: $(awk '{if($2>w)w=$2; if($3>o)o=$3} END{print w, o}' $OUT.ports)" | tee -a $OUT.sum
+          python3 -I e2e/rw/rowsum.py $OUT | tee -a $OUT.sum; grep -q '"scene":"evening"\|"scene":"fight' $OUT
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: 'row-${{ matrix.row.name }}', path: /tmp/out, retention-days: 30 }

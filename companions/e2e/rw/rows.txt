@@ -1,0 +1,3 @@
+# NAME  VAR=value ... (what is not named: 127 markets, 150 seats, 240 ms slots, 400 ms until a transaction lands, confirmed after 3 slots, no block dropped, 60 s)
+smoke-8-live   RATE=8x30 RELAYFILE=relay-live.mjs
+smoke-8-slim   RATE=8x30 RELAYFILE=relay-slim.mjs
