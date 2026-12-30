@@ -14,8 +14,9 @@ import { Connection, Keypair, PublicKey, SYSVAR_CLOCK_PUBKEY, type VersionedTran
 import * as ord from "../client/orders.js";
 import * as core from "../core2/index.js";
 import { ed25519 } from "@noble/curves/ed25519";
-import { accept, Addresses, AHEAD, Answers, big, capOf, check, coSign, fillTx, greeting, idle, idOf, jobId, logId, saidId, saidOf, gone, LEADERS_DOING, Leaning, MONEY, moneyIn, No, off, opens, Partners, Places, REFUSED, same, sigOf, Slots, Spoilt, Waits, signedBy, STALE, terms, tickOf, TIME_OFF, UNLIKE, WRONG, type Code, type Fill, type Market, type Signed, type Words } from "./rules.js";
+import { accept, Addresses, AHEAD, Answers, big, capOf, check, coSign, Entrance, fillTx, greeting, idle, idOf, jobId, logId, saidId, saidOf, gone, LEADERS_DOING, Leaning, MONEY, moneyIn, No, off, opens, Partners, Places, REFUSED, same, sigOf, Slots, Spoilt, Waits, signedBy, STALE, terms, tickOf, TIME_OFF, UNLIKE, WRONG, type Code, type Fill, type Market, type Signed, type Words } from "./rules.js";
 import { dear, holding, short, type PoolNow } from "./pays.js";
+import { patient } from "./patient.js";
 
 const cfg = JSON.parse(fs.readFileSync(process.env.CFG!, "utf8")), pk = (s: string) => new PublicKey(s), me: number = cfg.idx;
 const key = Keypair.fromSecretKey(Uint8Array.from(JSON.parse(fs.readFileSync(cfg.keyFile, "utf8")))), keys: PublicKey[] = cfg.keys.map(pk);
@@ -27,10 +28,11 @@ const D = { peer: cfg.delay?.peer ?? 0, rpc: cfg.delay?.rpc ?? 0 }, later = (ms:
 // ---- the chain ----
 /** `wssKeyFile`: a file with the key of a paid node (its address up to the key: `wssPaid`). That one is asked first and `wss` is the second; the address is never logged */
 const wsAddr: string[] = [...(cfg.wssKeyFile ? [`${cfg.wssPaid ?? "wss://devnet.helius-rpc.com/?api-key="}${fs.readFileSync(cfg.wssKeyFile, "utf8").trim()}`] : []), cfg.wss]; let wsAt = 0, wsUp = 0, wsDrops = 0; const wsName = () => (wsAt === wsAddr.length - 1 ? "free" : "paid");
-const conn = new Connection(cfg.rpc, { wsEndpoint: wsAddr[0], commitment: "processed" });
+/** questions and posts to the node that have no answer yet (`Entrance`) */ let air = 0;
+const conn = new Connection(cfg.rpc, { wsEndpoint: wsAddr[0], commitment: "processed", fetch: ((u: any, o: any) => { air++; return fetch(u, o).finally(() => air--); }) as any });
 { // web3.js reconnects to its first address for ever, so the address is put in where the socket is made. A connection that lived less than 10 s sends us to the other one; after a good one we start at the first again
   const w = (conn as any)._rpcWebSocket, make = w.webSocketFactory, next = (good: boolean) => { wsAt = good ? 0 : (wsAt + 1) % wsAddr.length; wsUp = 0; wsDrops++; log("websocket closed, next:", wsName()); }; if (typeof make !== "function") throw new Error("this web3.js makes its sockets in another way");
-  w.webSocketFactory = (_: string, o: any) => make(wsAddr[wsAt], o); w.on("open", () => { wsUp = now(); log("websocket open:", wsName()); });
+  patient(w); w.webSocketFactory = (_: string, o: any) => make(wsAddr[wsAt], o); w.on("open", () => { wsUp = now(); log("websocket open:", wsName()); });
   w.on("close", () => next(wsUp > 0 && now() - wsUp > 10_000)); w.on("error", () => { if (!wsUp) next(false); }); // one that never opened says only this
 }
 let slot = 0n, blockhash = ""; const slots = new Slots(), sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
@@ -241,7 +243,7 @@ function onWay(id: string, name: string, more = {}) {
 /** Both signers send it, again and again, as long as it can land; after the news of its fill about once a second: the block may be dropped, and a transaction lands only once. */
 function launch(id: string, tx: VersionedTransaction, f: Fill) {
   const j = jobs.get(id)!, s = j.s!, raw = Buffer.from(tx.serialize()).toString("base64"), name = bs58.encode(tx.signatures[0]); j.fills.set(name, f); const body = JSON.stringify({ jsonrpc: "2.0", id: 1, method: "sendTransaction", params: [raw, { encoding: "base64", skipPreflight: true, maxRetries: 0, preflightCommitment: "processed" }] });
-  const send = () => later(D.rpc, () => { for (const u of cfg.send ?? [cfg.rpc]) fetch(u, { method: "POST", headers: { "content-type": "application/json" }, body }).then(async (x) => { const y: any = await x.json(); if (y.error) log("send:", y.error.message); }).catch((e) => log("send:", e.message)); });
+  const send = () => later(D.rpc, () => { for (const u of cfg.send ?? [cfg.rpc]) air++, fetch(u, { method: "POST", headers: { "content-type": "application/json" }, body }).then(async (x) => { const y: any = await x.json(); if (y.error) log("send:", y.error.message); }).catch((e) => log("send:", e.message)).finally(() => air--); });
   send(); j.steps.sent = now(); let n = 0; const t = setInterval(() => { if ((j.over && !j.filled) || slot > s.o.lastSlot || slot > f.seen + ord.FRESH_SLOTS) clearInterval(t); else if ((!j.filled && seqNow(s.o.seat) <= s.o.seq) || ++n % 6 === 0) send(); }, SEND_MS);
   keys.forEach((_, i) => i !== f.a && i !== f.b && tell(i, { t: "sent", id, sigs: [name, bs58.encode(sigOf(tx, keys[f.b]))], f: wire(f) })); onWay(id, name, { by: me, steps: j.steps }); // no price before the fill is on its way
 }
@@ -413,7 +415,8 @@ async function order(x: any, back: (x: any) => void, meet: () => boolean, /** th
     hot(String(x.pool)); const leave = places.take(seat + from, closes()); let got: Promise<bigint>, arrived: number;
     try { ({ got, arrived } = await accept(m.answers, s, async () => {
       await stateReady(m, s);
-      const wait = opens(s.o, posOf(s.portfolio, m.pool.market)) ? spoilt.left(seat, now()) : 0; /* (also a close that is not marked as one) */ if (wait) throw new No("spoil", `a fill of this seat failed because of what was done in the seat meanwhile: it can open again in ${Math.ceil(wait / 1000)} s. Closing works.`); if (!costly.mayTry(seat, now(), PACE_MS)) throw new No("busy", "many fills of this seat were refused in the last hour: one try every ten seconds");
+      const more = opens(s.o, posOf(s.portfolio, m.pool.market)), wait = more ? spoilt.left(seat, now()) : 0; /* (also a close that is not marked as one) */ if (wait) throw new No("spoil", `a fill of this seat failed because of what was done in the seat meanwhile: it can open again in ${Math.ceil(wait / 1000)} s. Closing works.`); if (!costly.mayTry(seat, now(), PACE_MS)) throw new No("busy", "many fills of this seat were refused in the last hour: one try every ten seconds");
+      entrance.take(job, () => jobOf(job), !more, ord.seatFields(rc, acc.get(seat)!.a).wallet.toBase58(), from ? undefined : who, air, now());
     }, now, () => slot)); } finally { leave(); } remember(s.o.madeSlot);
     wanted(String(x.pool)); const j = jobOf(job); j.tell.add(back); if (j.s) return sofar(job, j, back); j.m = m; j.s = s; j.no = false; j.why = undefined; /* (of a copy before it) */ j.had = folio(s.portfolio); j.steps.arrived = at; j.steps.checked = arrived; j.passed = now(); tellAll(pass(m, s)); setTimeout(() => { if (!j.over) log("open after 9 s:", id, JSON.stringify(j.steps), j.prices.size, j.sent, !!held(job)); }, 9000);
     j.early.splice(0).forEach((y) => { try { y.f(); } catch (e: any) { log("peer:", e.message); } });
@@ -423,7 +426,7 @@ async function order(x: any, back: (x: any) => void, meet: () => boolean, /** th
   } catch (e: any) { if (!(e instanceof No)) log("order:", id, e.message); const no = { t: "no", code: e.code ?? "busy", why: e.message, never: !m || (e !== TWICE && m.answers.never(s)), by: me }; { const j = jobs.get(job); if (j?.s === s) { j.no = true; j.why ??= no.code; say(job, no); } /* (an order that is at work here hears nothing of what was refused to a copy; one with something else changed bears its name too, and the hacked server can make one) */ else if (j?.s && same(j.s, s)) { j.tell.add(back); sofar(job, j, back); } else { if (j && !j.s) { j.no = true; j.why ??= no.code; } back({ ...no, id, job: saidOf(job) }); } } return e.message === WRONG; }
 }
 /** orders whose seat is being looked at; and those whose key is not known to be the seat's */
-const places = new Places(), strangers = new Places(5_000, 0, 8), /** each address has a small share of the reads for strangers: five at once, one in two seconds */ ownRead = new Addresses(0, 5, 0.5); setInterval(() => ownRead.clean(now()), 60_000);
+const entrance = new Entrance(cfg.entrance), places = new Places(), strangers = new Places(5_000, 0, 8), /** each address has a small share of the reads for strangers: five at once, one in two seconds */ ownRead = new Addresses(0, 5, 0.5); setInterval(() => ownRead.clean(now()), 60_000);
 
 // ---- the door ----
 const matching = () => { while (ends.length && now() - ends[0].at > 600_000) ends.shift(); const n = (ok: boolean | null) => ends.filter((x) => x.ok === ok).length; return { filled: n(true), failed: n(false), unheard: n(null) }; };
@@ -463,7 +466,7 @@ web.maxConnections = MOST_APPS + 1_000; let callers = 0; wss.on("connection", (w
 // one less than the node says: it announces a slot while the one before may still take transactions, and a price "from the future" is refused (1046)
 let last = 0, slotAt = now(); const heard = (s: number) => { if (!slots.hear(BigInt(s) - 1n, now())) return; slot = slots.slot; slotAt = now(); for (const m of markets.values()) m.answers.clean(slot, now()); if (now() - last > 900) { last = now(); const y = JSON.stringify({ t: "slot", slot: `${slot}` }); apps.forEach((w) => put(w, y)); } }; conn.onSlotChange((s) => heard(s.slot));
 setInterval(() => { if (now() - slotAt > 120_000) { log("no slot for two minutes: starting again"); process.exit(1); } }, 10_000);
-const hash = async () => { try { blockhash = (await conn.getLatestBlockhash("processed")).blockhash; } catch {} setTimeout(hash, 400); };
+const hash = async () => { try { blockhash = (await Promise.race([conn.getLatestBlockhash("processed"), sleep(3000).then(() => { throw new Error("no answer"); })])).blockhash; } catch {} setTimeout(hash, 400); };
 await hash(); heard(await conn.getSlot("processed")); while (!slot) await new Promise((r) => setTimeout(r, 20)); await readMarkets(); setInterval(() => readMarkets().catch((e) => log("markets:", e.message)), 5000); feed(); keys.forEach((_, i) => i !== me && dial(i));
 // the program refuses a fill whose time is more than 20 s behind the chain's, and the other servers one that is more than `TIME_OFF` from their own
 { const c = await conn.getAccountInfo(SYSVAR_CLOCK_PUBKEY).catch(() => null), behind = c ? Number(c.data.readBigInt64LE(32)) - now() / 1000 : 0; if (behind > 10) { log(`the clock of this machine is ${Math.round(behind)} s behind the chain's: set it (chrony, timesyncd)`); process.exit(1); } if (!c) log("the chain's clock could not be read"); }

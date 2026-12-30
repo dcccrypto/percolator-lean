@@ -196,6 +196,23 @@ export class Places {
   may(seat: string, closes: boolean) { if ((this.by.get(seat) ?? 0) >= this.each) throw new No("busy", "too many orders of this seat at once"); if (this.n >= (closes ? this.all : this.all - this.kept)) throw new No("busy", "too many orders"); }
   get size() { return this.n; }
 }
+/** The entrance: how many orders this server takes on. The three share the rate without a word of their own: each counts every order that it takes, also those that another one passes on, and those come in although the measure is
+ *  empty (down to `-burst`, for a server that is not honest). So each measure follows the total. `kept`: what openings leave for closes, of the rate and of the places. An order has its place until it is over. */
+export const FULL = new No("busy", "too many orders at this moment: try again in a moment"), ENTRANCE = { rate: 8, burst: 8, kept: 3, most: 24, keptMost: 8, /** calls to the node without an answer, above which openings and closes wait: the relay lets 30 a second through for all three */ air: [150, 600],
+  /** [at once, a second] for openings and for closes */ wallet: [[3, 1], [6, 1]], address: [[5, 2], [8, 4]] };
+export class Entrance {
+  private left = new Map<string, { n: number; t: number }>(); private inside = new Map<string, { of: { over: boolean; no?: boolean }; at: number; names: string[] }>(); private o: typeof ENTRANCE;
+  constructor(o: Partial<typeof ENTRANCE> = {}) { this.o = { ...ENTRANCE, ...o }; }
+  private has(name: string, most: number, rate: number, now: number) { const x = this.left.get(name); return x ? Math.min(most, x.n + (Math.max(0, now - x.t) * rate) / 1000) : most; }
+  /** `address`: undefined for what another server passes on; its wallet pays, but nothing of it is refused for that. `of` is asked for only when the order comes in */
+  take(id: string, of: () => { over: boolean; no?: boolean }, closes: boolean, wallet: string, address: string | undefined, air: number, now: number) {
+    if (this.inside.has(id)) return; const { rate, burst, kept, most, keptMost } = this.o, c = closes ? 1 : 0;
+    for (const [k, x] of this.inside) if (x.of.over || x.of.no || now - x.at > 120_000) this.inside.delete(k); if (this.left.size > 5_000) for (const [k, x] of this.left) if (now - x.t > 10_000) this.left.delete(k);
+    const n = this.inside.size, all = this.has("", burst, rate, now), each = [[`${c} ${wallet}`, ...this.o.wallet[c]], ...(address === undefined ? [] : [[`${c} at ${address}`, ...this.o.address[c]]])] as [string, number, number][], own = each.map(([k, b, r]) => this.has(k, b, r, now));
+    if (address === undefined ? all <= -burst || n >= most + keptMost : all < 1 + (closes ? 0 : kept) || n >= most - (closes ? 0 : keptMost) || air >= this.o.air[c] || each.some(([k, b], i) => own[i] < 1 || [...this.inside.values()].filter((x) => x.names.includes(k)).length >= b)) throw FULL;
+    this.left.set("", { n: all - 1, t: now }); each.forEach(([k], i) => this.left.set(k, { n: own[i] - 1, t: now })); this.inside.set(id, { of: of(), at: now, names: each.map(([k]) => k) });
+  }
+}
 /** What one address may do, whatever it opens: `most` connections, `burst` messages at once and `rate` a second. An IPv6 network of 64 bits is one address. */
 export class Addresses {
   private at = new Map<string, { n: number; left: number; t: number }>();
