@@ -417,7 +417,11 @@ const SURE_MS = 2_500, END_MS = 3_000; let sureBusy = false; setInterval(async (
   try {
     const names_ = v.flatMap(([id, j]) => [...j.sigs].slice(-4).map((sig) => ({ id, j, sig }))).slice(-200), st = await Promise.race([conn.getSignatureStatuses(names_.map((x) => x.sig)).catch(() => null), sleep(3000).then(() => null)]);
     for (const [i, x] of (st?.value ?? []).entries()) { if (!x || x.err || x.confirmationStatus === "processed" || names_[i].j.sure) continue; const { id, j, sig } = names_[i]; let logs: string[] = []; if (sig !== j.seen!.sig || !j.seen!.word.px) logs = (await Promise.race([conn.getTransaction(sig, { commitment: "confirmed", maxSupportedTransactionVersion: 0 }).catch(() => null), sleep(1000).then(() => null)]))?.meta?.logMessages ?? []; final(id, j, sig, logs); }
-    for (const [id, j] of v) { if (j.sure || j.open || slot <= j.s!.o.lastSlot) continue; if (!unused(j.s!)) await Promise.race([seatAgain(j.m!, j.s!, mayEnd), sleep(300)]); const no = unused(j.s!) ? new No("over", "its last slot has passed and nothing was filled") : now() - j.steps.lastAt! > END_MS ? UNKNOWN : undefined; j.steps.lastAt ??= now(); if (!no) continue; j.open = true; say(id, { t: "no", code: no.code, why: no.message, never: j.m!.answers.never(j.s!), by: me }); }
+    // "nothing was filled" is the word of a confirmed read of the seat, at a slot after the order's last one: one question for all of them. The newest block may still be dropped
+    const late = v.filter(([, j]) => !j.sure && !j.open && slot > j.s!.o.lastSlot).slice(0, 100); if (!late.length) return;
+    const got = await Promise.race([conn.getMultipleAccountsInfoAndContext(late.map(([, j]) => j.s!.o.seat), "confirmed").catch(() => null), sleep(3000).then(() => null)]);
+    late.forEach(([id, j], i) => { if (j.sure) return; const { o } = j.s!, a = got?.value[i], none = !!got && BigInt(got.context.slot) > o.lastSlot && !!a && isSeat(a as any) && ord.seatFields(rc, a as any).seq <= o.seq;
+      const no = none ? new No("over", "its last slot has passed and nothing was filled") : now() - (j.steps.lastAt ??= now()) > END_MS ? UNKNOWN : undefined; if (no) { j.open = true; say(id, { t: "no", code: no.code, why: no.message, never: j.m!.answers.never(j.s!), by: me }); } });
   } catch (e: any) { log("sure:", e.message); } finally { sureBusy = false; }
 }, 1000);
 /** true: its signature was wrong */
