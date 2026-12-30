@@ -38,6 +38,6 @@ No account changes its size or layout, so nothing has to be migrated and no mark
 
 - **Pools that are already below a thousandth of a unit a share** take no deposit until money has come in. Their stakers can leave as before. `totalShares / 1000 > buffer` finds them.
 - **A pool that somebody already brought near the end of its count** (2^64 shares) stays unusable for deposits until the buffer has a thousandth of its shares, or those shares have left. The update does not shrink the count.
-  Such a market needs a new one; none is known.
+  Such a market needs a new one. Look for one before the update; this page did not look on chain.
 - **Fees that went the wrong way before the update** do not come back.
 - Open requests, waiting times and receipts go on unchanged.
