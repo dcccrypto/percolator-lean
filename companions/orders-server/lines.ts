@@ -4,6 +4,7 @@
  * is `blind`: the server reads it before it decides anything by it.
  */
 import { Connection, type PublicKey } from "@solana/web3.js";
+import { RETRY_MS } from "./patient.js";
 
 export type News = { kind: "account" | "logs"; key: PublicKey; f: (x: any, c: any) => void; /** of a market: it finds a place before any seat */ keep: boolean; line?: Line; id: number; /** asked at; taken by the node (first at, last at; 0: not) */ asked: number; first: number; on: number };
 export type Line = { conn: Connection; w: any; nr: number; at: number; /** since when it is open; 0: it is not */ up: number; downAt: number; /** the last slot that it told, on this connection */ heard: number; /** what is asked here, with the slots */ subs: Map<string, News>; /** no more than this goes on it, since a refusal */ most: number; again: number };
@@ -14,7 +15,7 @@ const nameOf = (method: string, args: any[]) => (method.startsWith("account") ? 
 
 export class Lines {
   readonly all: Line[] = []; readonly waiting = new Set<News>(); refused = 0; drops = 0; private said = { at: 0, n: 0 }; private never = 0; private o: Required<Options>;
-  constructor(o: Options) { this.o = { most: 950, spare: 50, lines: 8, more: 2, quiet: 5_000, dead: 15_000, again: 30_000, now: Date.now, ...o }; }
+  constructor(o: Options) { this.o = { most: 950, spare: 50, lines: 8, more: 2, quiet: 5_000, dead: 10_000, again: 30_000, now: Date.now, ...o }; }
   /** one more line. web3.js connects again to its first address for ever, so the address is put in where the socket is made: a connection that told no slot, or lived less than 10 s, sends us to the next one; after a good one we start at the first again */
   open(): Line {
     const { rpc, addr, log, now } = this.o, conn = new Connection(rpc, { wsEndpoint: addr[0], commitment: "processed" }), w = (conn as any)._rpcWebSocket, make = w.webSocketFactory, call = w.call.bind(w), l: Line = { conn, w, nr: this.all.length, at: 0, up: 0, downAt: now(), heard: 0, subs: new Map(), most: this.o.most, again: 0 }; if (typeof make !== "function") throw new Error("this web3.js makes its sockets in another way"); let told = 0;
@@ -25,7 +26,7 @@ export class Lines {
     w.call = async (method: string, args: any[], ...rest: any[]) => {
       if (/Unsubscribe$/.test(method)) { if (args[0] >= 0) try { await call(method, args, ...rest); } catch { /* the socket is closing and it ends with it, or the node knows nothing of it: web3.js would ask again at once, for ever, and no timer would run */ } return true; } if (!/Subscribe$/.test(method)) return call(method, args, ...rest); const id = nameOf(method, args);
       try { const y = await call(method, args, ...rest), n = l.subs.get(id); if (n) { n.on = now(); n.first ||= n.on; } return y; }
-      catch (e: any) { if (e instanceof Error) { await new Promise((ok) => setTimeout(ok, 50)); throw e; } /* the socket is closing: web3.js would ask again without a pause until it is told so */ this.no(l, id, String(e?.message ?? e)); return --this.never; }
+      catch (e: any) { if (e instanceof Error) { await new Promise((ok) => setTimeout(ok, RETRY_MS)); throw e; } /* the socket is closing: web3.js would ask again without a pause until it is told so */ this.no(l, id, String(e?.message ?? e)); return --this.never; }
     };
     conn.onSlotChange((s) => { l.heard = now(); if (this.first() === l) this.o.slot(s.slot); }); this.all.push(l); return l;
   }
@@ -59,7 +60,7 @@ export class Lines {
   early(n: News, seen: number) { return n.on > 0 && seen < n.on; }
   /** once a second: what waits is asked again where there is room, markets first; a line that says nothing is made anew */
   tend() {
-    const t = this.o.now(); for (const l of this.all) { if (l.again && t > l.again) { l.most = Math.min(this.o.most, l.most + FEW); l.again = l.most < this.o.most ? t + this.o.again : 0; } if (l.up && t - Math.max(l.up, l.heard) > this.o.dead && (!l.heard || this.all.some((x) => x.heard && t - x.heard < this.o.quiet)) /* (else no slot passes at all) */) { this.o.log(`line ${l.nr} says nothing: made anew`); l.up = t; /* (once) */ l.heard = 0; l.w.socket?.terminate?.(); } }
+    const t = this.o.now(); for (const l of this.all) { if (l.again && t > l.again) { l.most = Math.min(this.o.most, l.most + FEW); l.again = l.most < this.o.most ? t + this.o.again : 0; } if (l.up && t - Math.max(l.up, l.heard) > this.o.dead) { this.o.log(`line ${l.nr} says nothing: made anew`); l.up = t; /* (once) */ l.heard = 0; l.w.socket?.terminate?.(); } }
     let left = GO; for (const keep of [true, false]) for (const n of [...this.waiting]) { if (n.keep !== keep) continue; if (left-- <= 0 || !this.on(n)) break; this.waiting.delete(n); }
   }
   count() { return this.all.map((l) => l.subs.size + 1); }
