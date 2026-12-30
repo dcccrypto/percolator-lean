@@ -44,7 +44,7 @@ SOL amounts at 2,575 lamports a byte, 128 bytes on top.
 - Somebody never comes back: the creator, a winner, a loser, a seat with a wish, a staker. The others got the same money, and only that one's stayed; it was still there for them ten million slots later (`absent`).
 - A stranger deletes the market while everybody's money is still in the portfolios, and a new market is made at its address: everybody took everything out, and the vault was empty (`delete`).
 - A market that never had a price (`half`); a paused feed, a halted relay, price keys removed (`stopped`); an own wish, a close by the pool, and both at once, open at the end (`wishes`).
-- The set of the planned bounty, 130 in the pool, 50 in the buffer, one seat of 20: all of it came back at an unchanged price, up 30 % and down 30 %, but for $0.001 and the dollar of a seat that never came back (`bounty`).
+- The set of the planned bounty, 130 in the pool, 50 in the buffer, one seat of 20, its end 9,000 slots after the last price: all of it came back at an unchanged price, up 30 % and down 30 %, but for $0.001 and the dollar of a seat that never came back (`bounty`).
 - Random markets, each drained in two orders (`random`).
 
 **Not covered:** a program that is replaced or stopped, but for the controller (`closed-dex.md`, 6: the money waits until it runs again); BufferTranche, PositionCustody and LongTailVault, which the launch does not use; markets on
