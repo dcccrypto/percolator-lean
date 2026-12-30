@@ -433,6 +433,16 @@ of a slot that was over when it arrived.
 fill for 1, 2, 5 or 10 s on top saves an honest trader 0 to 5 bps and costs that much time; it did not take anything away from the bots. The same for deep and
 thin tokens.
 
+## How many people the servers can watch
+A server hears of each market by 4 subscriptions and of each seat by 2 (the seat and its portfolio), and a paid node takes 1,000 on one connection. `orders-server/lines.ts` spreads them over up to 8 lines of 950, two more for markets alone: with 127 markets that is room for about 3,300 seats. A line is opened when it is needed.
+
+- **What has no news is read before each order** (its line is broken or silent, the node refused it, or no line has room). A close goes on with what is known when the node does not answer the read within 0.7 s; an opening is refused then.
+- **When every line is full** a seat that finds no place can close and not open: the refusal is `full`, "no new ones now. Closing works." Seats with nothing open that nobody has asked for in a minute then make room.
+- **A refusal of the node is counted and said, never asked again at once.** What was refused goes to another line, or waits. The status page has it: `subs: { lines, broken, waiting, refused, room, blind }`.
+- One line that breaks takes only its own seats' news away, and slots come from the next line that tells them.
+
+Settings: `lines: { most, lines }` in the server's file. A free node takes fewer (250 on `api.devnet.solana.com`); the servers find that out by the first refusal.
+
 ## Known limits
 1. **Who can move a token's price can win a tenth of the pool from it, and a tenth more a day; in one quick run about a sixth (up to 17.8 % with a keeper, 18.1 % with small pieces and a look every 300 slots; pieces of any size with nobody looking for 31 hours: 30.3 %), in one that takes 17 hours up to 23.5 %, in 34 hours 28.3 %, in 51 hours 35.2 % (35.9 % on a relay before this one); no limit proved. "A day" is 216,000 slots, 14 hours at the 0.24 s a slot of devnet now** ("Whoever can move the price"). Pushing pays at every size that anybody would trade. The servers' cap
    (10 % of the depth of the token's pools, the lowest of the last day) limits it further on thin tokens.

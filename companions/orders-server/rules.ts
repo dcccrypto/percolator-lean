@@ -38,7 +38,7 @@ export function moneyIn(f: Pick<Portfolio, "capital" | "totalLockedMm"> & { legs
 /** has money gone since? With another position by now (the pool, or a wish on chain, has closed some of it) that can not be said */
 export const gone = (had: Money, x: Money | undefined) => !!x && x.held === had.held && x.cash + had.few + x.few < had.cash;
 /** why this server will never sign an order (docs/pool-orders.md); the text is for people */
-export type Code = "form" | "old" | "over" | "long" | "number" | "seat" | "key" | "asked" | "pool" | "small" | "price" | "spoil" | "busy" | "far" | "worst" | "failed" | "flat" | "twice" | /** the seat can not pay it: the program's own numbers, for which the app has words */ "107" | "108" | "1025";
+export type Code = "form" | "old" | "over" | "long" | "number" | "seat" | "key" | "asked" | "pool" | "small" | "price" | "spoil" | "busy" | "far" | "worst" | "failed" | "flat" | "twice" | /** no line to the node has room for one more seat: closes go */ "full" | /** the seat can not pay it: the program's own numbers, for which the app has words */ "107" | "108" | "1025";
 export class No extends Error { constructor(public code: Code, why: string) { super(why); } }
 export type Signed = { key: PublicKey; sig: Uint8Array; o: ord.Order; portfolio: PublicKey };
 export type Market = { pool: ord.Pool; relayCfg: PublicKey; relayRoot: PublicKey; pusherSet: PublicKey; /** what the relay reads (`relayCfg` byte 72) */ source: PublicKey };
