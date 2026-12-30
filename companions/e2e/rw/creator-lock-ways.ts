@@ -57,7 +57,11 @@ part("AFTER", () => {
     const f = W.stake(c.p.l, 50n * U), k = f.shares() as bigint; W.must(f.ask(k), [f.k]); W.wait(2_000); const b0 = W.balance(f.tok) as bigint; W.must(f.take(k), [f.k]); check("AFTER.a-stake-that-came-too-late-leaves-again", (W.balance(f.tok) as bigint) - b0 >= 50n * U - 10n, usd((W.balance(f.tok) as bigint) - b0));
     check("AFTER.nobody-posts-and-anybody-ends-it", c.dead().ok && W.send(core.resolveMarket(W.core, { market: c.m })).ok && c.M().status === 2); const b1 = W.balance(s.tok) as bigint; W.must(s.take(n), [s.k]); const got = (W.balance(s.tok) as bigint) - b1, part = (fees * 1600n) / 10_000n; check("AFTER.then-the-stake-gets-its-part-of-the-fees", got >= 100n * U + part - 10_000n, `${usd(got)}, its part of the fees ${usd(part)}`);
   }
-  { // the wrong order loses nothing: the fees come into the pool, and op 5 pays once more
+  { // the pool's money first, and nobody pays the fees out: a large stake comes in just before the payout and takes the stakers' part, with no loss that could still come
+    const { c, W, fees } = left([100n * U]), o = out(c), b = W.staker(c.p.l, 100_000n * U), r = W.send([b.new_, b.put()], [b.receipt, b.k]), d = c.distribute(); W.wait(151); const k = b.shares() as bigint; W.must(b.ask(k), [b.k]); W.wait(1_501); const was = W.balance(b.tok) as bigint; W.must(b.take(k), [b.k]);
+    const won = (W.balance(b.tok) as bigint) - was - 100_000n * U, part = (fees * 1600n) / 10_000n; check("AFTER.a-large-stake-before-the-payout-takes-the-stakers-part", o.ok && r.ok && d && won > (part * 99n) / 100n && won <= part, `${usd(won)} of ${usd(part)}`);
+  }
+  { // for the creator the wrong order loses nothing: the fees come into the pool, and op 5 pays once more
     const { c } = left([]), o = out(c), d = c.distribute(), p = out(c); check("AFTER.fees-paid-out-late-come-with-a-second-op-5", o.ok && d && p.ok && p.got > 0n, `${usd(o.got)}, then ${usd(p.got)}`); const W = c.W; check("AFTER.without-a-stake-the-market-goes", c.dead().ok && W.send(core.resolveMarket(W.core, { market: c.m })).ok && W.send(core.closeMarket(W.core, { market: c.m, rentTo: c.M().rentTo })).ok && !c.alive());
   }
 });
@@ -77,6 +81,11 @@ part("SMALL", () => {
   const c = new Case({ pool: 10_500_000n, stakes: [500n * U], terms: { minMm: 10n * U, fundingCfg: packFunding({ base: 10_000n, max: 100n }) } }), W = c.W, x = c.sit("x", 50n * U), y = c.sit("y", 50n * U), w = c.sit("w", 50n * U); trade(c, x, 5_000n); trade(c, y, -5_000n); trade(c, w, -15_000n);
   for (let i = 0; i < 650 && (W.money(c.p.lp) as bigint) >= 9_500_000n; i++) stand(c, P0, 7_200); trade(c, w, 15_000n, true); say(c); W.days(7); W.step(c.p, P0, 2); W.two(c.p, x, y); W.under(c.p, [x, y]); const held = recs(c), r = c.lpOut();
   console.log(`  a least margin of $10 and ${usd(W.money(c.p.lp))} in the pool: records ${held}, op 5 ${r?.code ?? "landed"}`); check("SMALL.why-the-least-margin-has-a-limit", held > 0n && r?.code === 1036);
+  // the same with the least margin of today, in a pool of less than $0.001: a tenth of a cent paid in lets it go on
+  const d = new Case({ pool: 1_150n, stakes: [], terms: { minMm: 1_000n, fundingCfg: APP }, dials: { spreadBps: 100n, lLaunch: 400n, lev: [400n, 400n, 400n] } }), V = d.W, a = d.sit("x", 100_000n), b = d.sit("y", 100_000n), e = d.sit("z", 100_000n); trade(d, a, 1n); trade(d, b, -1n); trade(d, e, 1n);
+  d.walk(290n * U, 200, false); trade(d, e, -1n, true); for (const k of [a.pfl, b.pfl, e.pfl, d.p.lp]) if (V.held(k).length) V.send(V.refreshOf(k)); const had = V.money(d.p.lp) as bigint; say(d); V.days(7); V.step(d.p, V.markOf(d.p) as bigint, 2); V.two(d.p, a, b); V.under(d.p, [a, b]);
+  const stuck = recs(d), no = d.lpOut(), top = V.send(core.depositCollateral(V.core, { dex: V.dex, portfolio: d.p.lp, depositor: d.C.publicKey, sourceToken: V.token(d.C.publicKey, 1_200n), mint: V.mint, vault: V.vault, amount: 1_200n }), [d.C]); V.under(d.p, [a, b]); const t0 = V.balance(d.lpTok) as bigint, yes = d.lpOut();
+  check("SMALL.under-a-tenth-of-a-cent-a-top-up-lets-it-go", had < 1_000n && stuck > 0n && no?.code === 1036 && top.ok && recs(d) === 0n && !!yes?.ok && (V.balance(d.lpTok) as bigint) - t0 >= had + 1_190n, `${had} atoms in the pool, records ${stuck}, op 5 ${no?.code}; after 1,200 more ${recs(d)}, and ${(V.balance(d.lpTok) as bigint) - t0} come out`);
 });
 
 // ================================================================ (d) the pool's gain is larger than its money and not paid yet: op 23 counts it, op 22 does not. No stall all the same: each close by op 23 settles both seats, and that pays it; Core's op 10 (anybody) would too
