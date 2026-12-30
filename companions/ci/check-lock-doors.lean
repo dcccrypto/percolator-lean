@@ -1,0 +1,118 @@
+/- CI: two facts about the text of risk_controller.so's source that the theorems of Companions/PoolLockVerify.lean lean on (docs/creator-lock.md, "What is proved").
+   Not theorems: this program reads the compiled definitions, from `PoolOrders.entrypoint` down through every constant it uses.
+   A. Core's withdrawal (Op 7) is built in one function, `cpiWithdraw`; only `handleLpWithdraw` and `lpWithdrawClosed` call it, only `handleLpWithdraw` calls that, only `dispatch` calls `handleLpWithdraw`.
+      The one other function that builds it is `cpiSeatWithdraw`: there the seat signs, not the pool (it does not use the pool's tag `TAG_RC`). No other function that calls another program writes a 7.
+   B. In the 32 bytes of the lock (200 to 231 of the pool's data) only the functions of the table below can write.
+   Run after `lake build Companions.PoolOrders`: `lake env lean --run ci/check-lock-doors.lean`. `DUMP=1` prints everything that it found. -/
+import Lean
+open Lean Meta
+
+def main (_ : List String) : IO UInt32 := do
+  initSearchPath (← findSysroot)
+  let env ← importModules #[{ module := `Companions.PoolOrders }] {} 0
+  let dump := (← IO.getEnv "DUMP").isSome
+  let n (s : String) : Name := s.toName
+  let entry := n "Companions.PoolOrders.entrypoint"
+  let isOurs (c : Name) : Bool := (n "Companions").isPrefixOf c
+  let val (c : Name) : Option Expr := (env.find? c).bind (·.value?)
+  if (val entry).isNone then IO.eprintln s!"FAIL: no {entry}"; return 1
+  -- everything of ours that the entry point uses
+  let mut seen : NameSet := {}
+  let mut todo := [entry]
+  repeat
+    match todo with
+    | [] => break
+    | c :: rest =>
+      todo := rest
+      if seen.contains c then continue
+      seen := seen.insert c
+      if let some v := val c then
+        for d in v.getUsedConstants do if isOurs d && !seen.contains d then todo := d :: todo
+  let users (c : Name) : List Name := seen.toList.filter fun f => ((val f).map (·.getUsedConstants.contains c)).getD false
+  let mut bad := false
+  -- helpers that Lean makes out of one definition (`_unsafe_rec`, `match_1`, `eq_1`) belong to it
+  let own (f : Name) : Name := if f.isInternal then f.getPrefix else f
+  let expect (what : String) (got want : List Name) : IO Bool := do
+    let g := (got.map own).eraseDups
+    let ok := g.all want.contains && want.all g.contains
+    IO.println s!"{if ok then "ok  " else "FAIL"} {what}: {g}"; return !ok
+  let rc (s : String) := n ("Companions.RiskController." ++ s)
+  let w := rc "cpiWithdraw"
+  bad := (← expect "who calls cpiWithdraw" (users w) [rc "handleLpWithdraw", rc "lpWithdrawClosed"]) || bad
+  bad := (← expect "who calls lpWithdrawClosed" (users (rc "lpWithdrawClosed")) [rc "handleLpWithdraw"]) || bad
+  bad := (← expect "who calls handleLpWithdraw" (users (rc "handleLpWithdraw")) [rc "dispatch"]) || bad
+  let callers := users (n "LeanSVM.sysInvokeSignedC") ++ users (n "LeanSVM.CPI.invokeSigned") ++ users (n "LeanSVM.sysInvokeSignedCUnchecked")
+  -- the stores of a function: head, base, offset, value
+  let stores (f : Name) : Array (Name × Expr × Expr × Expr) := Id.run do
+    let mut r := #[]
+    let some v := val f | return r
+    let mut stack := [v]
+    repeat
+      match stack with
+      | [] => break
+      | e :: rest =>
+        stack := rest
+        if e.isApp then
+          let h := e.getAppFn.constName?.getD .anonymous
+          let a := e.getAppArgs
+          if [n "LeanSVM.storeU8", n "LeanSVM.storeU16", n "LeanSVM.storeU32", n "LeanSVM.storeU64"].contains h && a.size ≥ 3 then r := r.push (h, a[0]!, a[1]!, a[2]!)
+          if h == n "LeanSVM.pubkeyCopy" && a.size ≥ 2 then r := r.push (h, a[0]!, mkConst ``Nat.zero, a[1]!)
+          if h == n "LeanSVM.CPI.zeroWords" && a.size ≥ 3 then r := r.push (h, a[0]!, a[1]!, a[2]!)
+        match e with
+        | .app a b => stack := a :: b :: stack
+        | .lam _ a b _ | .forallE _ a b _ => stack := a :: b :: stack
+        | .letE _ a b c _ => stack := a :: b :: c :: stack
+        | .mdata _ a | .proj _ _ a => stack := a :: stack
+        | _ => pure ()
+    return r
+  let ctx : Core.Context := { fileName := "check-lock-doors", fileMap := default, maxHeartbeats := 0 }
+  -- a closed number, whatever its width
+  let num (e : Expr) : IO (Option Nat) := do
+    if e.hasLooseBVars || e.hasFVar then return none
+    let run : MetaM (Option Nat) := withTransparency .all do
+      let t ← whnf (← inferType e)
+      let some tn := t.getAppFn.constName? | return none
+      let f := if tn == ``UInt8 then some ``UInt8.toNat else if tn == ``UInt16 then some ``UInt16.toNat else if tn == ``UInt32 then some ``UInt32.toNat
+        else if tn == ``UInt64 then some ``UInt64.toNat else none
+      let some f := f | return none
+      match ← whnf (mkApp (mkConst f) e) with
+      | .lit (.natVal k) => return some k
+      | x => return (← evalNat x)
+    try let (r, _, _) ← run.toIO ctx { env }; return r catch _ => return none
+  for f in (callers.map own).eraseDups do
+    let mut ops : List String := []
+    for (h, _, o, v) in stores f do
+      if h == n "LeanSVM.storeU8" || h == n "LeanSVM.storeU32" then
+        if (← num o) == some 0 then ops := ops ++ [match ← num v with | some k => s!"{k}{if h == n "LeanSVM.storeU32" then " (u32)" else ""}" | none => "?"]
+    let seat := f == n "Companions.PoolOrders.cpiSeatWithdraw"
+    let pools := ((val f).map (·.getUsedConstants)).getD #[]
+    let asPool := pools.contains (rc "TAG_RC") || pools.contains (rc "writeRcSeeds")
+    let ok := if f == w then ops == ["7"] && asPool else if seat then ops == ["7"] && !asPool else !ops.isEmpty && !ops.contains "7" && !ops.contains "?"
+    if !ok then bad := true
+    IO.println s!"{if ok then "ok  " else "FAIL"} {f} calls another program; op {ops}"
+  -- B
+  let allowed : List Name := [rc "initReportKey", rc "initLock", rc "setEnd", rc "handleInit"]
+  let mut writers : List Name := []
+  for f in seen.toList do
+    for (h, b, o, _) in stores f do
+      -- the base may carry a closed offset too: `p + 216`
+      let (b, extra) ← if b.isAppOfArity ``HAdd.hAdd 6 then do
+          match ← num (b.getArg! 5) with | some k => pure (b.getArg! 4, some k) | none => pure (b, none)
+        else pure (b, some 0)
+      let off ← if h == n "LeanSVM.pubkeyCopy" then pure (some 0) else num o
+      let len := if h == n "LeanSVM.pubkeyCopy" then 32 else if h == n "LeanSVM.storeU64" then 8 else if h == n "LeanSVM.storeU32" then 4 else if h == n "LeanSVM.storeU16" then 2 else 1
+      match off, extra with
+      | some a, some k =>
+        let at_ := a + k
+        let hit := h == n "LeanSVM.CPI.zeroWords" || (at_ < 232 && at_ + len > 200)
+        if hit then
+          writers := own f :: writers
+          if dump then IO.println s!"  {f}: {h} at {at_} (+{len}) of {b}"
+      | _, _ => writers := own f :: writers; if dump then IO.println s!"  {f}: {h} at an offset that is not a number, of {b}"
+  IO.println s!"writers at 200..231 of anything, or at an open offset: {writers.eraseDups}"
+  for a in allowed do if !writers.contains a then IO.println s!"FAIL: {a} is not found any more"; bad := true
+  let others := writers.eraseDups.filter (!allowed.contains ·)
+  -- these write to their own stack or to another account of their own layout at such an offset; each was read by hand (docs/creator-lock.md)
+  let read : List Name := []
+  for f in others do if !read.contains f then IO.println s!"FAIL: {f} writes there and is not in the list"; bad := true
+  return if bad then 1 else 0

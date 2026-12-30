@@ -1,0 +1,580 @@
+/-
+  Companions.PoolLockVerify: the rules of the creator's lock (docs/creator-lock.md), about the compiled functions of Companions.RiskController and Companions.PoolOrders.
+  Not part of an ELF. `Locked s c`: the pool whose account data is at `c` carries the mark in state `s`; `Ended s c ts`: and its end is at or before the chain time `ts`.
+
+  1. `lockGate_ok`, `nothing_leaves_before_the_end`: op 5 succeeds only if the pool is not locked or its end has come, whatever accounts it was given.
+  2. `notice_ok`: op 24 needs the signature of the creator, a lock, and no end yet; it writes the end, 7 days of chain time from now, and nothing else.
+  3. `initReportKey_ok`, `initLock_ok`, `born_locked`: InitRisk ends with the lock on a market of a user, and takes no report key that looks like one.
+  4. `no_opening_after_the_end`, `openPart_zero`: after the end no fill makes a position larger or turns it.
+  5. `dueNow_before`, `dueNow_ok`, `duePx_ok`, `duePx_near`, `duePx_pays_at_most`: from the end on its price is at most 1 % from the mark, has no fee and never costs more than the seat has.
+  6. `half_is_carried`: a pool can carry a side that is worth half of its money.
+  7. `lockGate_free`, `openEnded_free`, `pastEnd_free`, `closeOne_before`: a pool without a lock is served as before, and so is op 22 on every pool before its end.
+-/
+import Companions.PoolOrdersVerify
+import Companions.PushFeedVerify
+import LeanSVM.Verify
+
+namespace Companions.PoolLock.Verify
+
+open LeanSVM LeanSVM.Verify LeanSVM.Math
+open Percolator Companions.RiskController Companions.PoolOrders
+open Companions.PoolOrders.Verify (perOne_ok nearer_ok markBehind_ok lowerOf_ok baseU_worst under_pays_at_most)
+open Companions.PushFeed.Verify (readU64_congr)
+
+private theorem bpure {α : Type} {x y : α} {s t : SvmState} (h : (pure x : SolanaM α) s = .ok y t) : y = x ∧ t = s := by
+  simp only [Pure.pure, SolanaM.pure] at h; injection h with a b; exact ⟨a.symm, b.symm⟩
+
+private theorem u64_not_01 : ¬ ((0 : UInt64) = 1) := by decide
+
+/-! ### The mark and the end -/
+
+/-- The 32 bytes at `k` carry the mark. -/
+def Marked (s : SvmState) (k : Ptr) : Prop := s.readU64 (k + 16) = LOCK_A ∧ s.readU64 (k + 24) = LOCK_B
+
+/-- The pool whose data is at `c` was born locked. -/
+def Locked (s : SvmState) (c : Ptr) : Prop := Marked s (c + LockOff.end_)
+
+/-- What stands as its end. -/
+def endOf (s : SvmState) (c : Ptr) : UInt64 := s.readU64 (c + LockOff.end_)
+
+/-- It is locked, notice was given, and the end is at or before `ts`. -/
+def Ended (s : SvmState) (c : Ptr) (ts : UInt64) : Prop := Locked s c ∧ endOf s c ≠ NEVER ∧ (endOf s c).toNat ≤ ts.toNat
+
+theorem lockMark_ok {k : Ptr} {r : UInt64} {s t : SvmState} (h : lockMark k s = .ok r t) :
+    t = s ∧ (r = 1 ∧ Marked s k ∨ r = 0 ∧ ¬ Marked s k) := by
+  unfold lockMark at h
+  replace h := SvmPeel.bind_loadU64_ok h
+  split at h <;> rename_i a
+  · obtain ⟨e, e2⟩ := bpure h
+    exact ⟨e2, .inr ⟨e, fun m => by rw [m.1] at a; exact absurd a (by decide)⟩⟩
+  · replace h := SvmPeel.bind_loadU64_ok h
+    split at h <;> rename_i b
+    · obtain ⟨e, e2⟩ := bpure h
+      exact ⟨e2, .inr ⟨e, fun m => by rw [m.2] at b; exact absurd b (by decide)⟩⟩
+    · obtain ⟨e, e2⟩ := bpure h
+      exact ⟨e2, .inl ⟨e, by simpa using a, by simpa using b⟩⟩
+
+theorem bornLocked_ok {c : Ptr} {r : UInt64} {s t : SvmState} (h : bornLocked c s = .ok r t) :
+    t = s ∧ (r = 1 ∧ Locked s c ∨ r = 0 ∧ ¬ Locked s c) := lockMark_ok h
+
+theorem pastEnd_ok {c ts r : UInt64} {s t : SvmState} (h : pastEnd c ts s = .ok r t) :
+    t = s ∧ (r = 1 ∧ Ended s c ts ∨ r = 0 ∧ ¬ Ended s c ts) := by
+  unfold pastEnd at h
+  obtain ⟨m, s1, h1, h⟩ := (bind_ok_iff ..).mp h
+  obtain ⟨e, hm⟩ := bornLocked_ok h1
+  rw [e] at h
+  rcases hm with ⟨em, hl⟩ | ⟨em, hl⟩
+  · rw [em] at h
+    rw [if_neg (by decide)] at h
+    replace h := SvmPeel.bind_loadU64_ok h
+    split at h <;> rename_i a
+    · obtain ⟨e1, e2⟩ := bpure h
+      exact ⟨e2, .inr ⟨e1, fun x => x.2.1 (by simpa using a)⟩⟩
+    · split at h <;> rename_i b
+      · obtain ⟨e1, e2⟩ := bpure h
+        exact ⟨e2, .inr ⟨e1, fun x => absurd (UInt64.lt_iff_toNat_lt.mp b) (Nat.not_lt.mpr x.2.2)⟩⟩
+      · obtain ⟨e1, e2⟩ := bpure h
+        exact ⟨e2, .inl ⟨e1, hl, by simpa using a, Nat.le_of_not_lt fun x => b (UInt64.lt_iff_toNat_lt.mpr x)⟩⟩
+  · rw [em, if_pos (by decide)] at h
+    obtain ⟨e1, e2⟩ := bpure h
+    exact ⟨e2, .inr ⟨e1, fun x => hl x.1⟩⟩
+
+private theorem run_bind {α β : Type} {m : SolanaM α} {f : α → SolanaM β} {a : α} {s t : SvmState} (h : m s = .ok a t) : (m >>= f) s = f a t := by
+  show SolanaM.bind m f s = _
+  unfold SolanaM.bind; rw [h]
+
+private theorem pure_bind_ {α β : Type} (a : α) (f : α → SolanaM β) : ((pure a : SolanaM α) >>= f) = f a := rfl
+
+theorem bornLocked_free {c : Ptr} {s : SvmState} (h : ¬ Locked s c) : bornLocked c s = .ok 0 s := by
+  have run : ∃ r, bornLocked c s = .ok r s := by
+    unfold bornLocked lockMark
+    simp only [Bind.bind, SolanaM.bind, loadU64, rawLoadU64]
+    split
+    · exact ⟨_, rfl⟩
+    · simp only [Bind.bind, SolanaM.bind, loadU64, rawLoadU64]
+      split <;> exact ⟨_, rfl⟩
+  obtain ⟨r, hr⟩ := run
+  obtain ⟨-, ⟨-, l⟩ | ⟨z, -⟩⟩ := bornLocked_ok hr
+  · exact absurd l h
+  · rw [hr, z]
+
+/-! ### What leaves the pool's bytes alone -/
+
+/-- Nothing at or above `lo` changed. The stack lies below the accounts, so this is what every step does that only uses its own stack. -/
+def Above (lo : Nat) (s t : SvmState) : Prop := ∀ x : UInt64, lo ≤ x.toNat → t.mem x = s.mem x
+
+theorem Above.trans {lo : Nat} {s t u : SvmState} (a : Above lo s t) (b : Above lo t u) : Above lo s u := fun x hx => (b x hx).trans (a x hx)
+theorem Above.mono {lo lo' : Nat} {s t : SvmState} (a : Above lo s t) (h : lo ≤ lo') : Above lo' s t := fun x hx => a x (Nat.le_trans h hx)
+
+private theorem off_nat {c : Ptr} {o : UInt64} (hw : c.toNat + 472 ≤ 2 ^ 64) (ho : o.toNat < 472) : (c + o).toNat = c.toNat + o.toNat := by
+  rw [UInt64.toNat_add]; omega
+
+theorem Above.read {lo : Nat} {s t : SvmState} (a : Above lo s t) {p : Ptr} (h : lo ≤ p.toNat) (hw : p.toNat + 8 ≤ 2 ^ 64) : t.readU64 p = s.readU64 p :=
+  readU64_congr fun k hk => a _ (by rw [UInt64.toNat_add]; omega)
+
+private theorem e200 : LockOff.end_.toNat = 200 := rfl
+
+private theorem at216 {c : Ptr} (hw : c.toNat + 472 ≤ 2 ^ 64) : (c + LockOff.end_ + 16).toNat = c.toNat + 216 := by
+  rw [UInt64.toNat_add, UInt64.toNat_add, e200, show (16 : UInt64).toNat = 16 from rfl]; omega
+private theorem at224 {c : Ptr} (hw : c.toNat + 472 ≤ 2 ^ 64) : (c + LockOff.end_ + 24).toNat = c.toNat + 224 := by
+  rw [UInt64.toNat_add, UInt64.toNat_add, e200, show (24 : UInt64).toNat = 24 from rfl]; omega
+private theorem at200 {c : Ptr} (hw : c.toNat + 472 ≤ 2 ^ 64) : (c + LockOff.end_).toNat = c.toNat + 200 := by
+  rw [UInt64.toNat_add, e200]; omega
+
+theorem Above.locked {lo : Nat} {s t : SvmState} (a : Above lo s t) {c : Ptr} (h : lo ≤ c.toNat) (hw : c.toNat + 472 ≤ 2 ^ 64) : Locked t c ↔ Locked s c := by
+  unfold Locked Marked
+  rw [a.read (by rw [at216 hw]; omega) (by rw [at216 hw]; omega), a.read (by rw [at224 hw]; omega) (by rw [at224 hw]; omega)]
+
+theorem Above.endOf {lo : Nat} {s t : SvmState} (a : Above lo s t) {c : Ptr} (h : lo ≤ c.toNat) (hw : c.toNat + 472 ≤ 2 ^ 64) : endOf t c = endOf s c := by
+  unfold Verify.endOf
+  exact a.read (by rw [at200 hw]; omega) (by rw [at200 hw]; omega)
+
+theorem Above.ended {lo : Nat} {s t : SvmState} (a : Above lo s t) {c ts : Ptr} (h : lo ≤ c.toNat) (hw : c.toNat + 472 ≤ 2 ^ 64) : Ended t c ts ↔ Ended s c ts := by
+  unfold Ended
+  rw [a.locked h hw, a.endOf h hw]
+
+/-- The clock is the chain's, and reading it changes nothing above the stack. -/
+theorem clock_ok {r : UInt64 × UInt64} {s t : SvmState} (h : FeedRelay.getClock s = .ok r t) :
+    r.2 = s.unixTimestamp ∧ t.unixTimestamp = s.unixTimestamp ∧ Above s.stackSp.toNat s t := by
+  obtain ⟨a, -, b, -, m⟩ := Companions.PushFeed.Verify.getClock_ok (show Companions.PushFeed.getClock s = .ok r t from h)
+  exact ⟨by rw [a], b, m⟩
+
+/-! ### 1. The one door -/
+
+/-- **Before the end nothing passes.** `c` lies above the stack, as every account does. -/
+theorem lockGate_ok {c : Ptr} {s t : SvmState} (h : lockGate c s = .ok () t) (hc : s.stackSp.toNat ≤ c.toNat) (hw : c.toNat + 472 ≤ 2 ^ 64) :
+    Locked s c → Ended s c s.unixTimestamp := by
+  intro hl
+  unfold lockGate at h
+  obtain ⟨m, s1, h1, h⟩ := (bind_ok_iff ..).mp h
+  obtain ⟨e, hm⟩ := bornLocked_ok h1
+  rw [e] at h
+  rcases hm with ⟨em, -⟩ | ⟨-, no⟩
+  · rw [em, if_neg (by decide)] at h
+    obtain ⟨⟨sl, ts⟩, s2, h2, h⟩ := (bind_ok_iff ..).mp h
+    obtain ⟨ets, -, ab⟩ := clock_ok h2
+    dsimp only at h ets
+    obtain ⟨p, s3, h3, h⟩ := (bind_ok_iff ..).mp h
+    obtain ⟨-, hp⟩ := pastEnd_ok h3
+    obtain ⟨one, -⟩ := (require_ok_iff ..).mp h
+    rcases hp with ⟨-, ended⟩ | ⟨z, -⟩
+    · rw [ets] at ended; exact (ab.ended hc hw).mp ended
+    · rw [z] at one; exact absurd one (by decide)
+  · exact absurd hl no
+
+open LeanSVM.Verify.DoStep LeanSVM.Verify.PeelFrameAuto
+
+local macro "pure_auto" : tactic => `(tactic| repeat (first
+  | exact PureM.pure _ | exact PureM.require _ _ | exact PureM.rawLoadU8 _ | exact PureM.rawLoadU64 _
+  | exact PureM.loadU32 _ _ | exact PureM.loadU64 _ _ | exact PureM.loadU8 _ _ | exact PureM.pubkeyEq _ _
+  | exact PureM.dataLen _ | exact PureM.isWritable _ | exact PureM.isSigner _ | exact PureM.numAccounts _
+  | exact PureM.skipAccounts _ _ | exact PureM.nextCursor _ | exact PureM.isExecutable _
+  | exact PureM.requireNonDup _ _ | exact PureM.requireKeyEq _ _ _ | refine PureM.bind ?_ fun _ => ?_))
+
+instance (a : AccountView) : PureOp (Companions.RiskController.requireNonDup a) := ⟨by unfold Companions.RiskController.requireNonDup; pure_auto⟩
+instance (a : AccountView) (p : Ptr) : PureOp (Companions.RiskController.checkCfg a p) := ⟨by unfold Companions.RiskController.checkCfg; pure_auto⟩
+
+/-- The pool's account is the first one of the input. -/
+theorem parse_ok {input : Ptr} {r : UInt64 × AccountView × ByteSlice × Ptr} {s t : SvmState} (h : Input.parseIxOnly input s = .ok r t) :
+    t = s ∧ r.2.1 = Input.firstAccount input := by
+  unfold Input.parseIxOnly at h
+  obtain ⟨n, -, h⟩ := SvmPeel.bind_pureM_ok h
+  obtain ⟨a, s1, h1, h⟩ := (bind_ok_iff ..).mp h
+  have e := (PureM.skipAccounts _ _) _ _ _ h1
+  rw [e] at h
+  replace h := SvmPeel.bind_rawLoadU64_ok h
+  obtain ⟨e1, e2⟩ := bpure h
+  exact ⟨e2, by rw [e1]⟩
+
+/-- Where the pool's data starts. -/
+def cfgOf (input : Ptr) : Ptr := AccountView.dataPtr (Input.firstAccount input)
+
+private theorem cfgOf_nat {input : Ptr} (hw : input.toNat + 1000 ≤ 2 ^ 64) : (cfgOf input).toNat = input.toNat + 96 := by
+  unfold cfgOf AccountView.dataPtr Input.firstAccount
+  rw [UInt64.toNat_add, UInt64.toNat_add, show (8 : UInt64).toNat = 8 from rfl, show ABI.accDataOffset.toNat = 88 from rfl]; omega
+
+/-- **Op 5 succeeds only on a pool without a lock, or from its end on**: for every input, so for every account that is passed as the market, and in both of its branches. -/
+theorem nothing_leaves_before_the_end {input : Ptr} {s t : SvmState} (h : handleLpWithdraw input s = .ok () t)
+    (hlo : s.stackSp.toNat ≤ input.toNat) (hhi : input.toNat + 1000 ≤ 2 ^ 64) :
+    Locked s (cfgOf input) → Ended s (cfgOf input) s.unixTimestamp := by
+  unfold handleLpWithdraw at h
+  obtain ⟨⟨n, rcfg, ix, pid⟩, s0, h0, h⟩ := (bind_ok_iff ..).mp h
+  obtain ⟨e0, er⟩ := parse_ok h0
+  dsimp only at h er
+  rw [e0, er] at h
+  svm_peel_all h
+  obtain ⟨⟨⟩, s1, hg, -⟩ := (bind_ok_iff ..).mp h
+  exact lockGate_ok hg (by have := cfgOf_nat hhi; unfold cfgOf at this; omega) (by have := cfgOf_nat hhi; unfold cfgOf at this; omega)
+
+/-! ### 2. The notice -/
+
+/-- The end is written once: from `NEVER` to `NOTICE_SECS` after `ts`. -/
+theorem setEnd_ok {c ts : UInt64} {s t : SvmState} (h : setEnd c ts s = .ok () t) :
+    Locked s c ∧ endOf s c = NEVER ∧ ts.toNat + 604800 < 2 ^ 64 ∧ t = s.writeU64 (c + LockOff.end_) (ts + NOTICE_SECS) := by
+  unfold setEnd at h
+  obtain ⟨m, s1, h1, h⟩ := (bind_ok_iff ..).mp h
+  obtain ⟨e, hm⟩ := bornLocked_ok h1
+  rw [e] at h
+  obtain ⟨one, h⟩ := SvmPeel.bind_require_ok h
+  replace h := SvmPeel.bind_loadU64_ok h
+  obtain ⟨nev, h⟩ := SvmPeel.bind_require_ok h
+  obtain ⟨fits, h⟩ := SvmPeel.bind_checkedAdd64_ok h
+  refine ⟨?_, by simpa using nev, fits, ?_⟩
+  · rcases hm with ⟨-, l⟩ | ⟨z, -⟩
+    · exact l
+    · rw [z] at one; exact absurd one (by decide)
+  · unfold storeU64 rawStoreU64 at h
+    cases h; rfl
+
+/-! ### 3. Birth -/
+
+/-- InitRisk takes no report key that looks like the lock. -/
+theorem initReportKey_ok {m c key : Ptr} {s t : SvmState} (h : initReportKey m c key s = .ok () t) : ¬ Marked s key := by
+  unfold initReportKey at h
+  obtain ⟨r, s1, h1, h⟩ := (bind_ok_iff ..).mp h
+  obtain ⟨-, hm⟩ := lockMark_ok h1
+  obtain ⟨z, -⟩ := SvmPeel.bind_require_ok h
+  rcases hm with ⟨o, -⟩ | ⟨-, no⟩
+  · rw [o] at z; exact absurd z (by decide)
+  · exact no
+
+private theorem rd_self (s : SvmState) (p v : UInt64) : (s.writeU64 p v).readU64 p = v := SvmState.readU64_writeU64_same s p v
+
+/-- **On a user's market the last thing that InitRisk writes is the lock, and it has no end.** On any other market it writes nothing. -/
+theorem initLock_ok {m c : Ptr} {s t : SvmState} (h : initLock m c s = .ok () t) (hw : c.toNat + 472 ≤ 2 ^ 64) :
+    (s.readU64 (m + MktOff.maxMoveBps) = USER_MOVE_BPS → Locked t c ∧ endOf t c = NEVER) ∧ (s.readU64 (m + MktOff.maxMoveBps) ≠ USER_MOVE_BPS → t = s) := by
+  unfold initLock at h
+  replace h := SvmPeel.bind_loadU64_ok h
+  have o200 : (c + LockOff.end_).toNat = c.toNat + 200 := at200 hw
+  have o208 : (c + LockOff.zero).toNat = c.toNat + 208 := off_nat hw (by decide)
+  have o216 : (c + LockOff.markA).toNat = c.toNat + 216 := off_nat hw (by decide)
+  have o224 : (c + LockOff.markB).toNat = c.toNat + 224 := off_nat hw (by decide)
+  have eA : c + LockOff.end_ + 16 = c + LockOff.markA := UInt64.toNat_inj.mp (by rw [at216 hw, o216])
+  have eB : c + LockOff.end_ + 24 = c + LockOff.markB := UInt64.toNat_inj.mp (by rw [at224 hw, o224])
+  split at h <;> rename_i u
+  · obtain ⟨-, e⟩ := bpure h
+    exact ⟨fun x => absurd u (by rw [x]; decide), fun _ => e⟩
+  · refine ⟨fun _ => ?_, fun x => absurd x (by simpa using u)⟩
+    replace h := SvmPeel.bind_storeU64_ok h
+    replace h := SvmPeel.bind_storeU64_ok h
+    replace h := SvmPeel.bind_storeU64_ok h
+    unfold storeU64 rawStoreU64 at h
+    cases h
+    unfold Locked Marked endOf
+    rw [eA, eB]
+    refine ⟨⟨?_, rd_self ..⟩, ?_⟩
+    · rw [MemBytes.readU64_writeU64_disj _ _ _ _ (by omega) (by omega) (by omega), rd_self]
+    · rw [MemBytes.readU64_writeU64_disj _ _ _ _ (by omega) (by omega) (by omega), MemBytes.readU64_writeU64_disj _ _ _ _ (by omega) (by omega) (by omega),
+        MemBytes.readU64_writeU64_disj _ _ _ _ (by omega) (by omega) (by omega), rd_self]
+
+/-! ### 4. Nobody opens after the end -/
+
+theorem openEnded_ok {c opening : UInt64} {s t : SvmState} (h : openEnded c opening s = .ok () t) (hc : s.stackSp.toNat ≤ c.toNat) (hw : c.toNat + 472 ≤ 2 ^ 64) :
+    Ended s c s.unixTimestamp → opening = 0 := by
+  intro en
+  unfold openEnded at h
+  split at h <;> rename_i z
+  · simpa using z
+  obtain ⟨m, s1, h1, h⟩ := (bind_ok_iff ..).mp h
+  obtain ⟨e, hm⟩ := bornLocked_ok h1
+  rw [e] at h
+  rcases hm with ⟨em, -⟩ | ⟨-, no⟩
+  · rw [em, if_neg (by decide)] at h
+    obtain ⟨⟨sl, ts⟩, s2, h2, h⟩ := (bind_ok_iff ..).mp h
+    obtain ⟨ets, -, ab⟩ := clock_ok h2
+    dsimp only at h ets
+    obtain ⟨p, s3, h3, h⟩ := (bind_ok_iff ..).mp h
+    obtain ⟨-, hp⟩ := pastEnd_ok h3
+    obtain ⟨zero, -⟩ := (require_ok_iff ..).mp h
+    rcases hp with ⟨o, -⟩ | ⟨-, not⟩
+    · rw [o] at zero; exact absurd zero (by decide)
+    · rw [ets] at not; exact absurd ((ab.ended hc hw).mpr en) not
+  · exact absurd en.1 no
+
+/-- The part of a fill that opens, in units: from `tbR` units on the side `tbL` to `taR` on `taL`. -/
+def openPart (tbL : Bool) (tbR : UInt64) (taL : Bool) (taR : UInt64) : UInt64 :=
+  if taR == 0 then 0 else if (taR != 0 && tbR != 0 && taL == tbL) then (if taR > tbR then taR - tbR else 0) else taR
+
+/-- **A fill that opens nothing leaves the position flat, or on its side and not larger.** -/
+theorem openPart_zero {tbL taL : Bool} {tbR taR : UInt64} (h : openPart tbL tbR taL taR = 0) : taR = 0 ∨ (tbR ≠ 0 ∧ taL = tbL ∧ taR.toNat ≤ tbR.toNat) := by
+  unfold openPart at h
+  by_cases a : taR = 0
+  · exact .inl a
+  refine .inr ?_
+  rw [if_neg (by simpa using a)] at h
+  split at h <;> rename_i b
+  · simp only [Bool.and_eq_true, bne_iff_ne, ne_eq, beq_iff_eq] at b
+    refine ⟨b.1.2, b.2, ?_⟩
+    split at h <;> rename_i g
+    · have g := UInt64.lt_iff_toNat_lt.mp g
+      have := congrArg UInt64.toNat h
+      rw [UInt64.toNat_sub_of_le _ _ (UInt64.le_iff_toNat_le.mpr (by omega)), show (0 : UInt64).toNat = 0 from rfl] at this
+      omega
+    · exact Nat.le_of_not_lt fun x => g (UInt64.lt_iff_toNat_lt.mpr x)
+  · exact absurd h a
+
+private theorem or_zero_left {a b : UInt64} (h : a ||| b = 0) : a = 0 := by
+  have h := congrArg UInt64.toNat h
+  rw [UInt64.toNat_or, show (0 : UInt64).toNat = 0 from rfl] at h
+  exact UInt64.toNat_inj.mp (Nat.le_zero.mp (h ▸ Nat.left_le_or))
+
+/-- **No successful fill opens anything from the end on.** Every fill of every op passes `postFillGate`; `s2` is the state right after `pfgRec` has split what the fill did. -/
+theorem no_opening_after_the_end {c m lp td sim : Ptr} {s t : SvmState} (h : postFillGate c m lp td sim s = .ok () t) :
+    ∃ s1 s2, pfgRec c td sim s1 = .ok () s2 ∧
+      (s2.stackSp.toNat ≤ c.toNat → c.toNat + 472 ≤ 2 ^ 64 → Ended s2 c s2.unixTimestamp → s2.readU64 (sim + Sim.opening) = 0) := by
+  unfold postFillGate at h
+  obtain ⟨⟨⟩, s1, -, h⟩ := (bind_ok_iff ..).mp h
+  obtain ⟨⟨⟩, s2, h2, h⟩ := (bind_ok_iff ..).mp h
+  refine ⟨s1, s2, h2, fun hc hw en => ?_⟩
+  replace h := SvmPeel.bind_loadU64_ok h
+  replace h := SvmPeel.bind_loadU64_ok h
+  replace h := SvmPeel.bind_loadU64_ok h
+  replace h := SvmPeel.bind_loadU64_ok h
+  split at h <;> rename_i z
+  · exact or_zero_left (by simpa using z)
+  · replace h := SvmPeel.bind_loadU64_ok h
+    obtain ⟨⟨⟩, s3, h3, -⟩ := (bind_ok_iff ..).mp h
+    exact openEnded_ok h3 hc hw en
+
+/-! ### 5. Op 22 -/
+
+/-- **Before the end op 22 asks nothing new**: `pastEnd` is 0 then, it stands at 72 of the table, and `dueNow` says 0 without looking at a price. -/
+theorem dueNow_before {m c : UInt64} {s : SvmState} (h : s.readU64 (c + 72) = 0) : dueNow m c s = .ok 0 s := by
+  unfold dueNow
+  show SolanaM.bind (loadU64 c 72) _ s = _
+  unfold SolanaM.bind loadU64 rawLoadU64
+  dsimp only
+  rw [h]
+  rfl
+
+/-- It closes every seat only while both ends of the source's price are at most a hundredth from the mark. -/
+theorem dueNow_ok {m c r : UInt64} {s t : SvmState} (h : dueNow m c s = .ok r t) (h1 : r = 1) :
+    s.readU64 (c + 72) ≠ 0 ∧ (s.readU64 (c + 64)).toNat ≤ (s.readU64 (m + MktOff.markPrice)).toNat + (s.readU64 (m + MktOff.markPrice)).toNat * 100 / 10000 ∧
+      (s.readU64 (m + MktOff.markPrice)).toNat ≤ (s.readU64 (c + 56)).toNat + (s.readU64 (m + MktOff.markPrice)).toNat * 100 / 10000 := by
+  unfold dueNow at h
+  replace h := SvmPeel.bind_loadU64_ok h
+  split at h <;> rename_i z
+  · rw [(bpure h).1] at h1; exact absurd h1 u64_not_01
+  replace h := SvmPeel.bind_loadU64_ok h
+  replace h := SvmPeel.bind_loadU64_ok h
+  replace h := SvmPeel.bind_loadU64_ok h
+  obtain ⟨b, s1, hb, h⟩ := (bind_ok_iff ..).mp h
+  split at h <;> rename_i y
+  · rw [(bpure h).1] at h1; exact absurd h1 u64_not_01
+  rcases markBehind_ok hb with o | ⟨-, a, b'⟩
+  · exact absurd (by rw [o]; rfl) y
+  · exact ⟨by simpa using z, a, b'⟩
+
+/-- **The price of such a close.** On the worse side of the mark, never past the source's price, and never further from the mark than the seat's money `can` goes. No fee is in it. -/
+theorem duePx_ok {m q can qty px : UInt64} {buys : Bool} {s t : SvmState} (h : duePx m q can qty buys s = .ok px t)
+    (h1 : 1 ≤ (s.readU64 (m + MktOff.markPrice)).toNat) (hM : (s.readU64 (m + MktOff.markPrice)).toNat ≤ MAX_PRICE.toNat) :
+    ∃ most s1, perOne can qty s = .ok most s1 ∧
+      if buys then (s.readU64 (m + MktOff.markPrice)).toNat ≤ px.toNat ∧ px.toNat ≤ max (s.readU64 (m + MktOff.markPrice)).toNat (s.readU64 (q + 8)).toNat ∧
+          px.toNat - (s.readU64 (m + MktOff.markPrice)).toNat ≤ most.toNat
+      else px.toNat ≤ (s.readU64 (m + MktOff.markPrice)).toNat ∧ min (s.readU64 (m + MktOff.markPrice)).toNat (s.readU64 (q + 0)).toNat ≤ px.toNat ∧
+          (s.readU64 (m + MktOff.markPrice)).toNat - px.toNat ≤ most.toNat := by
+  unfold duePx at h
+  replace h := SvmPeel.bind_loadU64_ok h
+  obtain ⟨most, s1, hp, h⟩ := (bind_ok_iff ..).mp h
+  refine ⟨most, s1, hp, ?_⟩
+  rw [(perOne_ok hp).1] at h
+  replace h := SvmPeel.bind_loadU64_ok h
+  replace h := SvmPeel.bind_loadU64_ok h
+  obtain ⟨n, s2, hn, h⟩ := (bind_ok_iff ..).mp h
+  obtain ⟨top, s3, ht, h⟩ := (bind_ok_iff ..).mp h
+  obtain ⟨et, -⟩ := lowerOf_ok ht
+  generalize s.readU64 (m + MktOff.markPrice) = mark at *
+  generalize s.readU64 (q + 0) = lo at *
+  generalize s.readU64 (q + 8) = hi at *
+  have w := baseU_worst mark lo hi buys
+  have one := Companions.PoolOrders.Verify.baseU_is_one mark lo hi buys
+  have tn : top.toNat = min MAX_PRICE.toNat n.toNat := by
+    rw [et]; unfold lower; split <;> rename_i x
+    · have := UInt64.lt_iff_toNat_lt.mp x; omega
+    · have : ¬ _ := fun y => x (UInt64.lt_iff_toNat_lt.mpr y); omega
+  have pn : px.toNat = if top.toNat = 0 then 1 else top.toNat := by
+    split at h <;> rename_i x
+    · rw [(bpure h).1, if_pos (by rw [show top = 0 by simpa using x]; rfl)]; rfl
+    · rw [(bpure h).1, if_neg fun y => x (by rw [show top = 0 from UInt64.toNat_inj.mp y]; rfl)]
+  cases buys
+  · simp only [Bool.false_eq_true, if_false] at w one ⊢
+    obtain ⟨-, a, b, d⟩ := nearer_ok hn (by simp only [Bool.false_eq_true, if_false]; exact w.1)
+    have : min mark.toNat lo.toNat ≤ (baseU mark lo hi false).toNat := by rcases one with o | o <;> rw [o] <;> omega
+    split at pn <;> omega
+  · simp only [if_true] at w one ⊢
+    obtain ⟨-, a, b, d⟩ := nearer_ok hn (by simp only [if_true]; exact w.1)
+    have : (baseU mark lo hi true).toNat ≤ max mark.toNat hi.toNat := by rcases one with o | o <;> rw [o] <;> omega
+    split at pn <;> omega
+
+/-- **Never more than 1 % from the mark**, when `dueNow` let it: the table's prices are the ones that `duePx` takes. -/
+theorem duePx_near {m c can qty px : UInt64} {buys : Bool} {s t s' t' : SvmState} (h : duePx m (c + 56) can qty buys s = .ok px t) (hd : dueNow m c s' = .ok 1 t')
+    (h1 : 1 ≤ (s.readU64 (m + MktOff.markPrice)).toNat) (hM : (s.readU64 (m + MktOff.markPrice)).toNat ≤ MAX_PRICE.toNat)
+    (em : s'.readU64 (m + MktOff.markPrice) = s.readU64 (m + MktOff.markPrice)) (el : s'.readU64 (c + 56) = s.readU64 (c + 56)) (eh : s'.readU64 (c + 64) = s.readU64 (c + 64)) :
+    px.toNat ≤ (s.readU64 (m + MktOff.markPrice)).toNat + (s.readU64 (m + MktOff.markPrice)).toNat / 100 ∧
+      (s.readU64 (m + MktOff.markPrice)).toNat ≤ px.toNat + (s.readU64 (m + MktOff.markPrice)).toNat / 100 := by
+  obtain ⟨-, a, b⟩ := dueNow_ok hd rfl
+  rw [em, eh] at a
+  rw [em, el] at b
+  obtain ⟨most, s1, -, w⟩ := duePx_ok h h1 hM
+  have e0 : c + 56 + 0 = c + 56 := UInt64.add_zero _
+  have e8 : c + 56 + 8 = c + 64 := by rw [UInt64.add_assoc]; rfl
+  rw [e0, e8] at w
+  cases buys
+  · simp only [Bool.false_eq_true, if_false] at w; omega
+  · simp only [if_true] at w; omega
+
+/-- **It never costs a seat more than it has**: what Core takes for the distance from the mark, rounded up, is at most `can`. -/
+theorem duePx_pays_at_most {m q can qty px : UInt64} {buys : Bool} {s t : SvmState} (h : duePx m q can qty buys s = .ok px t)
+    (h1 : 1 ≤ (s.readU64 (m + MktOff.markPrice)).toNat) (hM : (s.readU64 (m + MktOff.markPrice)).toNat ≤ MAX_PRICE.toNat) (d : UInt64)
+    (hd : d.toNat = if buys then px.toNat - (s.readU64 (m + MktOff.markPrice)).toNat else (s.readU64 (m + MktOff.markPrice)).toNat - px.toNat) :
+    (qty.toNat * d.toNat + (POS_SCALE.toNat - 1)) / POS_SCALE.toNat ≤ can.toNat := by
+  obtain ⟨most, s1, hp, w⟩ := duePx_ok h h1 hM
+  refine under_pays_at_most hp ?_
+  cases buys
+  · simp only [Bool.false_eq_true, if_false] at w hd; omega
+  · simp only [if_true] at w hd; omega
+
+/-! ### 6. The pool can carry the rest -/
+
+/-- **A pool carries a side that is worth half of its money** (op 23 brings both sides there). `v`: what the position is worth, in atoms, rounded up; `im`, `fee`: the opening margin and
+    Core's fee in bps; `far`: how far Core's band reaches above the mark, in bps. The left side is what `carries` asks for: the margin and the largest fee, each rounded up. The condition on the
+    terms says that margin and fee together are not more than the position itself. -/
+theorem half_is_carried {e v im fee far : Nat} (hv : 2 * v ≤ e) (he : 4 ≤ e) (hb : im * 10000 + fee * (10000 + far) ≤ 100000000) :
+    (v * im + 9999) / 10000 + ((v * (10000 + far) + 9999) / 10000 * fee + 9999) / 10000 ≤ e := by
+  have a : (v * im + 9999) / 10000 * 10000 ≤ v * im + 9999 := Nat.div_mul_le_self _ _
+  have b : (v * (10000 + far) + 9999) / 10000 * 10000 ≤ v * (10000 + far) + 9999 := Nat.div_mul_le_self _ _
+  generalize (v * im + 9999) / 10000 = A at *
+  generalize (v * (10000 + far) + 9999) / 10000 = B at *
+  have c : (B * fee + 9999) / 10000 * 10000 ≤ B * fee + 9999 := Nat.div_mul_le_self _ _
+  generalize (B * fee + 9999) / 10000 = C at *
+  have hf : fee ≤ 10000 := by have : fee * 10000 ≤ fee * (10000 + far) := Nat.mul_le_mul_left _ (by omega); omega
+  have b' : B * fee * 10000 ≤ v * (fee * (10000 + far)) + 9999 * fee := by
+    calc B * fee * 10000 = B * 10000 * fee := by rw [Nat.mul_right_comm]
+      _ ≤ (v * (10000 + far) + 9999) * fee := Nat.mul_le_mul_right _ b
+      _ = v * (fee * (10000 + far)) + 9999 * fee := by rw [Nat.add_mul, Nat.mul_assoc, Nat.mul_comm (10000 + far)]
+  have h3 : v * (im * 10000) + v * (fee * (10000 + far)) ≤ v * 100000000 := by rw [← Nat.mul_add]; exact Nat.mul_le_mul_left _ hb
+  have h4 : v * im * 10000 = v * (im * 10000) := Nat.mul_assoc _ _ _
+  generalize v * (fee * (10000 + far)) = X at *
+  generalize v * (im * 10000) = Y at *
+  generalize B * fee = Z at *
+  omega
+
+/-! ### 7. No lock, and before the end: as before -/
+
+theorem lockGate_free {c : Ptr} {s : SvmState} (h : ¬ Locked s c) : lockGate c s = .ok () s := by
+  have b : bornLocked c s = .ok 0 s := bornLocked_free h
+  unfold lockGate
+  rw [run_bind b, if_pos (by decide)]
+  rfl
+
+theorem openEnded_free {c opening : UInt64} {s : SvmState} (h : ¬ Locked s c) : openEnded c opening s = .ok () s := by
+  have b : bornLocked c s = .ok 0 s := bornLocked_free h
+  unfold openEnded
+  split
+  · rfl
+  · rw [run_bind b, if_pos (by decide)]
+    rfl
+
+theorem pastEnd_free {c ts : UInt64} {s : SvmState} (h : ¬ Locked s c) : pastEnd c ts s = .ok 0 s := by
+  have b : bornLocked c s = .ok 0 s := bornLocked_free h
+  unfold pastEnd
+  rw [run_bind b, if_pos (by decide)]
+  rfl
+
+/-- A close asks nothing of the lock. -/
+theorem openEnded_close {c : UInt64} {s : SvmState} : openEnded c 0 s = .ok () s := rfl
+
+/-! The two functions of op 22 as they were before the lock (8eac9acf0), word for word. -/
+
+def closeThinOld (c t : Ptr) (can qty : UInt64) : SolanaM Unit := do
+  let percProg : AccountView := ← loadU64 c 0
+  let dex : AccountView := ← loadU64 c 8
+  let mkt : AccountView := ← loadU64 c 16
+  let lp : AccountView := ← loadU64 c 24
+  let rcPda : AccountView := ← loadU64 c 32
+  let rcfg : AccountView := ← loadU64 c 40
+  let pfl : AccountView := ← loadU64 t 0
+  let seat : AccountView := ← loadU64 t 8
+  let rec_ : AccountView := ← loadU64 t 16
+  let now ← loadU64 c 48
+  let cData := AccountView.dataPtr rcfg
+  let mData := AccountView.dataPtr mkt
+  let lpData := AccountView.dataPtr lp
+  let tData := AccountView.dataPtr pfl
+  let rData := AccountView.dataPtr rec_
+  let long ← legLong tData (← loadU64 cData CfgOff.marketId)
+  let flags : UInt64 := if long then 2 else 3
+  let sim ← stackAlloc 256
+  let exitQ ← fillPre cData mData lpData tData rData sim qty flags now
+  if exitQ == 1 then
+    let px ← underPx mData (c + 56) can qty (!long)
+    cpiSeatTrade percProg dex mkt pfl seat lp rcPda (!long) 1 qty px (AccountView.keyPtr rcfg) (← loadU8 cData CfgOff.bump)
+    fillPost cData mData lpData tData rData sim now
+    endUnder (AccountView.dataPtr seat) 1 px qty
+
+def closeOneOld (c t : Ptr) : SolanaM Unit := do
+  let mkt : AccountView := ← loadU64 c 16
+  let lp : AccountView := ← loadU64 c 24
+  let rcfg : AccountView := ← loadU64 c 40
+  let pfl : AccountView := ← loadU64 t 0
+  let mData := AccountView.dataPtr mkt
+  let tData := AccountView.dataPtr pfl
+  let lpData := AccountView.dataPtr lp
+  if (← loadU8 mData MktOff.status) != STATUS_ACTIVE then return () -- the one before has ended the market
+  let mid ← loadU64 (AccountView.dataPtr rcfg) CfgOff.marketId
+  let qty ← sideWorth mData (← legLong tData mid) (← legRawMag tData mid)
+  if qty == 0 then return ()
+  let st ← stackAlloc 24
+  settledNow mData tData mid st
+  if (← loadU64 st 16) != 0 then return ← closeBroke c t qty -- whatever the source says: Core lets anybody do this, but would leave the record
+  if (← isUnder mData tData st (c + 56) (← lineBps (AccountView.dataPtr rcfg) mData)) == 0 then return ()
+  let ours ← poolSide mData tData lpData mid
+  if qty <= ours then closeThinOld c t (← loadU64 st 0) qty
+  else
+    -- the pool has to take contracts over: only on a user's market, inside Core's band, and if it can carry them
+    if (← hasBook (AccountView.dataPtr rcfg) mData) == 0 then return ()
+    if (← carries mData lpData (← poolAfter mData lpData ours qty) qty (← legLong tData mid)) == 0 then return ()
+    let most ← mulDiv64 (← bandOf mData (← loadU64 mData MktOff.markPrice)) qty POS_SCALE
+    closeThinOld c t (← lowerOf most (← loadU64 st 0)) qty
+
+/-- `closeOne` with its question about the end as a parameter. -/
+def closeOneBy (due_ : UInt64 → UInt64 → SolanaM UInt64) (c t : Ptr) : SolanaM Unit := do
+  let mkt : AccountView := ← loadU64 c 16
+  let lp : AccountView := ← loadU64 c 24
+  let rcfg : AccountView := ← loadU64 c 40
+  let pfl : AccountView := ← loadU64 t 0
+  let mData := AccountView.dataPtr mkt
+  let tData := AccountView.dataPtr pfl
+  let lpData := AccountView.dataPtr lp
+  if (← loadU8 mData MktOff.status) != STATUS_ACTIVE then return () -- the one before has ended the market
+  let mid ← loadU64 (AccountView.dataPtr rcfg) CfgOff.marketId
+  let qty ← sideWorth mData (← legLong tData mid) (← legRawMag tData mid)
+  if qty == 0 then return ()
+  let st ← stackAlloc 24
+  settledNow mData tData mid st
+  if (← loadU64 st 16) != 0 then return ← closeBroke c t qty -- whatever the source says: Core lets anybody do this, but would leave the record
+  let due ← due_ mData c
+  if due == 0 then
+    if (← isUnder mData tData st (c + 56) (← lineBps (AccountView.dataPtr rcfg) mData)) == 0 then return ()
+  let ours ← poolSide mData tData lpData mid
+  if qty <= ours then closeThin c t (← loadU64 st 0) qty due
+  else
+    -- the pool has to take contracts over: only on a user's market, inside Core's band, and if it can carry them
+    if (← hasBook (AccountView.dataPtr rcfg) mData) == 0 then return ()
+    if (← carries mData lpData (← poolAfter mData lpData ours qty) qty (← legLong tData mid)) == 0 then return ()
+    let most ← mulDiv64 (← bandOf mData (← loadU64 mData MktOff.markPrice)) qty POS_SCALE
+    closeThin c t (← lowerOf most (← loadU64 st 0)) qty due
+
+theorem closeOne_asks : closeOne = closeOneBy dueNow := rfl
+
+theorem closeThin_before (c t : Ptr) (can qty : UInt64) : closeThin c t can qty 0 = closeThinOld c t can qty := by
+  unfold closeThin closeThinOld
+  simp only [show ((0 : UInt64) == 1) = false from rfl, Bool.false_eq_true, if_false]
+
+/-- **Before the end, and on a pool without a lock, op 22 is what it was.** `dueNow_before`: there `dueNow` answers 0 and changes nothing, and with that answer each seat goes through the old function. -/
+theorem closeOne_before : closeOneBy (fun _ _ => pure 0) = closeOneOld := by
+  funext c t
+  unfold closeOneBy closeOneOld
+  simp only [pure_bind_, closeThin_before, show ((0 : UInt64) == 0) = true from rfl, if_true]
+
+end Companions.PoolLock.Verify

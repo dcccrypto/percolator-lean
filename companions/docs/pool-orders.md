@@ -47,6 +47,7 @@ the price has run from the mark; Core refuses it then (130). Closes pay neither.
 | an opening: open interest of the market within the cap that the servers name and, on our own feeds, within the feed's own `capUsd` (`LowerCap` counts at once) | 1051 |
 | no close is asked on chain | 1042 |
 | the pool's own limits: size (on user markets by the loss book, below), leverage, lock | 1024, 1025, 1035 |
+| an opening: the pool's end has not come ([creator-lock.md](creator-lock.md)) | 1057 |
 
 ## Whoever can move the price
 The price of a thin token follows whoever pays for it, and to the program a push looks like any other move. In review rw-programs-1224-r3 a script lifted a price by 25 % and let it fall
@@ -305,7 +306,7 @@ order clears them. Units of a seat go with Core Op 13 and then op 6, which anybo
 
 ## A seat whose margin is too small
 Core leaves a position under its maintenance margin to somebody who takes it over with their own money, one at a time. A seat does not need anybody: the other side is the pool, and this program
-signs for both. Op 22 `CloseUnder` (anybody) takes a list of up to 8 seats, 7 in a transaction without a lookup table, about 10,500 CU each, no Refresh before it. For each seat:
+signs for both. (From the end of a pool that its creator has given notice for, op 22 closes every seat, not only the thin ones, and without the fee: [creator-lock.md](creator-lock.md).) Op 22 `CloseUnder` (anybody) takes a list of up to 8 seats, 7 in a transaction without a lookup table, about 10,500 CU each, no Refresh before it. For each seat:
 
 1. Money and gains, booked or not, reach the line at the mark, or would with the gain up to the source's price now: **left out, without an error**, so a gift to one seat does not protect the others,
    and nobody loses a position for a price that is over. On a user's market the source's price counts only while the seat has the maintenance margin at the mark. The line is the maintenance margin; on a user's market a quarter of the way from there to the opening margin (12.5 % with 10 and 20), about 34 slots
