@@ -32,7 +32,19 @@ Who is the creator? The pool's address is made of its market and the wallet that
 | 1028 | `Notice` from somebody else; `Report` on a locked pool |
 
 ## What it costs
-@@CU@@
+Units of the whole transaction, the smallest of 12 pools (`e2e/rw/creator-lock-cu.ts`; the search for a random address costs 1,500 a try and hides anything smaller in op 0):
+
+| | before | with the lock |
+|---|---|---|
+| fill that opens | 16,047 | 16,257 (+210) |
+| fill that makes a position larger | 19,564 | 19,774 (+210) |
+| fill that closes | 17,286 | 17,286 |
+| op 22, 1 healthy seat | 3,329 | 3,387 (+58) |
+| op 22, 7 healthy seats | 12,977 | 13,167 (+190) |
+| op 5, pays | 6,295 | 6,504 (+209) |
+| op 5, refused before the end | | 3,566 |
+| op 24 | | 2,133 |
+| op 22 after the end, closes 1 seat / 6 seats | | 12,605 / 66,694 |
 
 ## What must change around it
 **Site.** Show the lock and the countdown from `lockOf(account)`; a button "Give notice" for the creator, with the date and "cannot be taken back"; "Take money out" only when `lockEnded` and no record is open; no opening from the end on (the program answers 1057). Use the chain's clock, not the browser's. A pool with `lockOf` = null is an older one: say so, do not show the promise there.
@@ -42,7 +54,24 @@ Who is the creator? The pool's address is made of its market and the wallet that
 
 ## Markets that run already
 **They cannot be locked.** An older pool has no mark, and `InitRisk` works once for a market and a creator. Changing the program leaves such a pool as it is: the creator can take money out as before, and the site must not show the promise there. Whoever wants the lock starts a new market, after this program is live. So the program should be in place before the first market with real money.
-The program is upgraded in place; no account changes its size. @@SIZE@@
+The program is upgraded in place; no account changes its size. The new file is 192,176 bytes, 4,024 more than the one before. If the program's account was made without spare room, `solana program extend` comes first (it costs the rent of these bytes).
 
 ## What is proved
-@@PROOF@@
+About the compiled functions, for every input, in `Companions/PoolLockVerify.lean` (standard axioms only):
+
+| | theorem |
+|---|---|
+| Op 0 ends with the lock and "never" on a market of a user, and takes no report key that looks like a lock | `born_locked`, `initLock_ok`, `initReportKey_ok` |
+| Op 24 succeeds only with the signature of the wallet in the pool's address, on a lock without an end; then the end is 604,800 s after the chain's clock and no other byte of any account has changed | `notice_ok` |
+| Op 5 succeeds only without a lock or from the end on, whatever is passed as the market, in both of its branches | `nothing_leaves_before_the_end` |
+| From the end on a fill succeeds only if the seat is flat after it, or on its side and not larger | `only_closes_after_the_end` |
+| Before the end, and on a pool without a lock, op 22 is word for word the one of before | `closeOne_before`, `closeThin_before` |
+| Its price from the end on: at most 1 % from the mark, and it takes no more than the seat has | `dueNow_ok`, `duePx_near`, `duePx_pays_at_most` |
+| A pool can carry a side worth half of its money | `half_is_carried` |
+| Without a lock the three checks do nothing | `lockGate_free`, `openEnded_free`, `pastEnd_free` |
+
+By a script over the compiled definitions, not by a theorem (`ci/check-lock-doors.lean`, in CI): the pool signs a withdrawal from Core only in op 5; every trade against the pool passes the check after the fill; only ops 0 and 24 write to the 32 bytes.
+
+By tests only (`e2e/rw/creator-lock.ts`): that after op 22 the seat is flat and its record zero, which is up to Core; that a market empties to the last atom (100 random ones). With the check in the wrong place (op 5 only on a live market; the fill's check before the fill is split up) both the proofs and the tests fail.
+
+Assumed: somebody sends the calls, and the source does not stay more than 1 % from the mark for ever.
