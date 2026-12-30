@@ -327,9 +327,11 @@ export function lpWithdrawLocked(rcfg: Buffer, mktStatus: number): boolean {
 /** The creator's lock of a pool on a user's market (docs/creator-lock.md): nothing leaves by LpWithdraw before `end` (chain time, s; null: no notice given yet). From `end` on nobody opens, and
  *  anybody may close any seat with `closeUnder`. null: a pool without a lock (an older one, or one on a public feed). It stands where another pool has its report key. */
 export function lockOf(cfg: Uint8Array): { end: bigint | null } | null {
-  const b = Buffer.from(cfg); if (b.length !== RC_CFG_SIZE || b.readBigUInt64LE(216) !== LOCK_MARK[0] || b.readBigUInt64LE(224) !== LOCK_MARK[1]) return null;
+  const b = Buffer.from(cfg); if (b.length !== RC_CFG_SIZE || !(b[6] & LOCK_BIT) || b.readBigUInt64LE(216) !== LOCK_MARK[0] || b.readBigUInt64LE(224) !== LOCK_MARK[1]) return null;
   const end = b.readBigUInt64LE(200); return { end: end === 0xffffffffffffffffn ? null : end };
 }
+/** in byte 6: this program made the lock. The mark alone is no lock: before it, whoever made a pool on a public feed could choose those bytes himself */
+export const LOCK_BIT = 0x80;
 export const LOCK_MARK = [0x31765f4b434f4c50n, 0xd3a97c1e5b60f284n] as const, NOTICE_SECS = 604_800n;
 /** has the pool's end come? `now`: the chain's clock in seconds, not this computer's */
 export const lockEnded = (cfg: Uint8Array, now: bigint) => { const l = lockOf(cfg); return !!l && l.end !== null && now >= l.end; };
@@ -351,7 +353,7 @@ export function parseRiskCfg(b: Buffer): RiskCfg {
   if (b.length !== RC_CFG_SIZE || b.readUInt32LE(0) !== 0x43524c50 || (b.readUInt8(7) !== RC_CFG_VERSION && b.readUInt8(7) !== RC_CFG_ORDERS)) throw new Error("not a RiskCfg of this version");
   const pk = (o: number) => new PublicKey(b.subarray(o, o + 32)); const q = (o: number) => b.readBigUInt64LE(o);
   return {
-    bump: b.readUInt8(4), venueMode: b.readUInt8(5), attMaxTier: b.readUInt8(6), version: b.readUInt8(7),
+    bump: b.readUInt8(4), venueMode: b.readUInt8(5), attMaxTier: b.readUInt8(6) & 3, version: b.readUInt8(7),
     percolator: pk(8), dex: pk(40), market: pk(72), lpPortfolio: pk(104), riskAuth: pk(136), lpAuth: pk(168), riskKey: lockOf(b) ? PublicKey.default : pk(200),
     marketId: q(232), lambdaBps: q(240), kinkBps: q(248), utilMaxBps: q(256), spreadBps: q(264), lLaunch: q(272), lTier: q(280),
     thr: [q(288), q(296), q(304)], lev: [q(312), q(320), q(328)], epochSlots: q(336), minAgeSlots: q(344), t0Slot: q(352),

@@ -825,7 +825,7 @@ def liveTarget (cData mData : Ptr) (c now : UInt64) : SolanaM UInt64 := do
   let bookTier := tierOf bookDepth t0 t1 t2
   let fresh ← reportFresh cData now
   let vm ← loadU8 cData CfgOff.venueMode
-  let attMax := (← loadU8 cData CfgOff.attMaxTier).toUInt64
+  let attMax := (← loadU8 cData CfgOff.attMaxTier).toUInt64 &&& 3 -- without `LOCK_BIT`
   let attTier := tierOf (← loadU64 cData CfgOff.repDepth) t0 t1 t2
   let venueTier : UInt64 :=
     if vm == 0 then 3 else if fresh then (if attTier < attMax then attTier else attMax) else 0

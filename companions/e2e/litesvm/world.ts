@@ -116,7 +116,7 @@ export class World {
   /** Only the clock's seconds: days in which the price servers went on as before. */
   days(n: number) { this.clock(this.slot, this.ts + BigInt(Math.round(n * 86_400))); }
   /** The pool as a program from before the creator's lock made it. For suites about something else in which the creator takes money out. */
-  beforeLock(rcfg: PublicKey) { this.patch(rcfg, (b) => { b.fill(0, 200, 232); }); }
+  beforeLock(rcfg: PublicKey) { this.patch(rcfg, (b) => { b.fill(0, 200, 232); b[6] &= 3; }); }
   // ---- transactions ----
   tx(ixs: TransactionInstruction[], signers: Keypair[] = []) {
     this.svm.expireBlockhash();

@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Mutants of the creator's lock and of the terms of a user's market: each takes one guard away, and a NAMED row of creator-lock.ts or creator-lock-ways.ts must fail.
+"""Mutants of the creator's lock and of the terms of a user's market: each takes one guard away, and a NAMED row of creator-lock.ts, creator-lock-ways.ts or creator-lock-old.ts must fail.
 Usage, in companions/ of a throwaway copy (it edits the sources and puts them back): lock-mutants.py NAME ..|all|list. Env as for run.sh, and S (lean-svm's .lake/build), LEAN_PATH. Builds are not certified."""
 import os, re, shutil, subprocess, sys
 C = "Companions/"; R, K, O, F = C + "RiskController.lean", C + "PoolLock.lean", C + "PoolOrders.lean", C + "FeedRelay.lean"
-LOCK, WAYS = "creator-lock", "creator-lock-ways"
+LOCK, WAYS, OLD = "creator-lock", "creator-lock-ways", "creator-lock-old"
 GATE = "  lockGate cData -- first of all, for both ways out of the pool below\n"
 OPEN = "  openEnded cData (← loadU64 sim Sim.opening) -- from a locked pool's end on nothing opens; right after `pfgRec`, so that nothing stands between the two\n"
 M = [  # name, file, [(old, new)], suite, parts, row that must fail, what the real program answers, what a missing guard allows
@@ -23,6 +23,10 @@ M = [  # name, file, [(old, new)], suite, parts, row that must fail, what the re
  ("lk_due_never", O, [("  storeU64 c 72 (← pastEnd (AccountView.dataPtr rcfg) ts)\n", "  storeU64 c 72 0\n")], LOCK, "CLOSE", "CLOSE.at-the-mark.both-flat", "both flat", "a dollar on each side holds the pool for ever"),
  ("lk_no_close", R, [("  if ((← loadU64 sim Sim.opening) ||| (← loadU64 sim Sim.unc)) == 0 then\n", "  openEnded cData 1\n  if ((← loadU64 sim Sim.opening) ||| (← loadU64 sim Sim.unc)) == 0 then\n")], LOCK, "OPEN", "OPEN.a-part-closes", "lands", "after the end nobody can close"),
  ("lk_half_mark", K, [("  if (← loadU64 key 24) != LOCK_B then return 0\n", "")], LOCK, "PYTH", "PYTH.one-bit-less-is-a-key", "landed", "a key that only begins like the lock counts as one"),
+ ("lk_mark_alone", K, [("  if (← loadU8 cData CfgOff.attMaxTier) < LOCK_BIT then return 0\n", "")], OLD, "MARK", "MARK.its-owner-takes-money-out-after-every-step", "lands", "whoever made a pool before step 5 has written the lock himself: somebody's money stays in for good"),
+ ("lk_mark_alone_end", K, [("  if (← loadU8 cData CfgOff.attMaxTier) < LOCK_BIT then return 0\n", "")], OLD, "PLANTED", "PLANTED.nobody-closes-a-healthy-seat", "left alone", "a stranger closes healthy seats at an end that nobody announced"),
+ ("lk_no_bit", K, [("  storeU8 cData CfgOff.attMaxTier ((← loadU8 cData CfgOff.attMaxTier) ||| LOCK_BIT)\n", "")], LOCK, "BIRTH", "BIRTH.locked-for-ever", "a lock", "new pools have no lock"),
+ ("lk_cap_with_bit", R, [("CfgOff.attMaxTier).toUInt64 &&& 3", "CfgOff.attMaxTier).toUInt64")], OLD, "CAP", "CAP.the-same-leverage-as-before", "the same", "the lock takes the cap of the attested tier away"),
  ("up_two_keys", R, [("  requireKeyEq lpAuth (AccountView.keyPtr payer) RErr.unauthorized\n", "")], WAYS, "KEYS", "KEYS.a-second-key-for-the-money-is-refused", "1028", "a lost key locks another owner's money for ever"),
  ("up_terms", R, [("  FeedRelay.checkUserTerms mData\n", "")], WAYS, "ORDER", "ORDER.no-pool-on-a-base-rate", "982", "a pool is locked on a market whose terms drain it, if the relay is upgraded second"),
  ("fr_terms", F, [("  checkUserTerms mData\n", "")], WAYS, "FUNDING", "FUNDING.a-base-rate-is-refused", "982", "any terms"),
@@ -30,6 +34,8 @@ M = [  # name, file, [(old, new)], suite, parts, row that must fail, what the re
  ("fr_stays", F, [("fade >= 1 && fade <= USER_MAX_FADE", "fade <= USER_MAX_FADE")], WAYS, "FUNDING", "FUNDING.one-that-never-fades-is-refused", "982", "funding that a few trades have set goes on for ever"),
  ("fr_fades_late", F, [("fade >= 1 && fade <= USER_MAX_FADE", "fade >= 1")], WAYS, "FUNDING", "FUNDING.one-that-fades-late-is-refused", "982", "the same for days"),
  ("fr_least_margin", F, [("  SolanaM.require ((← loadU64 mData MktOff.minMm) <= USER_MAX_MIN_MM) RErr.userTerms\n", "")], WAYS, "FUNDING", "FUNDING.a-large-least-margin-is-refused", "982", "the last seats of a small pool cannot be closed"),
+ ("fr_liq_fee", F, [("  checkUserLiqFee mData\n", "")], WAYS, "FUNDING", "FUNDING.a-liquidation-fee-over-1-percent-is-refused", "982", "op 22 takes nine tenths of a seat's money for the creator's pool"),
+ ("up_liq_fee", F, [("  checkUserLiqFee mData\n", "")], WAYS, "ORDER", "ORDER.no-pool-on-a-high-liquidation-fee", "982", "the same on a market that an older relay took"),
  ("fr_limit", F, [("def USER_MAX_FUND_8H  : UInt64 := 5 ", "def USER_MAX_FUND_8H  : UInt64 := 100 "), ("((f >>> 32) &&& 0xFFFF).toNat ≤ 5 := by", "((f >>> 32) &&& 0xFFFF).toNat ≤ 100 := by")], WAYS, "FUNDING", "FUNDING.a-limit-over-5-is-refused", "982", "twenty times the funding"),
 ]
 S = os.environ.get("S", "")
@@ -47,7 +53,7 @@ def one(name, f, subs, suite, parts, row, code, allows):
                 r = subprocess.run(cmd, capture_output=True, text=True)
                 if r.returncode: print(f"BAD {name}: does not build\n" + (r.stdout + r.stderr)[-1500:]); return False
     finally: open(f, "w").write(src)
-    r = subprocess.run(["e2e/rw/run.sh", suite], capture_output=True, text=True, env={**os.environ, "OURS_DIR": out, "RISK_SO": out + "/risk_controller.so", "PARTS": parts, "VERBOSE": "1"})
+    r = subprocess.run(["e2e/rw/creator-lock-old.sh"] if suite == OLD else ["e2e/rw/run.sh", suite], capture_output=True, text=True, env={**os.environ, "NEW_OURS": out, "OURS_DIR": out, "RISK_SO": out + "/risk_controller.so", "PARTS": parts, "VERBOSE": "1"})
     fails = [l for l in r.stdout.splitlines() if l.startswith("FAIL")]; hit = [l for l in fails if l.startswith("FAIL " + row)]
     print("sha256 " + subprocess.run(["sha256sum", out + "/risk_controller.so", out + "/feed_relay.so"], capture_output=True, text=True).stdout.replace("\n", "  "))
     print(f"{'killed' if hit else 'SURVIVED'}: {name} at {f}:{line} by {row}, the real program answers {code}; mutant: {hit[0][len('FAIL ' + row):].strip(' :') if hit else (r.stdout + r.stderr)[-400:]!r}; {len(fails)} rows failed; allows: {allows}", flush=True); return bool(hit)

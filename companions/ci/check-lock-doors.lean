@@ -4,6 +4,7 @@
       The one other function that builds it is `cpiSeatWithdraw`: there the seat signs, not the pool (it does not use the pool's tag `TAG_RC`). No other function that calls another program writes a 7.
    C. Every function that trades a seat against the pool also calls the gate behind which nothing opens after the end (`fillPost`, which begins with `postFillGate`; op 1 calls `postFillGate` itself).
       Op 23 trades two seats with each other, and Core is told that both only close (`writeOrder .. 1 1`).
+   D. The byte of `LOCK_BIT` has a name, `CfgOff.attMaxTier`: only ops 0 and `initLock` write it, only `bornLocked` and `liveTarget` read it. What else writes over byte 6 of anything is listed.
    B. In the 32 bytes of the lock (200 to 231 of the pool's data) only the functions of the table below can write.
    Run after `lake build Companions.PoolOrders`: `lake env lean --run ci/check-lock-doors.lean`. `DUMP=1` prints everything that it found. -/
 import Lean
@@ -105,6 +106,18 @@ def main (_ : List String) : IO UInt32 := do
   bad := (← expect "who calls openEnded" (users (rc "openEnded")) [rc "postFillGate"]) || bad
   bad := (← expect "who calls cpiPairTrade" (users (po "cpiPairTrade")) [po "closeTwo"]) || bad
   if !uses (po "fillPost") (rc "postFillGate") then IO.println "FAIL: fillPost does not call postFillGate"; bad := true
+  -- D
+  bad := (← expect "who uses the byte of LOCK_BIT" (users (rc "CfgOff.attMaxTier")) [rc "handleInit", rc "initLock", rc "bornLocked", rc "liveTarget"]) || bad
+  let mut six : List Name := []
+  for f in seen.toList do
+    for (h, b, o, _) in stores f do
+      let (b, extra) ← if b.isAppOfArity ``HAdd.hAdd 6 then do
+          match ← num (b.getArg! 5) with | some k => pure (b.getArg! 4, k) | none => pure (b, 0)
+        else pure (b, 0)
+      let off ← if h == n "LeanSVM.pubkeyCopy" then pure (some 0) else num o
+      let len := if h == n "LeanSVM.pubkeyCopy" then 32 else if h == n "LeanSVM.storeU64" then 8 else if h == n "LeanSVM.storeU32" then 4 else if h == n "LeanSVM.storeU16" then 2 else 1
+      if let some a := off then if a + extra ≤ 6 && a + extra + len > 6 then six := own f :: six; if dump then IO.println s!"  {f}: {h} over byte 6 of {b}"
+  IO.println s!"writers over byte 6 of anything: {six.eraseDups}"
   -- B
   let allowed : List Name := [rc "initReportKey", rc "initLock", rc "setEnd", rc "handleInit"]
   let mut writers : List Name := []

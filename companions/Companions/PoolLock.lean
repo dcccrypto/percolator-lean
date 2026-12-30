@@ -9,8 +9,9 @@ import Companions.FeedRelay
 A pool on a user's market is born locked: nothing leaves it by `LpWithdraw` (op 5) until `NOTICE_SECS` after the creator said so in public (`Notice`, op 24). From then on
 nobody opens against it, and anybody may close any seat (op 22), so that the creator can take the rest. Rules, reasons and what it does not promise: docs/creator-lock.md.
 
-The lock stands in the 32 bytes of the report key: such a pool has none, and no op but InitRisk and Notice writes there. A mark of 16 bytes says that it is there. InitRisk refuses a report
-key with these bytes, so a pool of another market never looks locked, and a pool of an older program has zeros or a key.
+The lock stands in the 32 bytes of the report key: such a pool has none, and no op but InitRisk and Notice writes there. A mark of 16 bytes says that it is there, and so does a bit of another byte,
+`LOCK_BIT`. Both have to be there. The mark alone would not do: the launch's controller stored any 32 bytes as the report key of a pool on a public feed, so whoever made a pool before this program could write
+the mark himself, with an end of his choice (council of 30 Dec, F1). The bit he could not: no program before this one ever wrote more than 3 into that byte.
 -/
 namespace Companions.RiskController
 
@@ -23,6 +24,10 @@ namespace LockOff
   def markA : UInt64 := 216
   def markB : UInt64 := 224
 end LockOff
+
+/-- In the byte of the attested cap (`CfgOff.attMaxTier`), whose own values are 0 to 3: InitRisk of this program made the lock. InitRisk refuses a cap over 3, the launch's as well as this one's,
+    and nothing else writes the byte. `liveTarget` reads the cap without the bit. -/
+def LOCK_BIT : UInt8 := 0x80
 
 theorem lock_in_report_key : LockOff.end_ = CfgOff.riskKey ∧ LockOff.end_ + 8 = LockOff.zero ∧ LockOff.zero + 8 = LockOff.markA ∧
     LockOff.markA + 8 = LockOff.markB ∧ LockOff.markB + 8 = CfgOff.marketId := by decide
@@ -47,7 +52,9 @@ def EVT_NOTICE : UInt64 := 173 -- [173, the end in chain seconds, 0, 0, 0]
   return 1
 
 /-- 1 if this pool was born locked. -/
-@[noinline] def bornLocked (cData : Ptr) : SolanaM UInt64 := lockMark (cData + LockOff.end_)
+@[noinline] def bornLocked (cData : Ptr) : SolanaM UInt64 := do
+  if (← loadU8 cData CfgOff.attMaxTier) < LOCK_BIT then return 0
+  lockMark (cData + LockOff.end_)
 
 /-- 1 from the end of a locked pool on, at chain time `ts`. A pool without a lock has no end. -/
 @[noinline] def pastEnd (cData ts : UInt64) : SolanaM UInt64 := do
@@ -73,6 +80,7 @@ def EVT_NOTICE : UInt64 := 173 -- [173, the end in chain seconds, 0, 0, 0]
 /-- The birth of a lock, the last thing that InitRisk writes: every new pool on a market of a user. -/
 @[noinline] def initLock (mData cData : Ptr) : SolanaM Unit := do
   if (← loadU64 mData MktOff.maxMoveBps) != USER_MOVE_BPS then return ()
+  storeU8 cData CfgOff.attMaxTier ((← loadU8 cData CfgOff.attMaxTier) ||| LOCK_BIT)
   storeU64 cData LockOff.end_ NEVER
   storeU64 cData LockOff.zero 0
   storeU64 cData LockOff.markA LOCK_A

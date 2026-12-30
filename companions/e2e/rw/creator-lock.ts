@@ -43,7 +43,7 @@ part("NOTICE", () => {
   no("NOTICE.once [RED]", say(c), 1058); W.days(3); no("NOTICE.not-later-either [RED]", say(c), 1058);
   yes("NOTICE.trading-goes-on", trade(c, a, 2n * U)); c.walk(110n * U, 60); const q = size(c, a); yes("NOTICE.op-22-before-the-end", W.under(c.p, [a])); check("NOTICE.and-leaves-a-healthy-seat", size(c, a) === q);
   yes("NOTICE.out", trade(c, a, -q, true)); no("NOTICE.flat-but-too-early [RED]", c.lpOut(), 1056); W.clock(W.slot, t + WEEK - 1n); no("NOTICE.one-second-too-early [RED]", c.lpOut(), 1056);
-  W.clock(W.slot, t + WEEK); const o = got(c, () => c.lpOut()); check("NOTICE.at-the-end-everything", o.r.ok && o.got > 9_000n * U && c.F(c.p.lp)!.capital === 0n, `${usd(o.got)}, ${o.r.code ?? "landed"}`);
+  W.clock(W.slot, t + WEEK); const o = got(c, () => c.lpOut()); check("NOTICE.at-the-end-everything", !!o.r?.ok && o.got > 9_000n * U && c.F(c.p.lp)!.capital === 0n, `${usd(o.got)}, ${o.r?.code ?? "landed"}`);
   no("NOTICE.not-again-after-the-end [RED]", say(c), 1058);
 });
 

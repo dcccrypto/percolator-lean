@@ -4,6 +4,7 @@
 
   1. `lockGate_ok`, `nothing_leaves_before_the_end`: op 5 succeeds only if the pool is not locked or its end has come, whatever accounts it was given.
   2. `notice_ok`: op 24 needs the signature of the creator, a lock, and no end yet; it writes the end, 7 days of chain time from now, and nothing else.
+     `old_pool_free`: a pool whose byte of the attested cap is under 128, which is every pool that an older program made, is not locked, whatever stands in its other bytes.
   3. `initReportKey_ok`, `initLock_ok`, `born_locked`: InitRisk ends with the lock on a market of a user, and takes no report key that looks like one.
      `userPool_ok` (in `born_locked` too): who makes such a pool is who takes the money out, and the market has `GoodTerms`: no funding that goes on without trades. `userMarket_ok`: the relay asks for the same.
   4. `only_closes_after_the_end`: after the end every fill that succeeds leaves the seat flat, or on its side and not larger.
@@ -34,7 +35,13 @@ private theorem u64_not_01 : ¬ ((0 : UInt64) = 1) := by decide
 def Marked (s : SvmState) (k : Ptr) : Prop := s.readU64 (k + 16) = LOCK_A ∧ s.readU64 (k + 24) = LOCK_B
 
 /-- The pool whose data is at `c` was born locked. -/
-def Locked (s : SvmState) (c : Ptr) : Prop := Marked s (c + LockOff.end_)
+def Locked (s : SvmState) (c : Ptr) : Prop := LOCK_BIT ≤ s.readU8 (c + CfgOff.attMaxTier) ∧ Marked s (c + LockOff.end_)
+
+/-- **A pool of an older program is not locked, whatever key its maker chose.** The launch's InitRisk takes at most 3 for this byte, and no op of it writes there again. -/
+theorem old_pool_free {s : SvmState} {c : Ptr} (h : (s.readU8 (c + CfgOff.attMaxTier)).toNat ≤ 3) : ¬ Locked s c := fun l => by
+  have := UInt8.le_iff_toNat_le.mp l.1
+  have e : LOCK_BIT.toNat = 128 := rfl
+  omega
 
 /-- What stands as its end. -/
 def endOf (s : SvmState) (c : Ptr) : UInt64 := s.readU64 (c + LockOff.end_)
@@ -57,7 +64,15 @@ theorem lockMark_ok {k : Ptr} {r : UInt64} {s t : SvmState} (h : lockMark k s = 
       exact ⟨e2, .inl ⟨e, by simpa using a, by simpa using b⟩⟩
 
 theorem bornLocked_ok {c : Ptr} {r : UInt64} {s t : SvmState} (h : bornLocked c s = .ok r t) :
-    t = s ∧ (r = 1 ∧ Locked s c ∨ r = 0 ∧ ¬ Locked s c) := lockMark_ok h
+    t = s ∧ (r = 1 ∧ Locked s c ∨ r = 0 ∧ ¬ Locked s c) := by
+  unfold bornLocked at h
+  replace h := SvmPeel.bind_loadU8_ok h
+  split at h <;> rename_i b
+  · obtain ⟨e1, e2⟩ := bpure h
+    exact ⟨e2, .inr ⟨e1, fun l => absurd (UInt8.lt_iff_toNat_lt.mp b) (Nat.not_lt.mpr (UInt8.le_iff_toNat_le.mp l.1))⟩⟩
+  · obtain ⟨e, m⟩ := lockMark_ok h
+    have b' : LOCK_BIT ≤ s.readU8 (c + CfgOff.attMaxTier) := UInt8.le_iff_toNat_le.mpr (Nat.le_of_not_lt fun x => b (UInt8.lt_iff_toNat_lt.mpr x))
+    exact ⟨e, m.imp (fun x => ⟨x.1, b', x.2⟩) (fun x => ⟨x.1, fun l => x.2 l.2⟩)⟩
 
 theorem pastEnd_ok {c ts r : UInt64} {s t : SvmState} (h : pastEnd c ts s = .ok r t) :
     t = s ∧ (r = 1 ∧ Ended s c ts ∨ r = 0 ∧ ¬ Ended s c ts) := by
@@ -89,12 +104,19 @@ private theorem pure_bind_ {α β : Type} (a : α) (f : α → SolanaM β) : ((p
 
 theorem bornLocked_free {c : Ptr} {s : SvmState} (h : ¬ Locked s c) : bornLocked c s = .ok 0 s := by
   have run : ∃ r, bornLocked c s = .ok r s := by
-    unfold bornLocked lockMark
-    simp only [Bind.bind, SolanaM.bind, loadU64, rawLoadU64]
+    have mark : ∃ r, lockMark (c + LockOff.end_) s = .ok r s := by
+      unfold lockMark
+      simp only [Bind.bind, SolanaM.bind, loadU64, rawLoadU64]
+      split
+      · exact ⟨_, rfl⟩
+      · simp only [SolanaM.bind, rawLoadU64]
+        split <;> exact ⟨_, rfl⟩
+    obtain ⟨r, hr⟩ := mark
+    unfold bornLocked
+    simp only [Bind.bind, SolanaM.bind, loadU8, rawLoadU8]
     split
     · exact ⟨_, rfl⟩
-    · simp only [SolanaM.bind, rawLoadU64]
-      split <;> exact ⟨_, rfl⟩
+    · exact ⟨r, hr⟩
   obtain ⟨r, hr⟩ := run
   obtain ⟨-, ⟨-, l⟩ | ⟨z, -⟩⟩ := bornLocked_ok hr
   · exact absurd l h
@@ -114,6 +136,9 @@ private theorem off_nat {c : Ptr} {o : UInt64} (hw : c.toNat + 472 ≤ 2 ^ 64) (
 theorem Above.read {lo : Nat} {s t : SvmState} (a : Above lo s t) {p : Ptr} (h : lo ≤ p.toNat) (hw : p.toNat + 8 ≤ 2 ^ 64) : t.readU64 p = s.readU64 p :=
   readU64_congr fun k hk => a _ (by rw [UInt64.toNat_add]; omega)
 
+theorem Above.read8 {lo : Nat} {s t : SvmState} (a : Above lo s t) {p : Ptr} (h : lo ≤ p.toNat) : t.readU8 p = s.readU8 p := a p h
+
+private theorem at6 {c : Ptr} (hw : c.toNat + 472 ≤ 2 ^ 64) : (c + CfgOff.attMaxTier).toNat = c.toNat + 6 := off_nat hw (by decide)
 private theorem e200 : LockOff.end_.toNat = 200 := rfl
 
 private theorem at216 {c : Ptr} (hw : c.toNat + 472 ≤ 2 ^ 64) : (c + LockOff.end_ + 16).toNat = c.toNat + 216 := by
@@ -125,7 +150,7 @@ private theorem at200 {c : Ptr} (hw : c.toNat + 472 ≤ 2 ^ 64) : (c + LockOff.e
 
 theorem Above.locked {lo : Nat} {s t : SvmState} (a : Above lo s t) {c : Ptr} (h : lo ≤ c.toNat) (hw : c.toNat + 472 ≤ 2 ^ 64) : Locked t c ↔ Locked s c := by
   unfold Locked Marked
-  rw [a.read (by rw [at216 hw]; omega) (by rw [at216 hw]; omega), a.read (by rw [at224 hw]; omega) (by rw [at224 hw]; omega)]
+  rw [a.read8 (by rw [at6 hw]; omega), a.read (by rw [at216 hw]; omega) (by rw [at216 hw]; omega), a.read (by rw [at224 hw]; omega) (by rw [at224 hw]; omega)]
 
 theorem Above.endOf {lo : Nat} {s t : SvmState} (a : Above lo s t) {c : Ptr} (h : lo ≤ c.toNat) (hw : c.toNat + 472 ≤ 2 ^ 64) : endOf t c = endOf s c := by
   unfold Verify.endOf
@@ -328,8 +353,10 @@ theorem notice_ok {input : Ptr} {s t : SvmState} (h : handleNotice input s = .ok
   have ent : (endOf t (cfgOf input)).toNat = s.unixTimestamp.toNat + 604800 := by
     rw [en, UInt64.toNat_add, show NOTICE_SECS.toNat = 604800 from rfl, ← ets']; omega
   refine ⟨⟨creator, pid, bump, s1, hcr, by simpa using sig, h1⟩, (ab.locked a b).mp l, by rw [← ab.endOf a b]; exact nev, ?_, ent, fun x hx hout => ?_⟩
-  · unfold Locked Marked
-    rw [m, m, e3, MemBytes.readU64_writeU64_disj _ _ _ _ (by omega) (by omega) (by omega), MemBytes.readU64_writeU64_disj _ _ _ _ (by omega) (by omega) (by omega)]
+  · have o6 := at6 b
+    have m8 : t.readU8 (cfgOf input + CfgOff.attMaxTier) = s3.readU8 (cfgOf input + CfgOff.attMaxTier) := by show t.mem _ = s3.mem _; rw [e4]
+    unfold Locked Marked
+    rw [m8, m, m, e3, MemBytes.readU8_writeU64_disj _ _ _ _ (by omega) (by omega), MemBytes.readU64_writeU64_disj _ _ _ _ (by omega) (by omega) (by omega), MemBytes.readU64_writeU64_disj _ _ _ _ (by omega) (by omega) (by omega)]
     exact l
   · rw [e4, e3, writeU64_mem_outside _ _ _ _ (by omega) (by omega)]
     exact ab x hx
@@ -346,6 +373,10 @@ theorem initReportKey_ok {m c key : Ptr} {s t : SvmState} (h : initReportKey m c
   · rw [o] at z; exact absurd z (by decide)
   · exact no
 
+private theorem bit_set (x : UInt8) : LOCK_BIT ≤ x ||| LOCK_BIT := by
+  rw [UInt8.le_iff_toNat_le, UInt8.toNat_or]
+  exact Nat.right_le_or
+
 /-- **On a user's market the last thing that InitRisk writes is the lock, and it has no end.** On any other market it writes nothing. -/
 theorem initLock_ok {m c : Ptr} {s t : SvmState} (h : initLock m c s = .ok () t) (hw : c.toNat + 472 ≤ 2 ^ 64) :
     (s.readU64 (m + MktOff.maxMoveBps) = USER_MOVE_BPS → Locked t c ∧ endOf t c = NEVER) ∧ (s.readU64 (m + MktOff.maxMoveBps) ≠ USER_MOVE_BPS → t = s) := by
@@ -361,22 +392,28 @@ theorem initLock_ok {m c : Ptr} {s t : SvmState} (h : initLock m c s = .ok () t)
   · obtain ⟨-, e⟩ := bpure h
     exact ⟨fun x => absurd u (by rw [x]; decide), fun _ => e⟩
   · refine ⟨fun _ => ?_, fun x => absurd x (by simpa using u)⟩
+    replace h := SvmPeel.bind_loadU8_ok h
+    replace h := SvmPeel.bind_storeU8_ok h
     replace h := SvmPeel.bind_storeU64_ok h
     replace h := SvmPeel.bind_storeU64_ok h
     replace h := SvmPeel.bind_storeU64_ok h
     unfold storeU64 rawStoreU64 at h
     cases h
+    have o6 := at6 hw
     unfold Locked Marked endOf
     rw [eA, eB]
-    refine ⟨⟨?_, rd_self ..⟩, ?_⟩
+    refine ⟨⟨?_, ?_, rd_self ..⟩, ?_⟩
+    · rw [MemBytes.readU8_writeU64_disj _ _ _ _ (by omega) (by omega), MemBytes.readU8_writeU64_disj _ _ _ _ (by omega) (by omega),
+        MemBytes.readU8_writeU64_disj _ _ _ _ (by omega) (by omega), MemBytes.readU8_writeU64_disj _ _ _ _ (by omega) (by omega), MemBytes.readU8_writeU8_self]
+      exact bit_set _
     · rw [MemBytes.readU64_writeU64_disj _ _ _ _ (by omega) (by omega) (by omega), rd_self]
     · rw [MemBytes.readU64_writeU64_disj _ _ _ _ (by omega) (by omega) (by omega), MemBytes.readU64_writeU64_disj _ _ _ _ (by omega) (by omega) (by omega),
         MemBytes.readU64_writeU64_disj _ _ _ _ (by omega) (by omega) (by omega), rd_self]
 
 /-- The terms of a user's market that keep its pool while the price stands still: the least margin is at most $0.001, and funding has no base rate, is at most 5 per 10,000 in 8 hours and fades
-    within 3,600 slots, or there is none. -/
+    within 3,600 slots, or there is none. And a liquidation costs a trader at most 1 % of the position. -/
 abbrev GoodTerms (s : SvmState) (m : Ptr) : Prop :=
-  (s.readU64 (m + MktOff.minMm)).toNat ≤ 1000 ∧ ((s.readU64 (m + MktOff.fundingCfg) >>> 32) &&& 0xFFFF).toNat ≤ 5 ∧
+  (s.readU64 (m + MktOff.liqFeeBps)).toNat ≤ 100 ∧ (s.readU64 (m + MktOff.minMm)).toNat ≤ 1000 ∧ ((s.readU64 (m + MktOff.fundingCfg) >>> 32) &&& 0xFFFF).toNat ≤ 5 ∧
     (s.readU64 (m + MktOff.fundingCfg) = 0 ∨
       (s.readU64 (m + MktOff.fundingCfg) &&& 0xFFFF = 0 ∧ 1 ≤ (s.readU64 (m + MktOff.fundingCfg) >>> 48).toNat ∧ (s.readU64 (m + MktOff.fundingCfg) >>> 48).toNat ≤ 3600))
 
@@ -385,6 +422,12 @@ theorem userTerms_ok {m : Ptr} {s t : SvmState} (h : FeedRelay.checkUserTerms m 
   iterate 5 replace h := SvmPeel.bind_loadU64_ok h
   obtain ⟨terms, h⟩ := SvmPeel.bind_require_ok h
   have most := ((FeedRelay.userTermsU_iff ..).mp terms).2.2.2.2.2
+  obtain ⟨⟨⟩, s1, h1, h⟩ := (bind_ok_iff ..).mp h
+  unfold FeedRelay.checkUserLiqFee at h1
+  replace h1 := SvmPeel.bind_loadU64_ok h1
+  obtain ⟨fee, e1⟩ := (require_ok_iff ..).mp h1
+  rw [e1] at h
+  have cheap : (s.readU64 (m + MktOff.liqFeeBps)).toNat ≤ 100 := UInt64.le_iff_toNat_le.mp (by simpa using fee)
   unfold FeedRelay.checkUserFunding at h
   replace h := SvmPeel.bind_loadU64_ok h
   obtain ⟨mm, h⟩ := SvmPeel.bind_require_ok h
@@ -392,10 +435,10 @@ theorem userTerms_ok {m : Ptr} {s t : SvmState} (h : FeedRelay.checkUserTerms m 
   have least : (s.readU64 (m + MktOff.minMm)).toNat ≤ 1000 := UInt64.le_iff_toNat_le.mp (by simpa using mm)
   split at h <;> rename_i z
   · obtain ⟨-, e⟩ := bpure h
-    exact ⟨e, least, most, .inl (by simpa using z)⟩
+    exact ⟨e, cheap, least, most, .inl (by simpa using z)⟩
   · obtain ⟨r, e⟩ := (require_ok_iff ..).mp h
     simp only [Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq, ge_iff_le, UInt64.le_iff_toNat_le] at r
-    exact ⟨e, least, most, .inr ⟨r.1.1, r.1.2, r.2⟩⟩
+    exact ⟨e, cheap, least, most, .inr ⟨r.1.1, r.1.2, r.2⟩⟩
 
 /-- **The relay of a user's market is made only with these terms.** `userTermsU_iff` has the other terms. Core never changes them. -/
 theorem userMarket_ok {m fd : Ptr} {lim : UInt64} {s t : SvmState} (h : FeedRelay.checkUserMarket m fd lim s = .ok () t) : GoodTerms s m := by

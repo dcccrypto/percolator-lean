@@ -390,4 +390,52 @@ theorem lpOurs_ok {rcfg mkt : AccountView} {cData rData : Ptr} {s t : SvmState}
   rw [← h0, ← memReadBytes_32_eq_pubkeyToBytes, ← s_readBytes_eq t]
   exact hFind
 
+/-- THEOREM LV8 `bufHeld_ok`: `bufHeld` runs only on the account that is the market's buffer key, and it answers "pay the buffer" (not 0) exactly when that account is our pool for this market
+    (`bufOurs`, LV6) and 2,000 shares are out. It asks for nothing else, so not for the market's status. -/
+theorem bufHeld_ok {pool mkt : AccountView} {cData mData : Ptr} {r : UInt64} {s t : SvmState} (h : bufHeld pool mkt cData mData s = .ok r t) :
+    readPubkey s (AccountView.keyPtr pool) = readPubkey s (mData + MktOff.bufferAuth) ∧
+    ∃ ours, bufOurs pool mkt cData mData s = .ok ours t ∧
+      (r ≠ 0 ↔ ours ≠ 0 ∧ 2000 ≤ (t.readU64 (AccountView.dataPtr pool + PoolOff.totalShares)).toNat) := by
+  have m : MIN_POOL_SHARES.toNat = 2000 := by decide
+  unfold bufHeld at h
+  obtain ⟨⟨⟩, s1, h1, h⟩ := (bind_ok_iff _ _ _ _ _).mp h
+  unfold requireKeyEq at h1
+  replace h1 := SvmPeel.bind_pubkeyEq_ok h1
+  obtain ⟨e, es⟩ := (require_ok_iff _ _ _ _ _).mp h1
+  rw [es] at h
+  obtain ⟨ours, s2, h2, h⟩ := (bind_ok_iff _ _ _ _ _).mp h
+  refine ⟨by simpa using e, ours, ?_⟩
+  split at h <;> rename_i z
+  · have z' : ours = 0 := by simpa using z
+    cases h
+    exact ⟨h2, fun x => absurd rfl x, fun x => absurd z' x.1⟩
+  · have z' : ours ≠ 0 := by simpa using z
+    replace h := SvmPeel.bind_loadU64_ok h
+    split at h <;> rename_i b
+    · cases h
+      have q := UInt64.le_iff_toNat_le.mp b
+      rw [m] at q
+      refine ⟨h2, fun _ => ⟨z', q⟩, fun _ e0 => ?_⟩
+      rw [e0] at q
+      exact absurd q (by decide)
+    · cases h
+      refine ⟨h2, fun x => absurd rfl x, fun x => absurd (UInt64.le_iff_toNat_le.mpr (by rw [m]; exact x.2)) b⟩
+
+set_option maxHeartbeats 4000000 in
+/-- THEOREM LV9 `distribute_pays_the_buffer`: whenever `Distribute` succeeds, with a buffer's part above 0 for a pool that LV8 answers for, Core's DepositBuffer has run and succeeded with exactly that
+    part of what the market owed. For every status of the market: the theorem has no condition on it. -/
+theorem distribute_pays_the_buffer {input : Ptr} {s t : SvmState} (h : handleDistribute input s = .ok () t) :
+    ∃ pool mkt : AccountView, ∃ cData mData rData : Ptr, ∃ a bb held : UInt64,
+      (0 < planBuffer a bb (held != 0) → ∃ percProg dex splitPda bufTok mint dexVault tokProg mrec : AccountView, ∃ s1 s2,
+        cpiDeposit IxOp.depositBuffer percProg dex mkt splitPda bufTok mint dexVault tokProg mrec (planBuffer a bb (held != 0)) s1 = .ok () s2) ∧
+      (∃ s1 s2, bufHeld pool mkt cData mData s1 = .ok held s2) ∧
+      (∃ s1 s2, loadU64 mData MktOff.rewardAccrued s1 = .ok a s2) ∧ (∃ s1 s2, loadU64 rData RecOff.bufferBps s1 = .ok bb s2) := by
+  unfold handleDistribute at h
+  repeat any_goals first
+    | exact ⟨_, _, _, _, _, _, _, _, fun _ => ⟨_, _, _, _, _, _, _, _, _, _, by assumption⟩, ⟨_, _, by assumption⟩, ⟨_, _, by assumption⟩, ⟨_, _, by assumption⟩⟩
+    | exact ⟨_, _, _, _, _, _, _, _, fun x => absurd x (by assumption), ⟨_, _, by assumption⟩, ⟨_, _, by assumption⟩, ⟨_, _, by assumption⟩⟩
+    | with_reducible (have h2 := (bind_ok_iff _ _ _ _ _).mp h; clear h; obtain ⟨_, _, _, h⟩ := h2)
+    | split at h
+    | dsimp only at h
+
 end Companions.Launcher.Verify
