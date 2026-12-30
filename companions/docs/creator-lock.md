@@ -12,7 +12,7 @@ A creator who starts a market of his own token puts the first money into its poo
 4. From the end on **nobody opens** (1057: a new position, a larger one, a turn), and **anybody may close any seat** with op 22, as if its margin were too small, but without the liquidation fee: at the worse of the mark and the source's price, and only while the two are within 1 % of each other. Further apart, op 22 is what it is on any day.
 5. From the end on the creator takes the money out by the rules of before: no record open (1036), or the market wound down.
 6. **One key.** On a market of a user `InitRisk` takes as `lpAuth` only the wallet that signs it (1028 for any other). So whoever can give notice is whoever gets the money.
-7. **The market's terms cannot drain the pool** (982 from `InitRelay`, and without a relay no price): no funding, or funding with no base rate, at most 5 per 10,000 in 8 hours and fading within 3,600 slots; and a least margin of at most $0.001. `InitRisk` asks for the same terms (982 as well), so that no pool is locked on a market that an older relay took.
+7. **The market's terms cannot drain the pool** (982 from `InitRelay`, and without a relay no price): no funding, or funding with no base rate, at most 5 per 10,000 in 8 hours and fading within 3,600 slots; and a least margin of at most $0.001. `InitRisk` asks for everything that `InitRelay` asks of the market's terms, these and the older ones (start margin, least margin, step, staleness; 982 as well), so that no pool is locked on a market that an older relay took. Only the feed's limit on open interest is asked by the relay alone.
 
 If the price is dead at the end, anybody starts Core's wind-down, as on any day.
 
@@ -74,7 +74,7 @@ Units of the whole transaction, the smallest of 12 pools (`e2e/rw/creator-lock-c
 
 | | before | with the lock |
 |---|---|---|
-| op 0 (once for a market) | 14,630 | 14,697 |
+| op 0 (once for a market) | 14,630 | 14,734 (+104) |
 | fill that opens | 16,047 | 16,257 (+210) |
 | fill that makes a position larger | 19,564 | 19,774 (+210) |
 | fill that closes | 17,286 | 17,286 |
@@ -103,7 +103,7 @@ About the compiled functions, for every input, in `Companions/PoolLockVerify.lea
 | | theorem |
 |---|---|
 | Op 0 ends with the lock and "never" on a market of a user, and takes no report key that looks like a lock | `born_locked`, `initLock_ok`, `initReportKey_ok` |
-| Op 0 succeeds on a market of a user only if the `lpAuth` it is given is the wallet that signs it, and only with the terms of rule 7 | `userPool_ok`, in `born_locked` |
+| Op 0 succeeds on a market of a user only if the `lpAuth` it is given is the wallet that signs it, and only with the terms that `InitRelay` asks for, rule 7 among them | `userPool_ok`, in `born_locked` |
 | `InitRelay`'s check of a market of a user passes only with no funding, or no base rate, at most 5 and a fade of 1 to 3,600 slots; and a least margin of at most 1,000 atoms | `userMarket_ok`, `userTerms_ok`, `userTermsU_iff` |
 | Op 24 succeeds only with the signature of the wallet in the pool's address, on a lock without an end; then the end is 604,800 s after the chain's clock and no other byte of any account has changed | `notice_ok` |
 | Op 5 succeeds only without a lock or from the end on, whatever is passed as the market, in both of its branches | `nothing_leaves_before_the_end` |

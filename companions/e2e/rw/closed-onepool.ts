@@ -31,7 +31,7 @@ row("launched market: a stranger without a record", pool(x, m, undefined), 1039)
 if (!before.equals(W.data(p.rcfg))) { bad++; console.log("FAIL the pool's config changed"); }
 { // straight in Core: the fees go to an address of the maker's own program, whose record can be written anew
   const prog = Keypair.generate().publicKey, rec = Keypair.generate().publicKey, [to, bump] = PublicKey.findProgramAddressSync([Buffer.from("lspl"), rec.toBuffer()], prog);
-  const own = W.market(x.publicKey, { im: 2000n, mm: 1000n, maxMove: 90n, reward: to, tradeFee: 10n }) as PublicKey;
+  const own = W.market(x.publicKey, { im: 2000n, mm: 1000n, maxMove: 90n, maxStaleness: 4500n, reward: to, tradeFee: 10n }) as PublicKey;
   const write = (who: PublicKey) => { const b = Buffer.alloc(272); b.writeUInt32LE(0x524d4c50, 0); b[4] = bump; own.toBuffer().copy(b, 40); who.toBuffer().copy(b, 72); W.set(rec, b, prog); };
   write(x.publicKey); row("a market made straight in Core: its maker's first pool", pool(x, own, rec), null);
   write(y.publicKey); row("a market made straight in Core: a second pool", pool(y, own, rec), null);
