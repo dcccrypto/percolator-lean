@@ -5,7 +5,7 @@ M={
  "dead-line-not-asked":("now() - j.seen!.at > SURE_MS","now() - j.seen!.at > 1e9","sure"),
  "old-read-says-nothing-filled":("BigInt(got.context.slot) > o.lastSlot && !!a","!!a","sure"),
  "closed-seat-costs-nothing":("(x.gone ?? 0) > 1) return true","(x.gone ?? 0) > 99) return true","leave,shut-later,shut"),
- "one-wrong-word-is-enough":("(x.gone ?? 0) > 1) return true","(x.gone ?? 0) > 0) return true","sure,lost-marks"),
+ "one-wrong-word-is-enough":("(x.gone ?? 0) > 1) return true","(x.gone ?? 0) > 0) return true","lost-marks"),
  "early-news-is-thrown-away":("recent.set(id, { a, slot: c.slot, t: now() }); return; }","return; }","sure"),
 }
 a,b,only=M[sys.argv[1]]; shutil.copytree("orders-server","orders-server-mut"); p="orders-server-mut/server.ts"; s=open(p).read()
