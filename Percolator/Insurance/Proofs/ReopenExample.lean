@@ -120,7 +120,7 @@ theorem again_allowed : (pay openWorld smallOpen).Allowed := by
     by decide +kernel, by decide +kernel, by decide +kernel⟩
 
 theorem again_accepts : (pay openWorld smallOpen).CoreAccepts := by
-  refine ⟨by decide +kernel, fun c₁ ⟨_, same⟩ =>
+  refine ⟨by decide +kernel, fun c₁ _ same =>
     takes (show insCoreProgKey ≠ _ by decide) (show insCoreProgKey ≠ _ by decide) fun a listed => ?_⟩
   rw [(same a.1).2]
   have passed : a.1 ∈ DepositExamples.metas.map TxAccMeta.key := by
