@@ -152,7 +152,7 @@ jobs:
           M=$(sed -n 's/^import //p' Companions.lean)
           if [ "$CUSTODY" = true ]; then [ -f Companions/BufferTrancheLink.lean ] && M="$M Companions.BufferTrancheLink"
           else M=$(echo "$M" | grep -vE 'PositionCustody|BufferTranche'); fi
-          lake build $M 2>&1 | tee /tmp/proofs.log | grep -vE '^(info|ℹ)' | tail -40
+          lake build $M 2>&1 | tee /tmp/proofs.log | grep -vE '^(info|ℹ)' | tail -40 || { echo '== errors'; grep -A25 '^error' /tmp/proofs.log | head -150; exit 1; }
           if grep -n "declaration uses .sorry." /tmp/proofs.log; then echo "FAIL: sorry"; exit 1; fi
           lake env lean --run ci/axioms-rw.lean $M
           lake env lean --run ci/check-lock-doors.lean

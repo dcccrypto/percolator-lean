@@ -10,8 +10,8 @@ One update of five programs: #128 (Core, InsuranceModule), #129 (Launcher), #132
 | `percolator.so` | 244,752 | 244,824 | 72 |
 | `insurance_module.so` | 46,640 | 46,864 | 224 |
 | `launcher.so` | 72,328 | 72,208 | shorter, nothing to do |
-| `feed_relay.so` | 73,864 | @FR@ | @FRG@ |
-| `risk_controller.so` | 188,152 | @RC@ | @RCG@ |
+| `feed_relay.so` | 73,864 | 74,288 | 424 |
+| `risk_controller.so` | 188,152 | 193,032 | 4,880 |
 
 2. **Fees.** Pay out (`Distribute`) every market with fees and stakers that runs or winds down. **Not the resolved ones:** the old Launcher sends their stakers' 16 % to the creator, for good. Stop the helper's payouts there until step 3 is done.
 3. **Launches off.** Close "create a market" in the app from step 4 until step 5 is checked: a pool that is made before step 5 can never be locked.
