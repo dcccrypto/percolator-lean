@@ -1,0 +1,30 @@
+// Plays the rounds of the real Helper over random markets and writes down what each round found and what the helper then kept, for Replay.lean:  node --import tsx/esm trace.ts <keeper folder> <seed> <rounds> > trace.txt
+// Only what goes to a node is replaced: `get` (accounts), `hand` (sending) and `made` (the bytes). Rounds, places, jobs and counts are the class's own.
+import path from "node:path"; import { pathToFileURL } from "node:url"; import { createRequire } from "node:module";
+const dir = path.resolve(process.argv[2]), need = createRequire(path.join(dir, "x.js")), load = (f: string) => import(pathToFileURL(path.join(dir, "src/lean", f)).href) as Promise<any>;
+void (async () => {
+  const { Keypair, PublicKey } = need("@solana/web3.js") as any, { TOKEN_PROGRAM_ID, getAssociatedTokenAddressSync } = need("@solana/spl-token") as any, { Helper } = await load("saver/helper.ts"), { Nodes } = await load("saver/nodes.ts"), { further } = await load("saver/payto.ts"), { LAUNCHER_CFG_SIZE } = await load("rewrite/vendor/companions/launcher.ts");
+  let x = Number(process.argv[3]) >>> 0; const rnd = (n: number) => { x = (Math.imul(x ^ (x >>> 15), 2246822519) + 0x9e3779b9) >>> 0; let t = x; t = Math.imul(t ^ (t >>> 13), 3266489917) >>> 0; return ((t ^ (t >>> 16)) >>> 0) % n; };
+  const key = () => Keypair.generate().publicKey, mint = key(), owner = key(), cfg = key(), stranger = key(), usual = (of: any) => getAssociatedTokenAddressSync(mint, of, true).toBase58(), D = 1_000_000n, out: string[] = [];
+  const account = (of: any) => { const d = Buffer.alloc(165); mint.toBuffer().copy(d, 0); of.toBuffer().copy(d, 32); d[108] = 1; return { data: d, owner: TOKEN_PROGRAM_ID }; }, cfgData = Buffer.alloc(LAUNCHER_CFG_SIZE); cfgData.writeUInt32LE(0x46434c50, 0); mint.toBuffer().copy(cfgData, 72); owner.toBuffer().copy(cfgData, 104);
+  for (const [n, busy, bad, one] of [[3, 60, 10, 2], [30, 90, 30, 0], [60, 100, 5, 0], [60, 70, 60, 30], [110, 95, 40, 40], [110, 100, 0, 0], [90, 40, 90, 10]]) {
+    const nodes = 1 + rnd(3), good = rnd(nodes), payer = Keypair.generate(), pins = Object.fromEntries(["percolator", "dex", "launcher", "riskController", "oracleAdapter"].map((k) => [k, key()])); let ms = 1_000, slot = 1_000, now: string[] = [], noCfg = false, sent: number[] = [];
+    const h = new Helper({ nodes: new Nodes(Array.from({ length: nodes }, () => ({}) as any), { now: () => ms, sleep: async () => undefined }), pins: { ...pins, launcherCfgs: [cfg] }, payer, live: true, perMin: 6_000, dice: () => 0.5, log: () => undefined }) as any;
+    // the last `one` of them have two creators whose own account is somebody else's now
+    const two = [key(), key()], l = Array.from({ length: n }, (_, i) => ({ i, k: key().toBase58(), creator: i >= n - one ? two[i % 2] : key(), who: i >= n - one ? 1 + (i % 2) : 0, fees: 0n, takes: true })), by = new Map(l.map((m) => [m.k, m])), made = [false, false, false], view = l.map(() => ({ fees: 0n, slot: 0 })), at = l.map(() => -Infinity), sends = l.map(() => 0), whose = new Map<string, any>();
+    for (const m of l) { h.records.set(m.k, { key: key(), cfg, market: new PublicKey(m.k), creator: m.creator, liquidityBps: 0n }); h.places.set(m.k, { cfg: key(), lp: key() }); const f = (await further(payer.publicKey, m.creator)).map((y: any) => y.at.toBase58()); whose.set(usual(m.creator), { m, own: true }); f.forEach((a: string, j: number) => whose.set(a, { m, first: j === 0 })); }
+    h.get = async (keys: any[]) => ({ slot, unix: 0n, of: new Map(keys.map((p) => { const a = p.toBase58(), w = whose.get(a); return [a, a === cfg.toBase58() ? (noCfg ? null : { data: cfgData, owner: pins.launcher }) : !w ? null : w.m.who ? (w.own ? account(stranger) : w.first && made[w.m.who] ? account(w.m.creator) : null) : account(w.m.takes ? w.m.creator : stranger)]; })) });
+    const fire = h.fire.bind(h); h.fire = (y: any[][]) => { now = y.flat().map((j) => j.market); return fire(y); }; h.wants = () => h.pays; h.made = () => [];
+    h.hand = async (_: unknown, _f: number, _u: number, tries: number) => { for (const k of now) { const m = by.get(k)!; sent.push(m.i); at[m.i] = slot; sends[m.i] = tries + 1; if (tries % nodes === good && m.fees) { m.fees = 0n; if (m.who) made[m.who] = true; } } return tries % nodes === good && now.length ? { ok: true, sig: "s" } : { ok: false, refused: true, index: -1, code: 908, why: "no", logs: [] }; };
+    out.push(`I ${n}`);
+    for (let r = 0; r < Number(process.argv[4]); r++) {
+      ms += 20_000; h.slot = slot += 80; sent = []; for (const m of l) { if (!m.fees && rnd(100) < busy) m.fees = D * BigInt(1 + rnd(9)); if (!m.who && rnd(100) < (m.takes ? bad : 20)) m.takes = !m.takes; if (r === 0 || rnd(100) < 90) { view[m.i] = { fees: m.fees, slot }; h.pools.set(m.k, { slot, pool: { name: m.k, m: { rewardAccrued: m.fees, bufferAuth: owner } } }); } /* (else: nobody read it, or it is gone) */ if (!view[m.i].fees) { at[m.i] = -Infinity; sends[m.i] = 0; } } noCfg = !rnd(15);
+      for (const i of [1, 2]) if (made[i] && !rnd(4)) made[i] = false; // (that one is somebody else's again)
+      // a round: its time; of who waits: number, fees, can it be paid, the account that it would make (0: none), could it be sent now, and how many of its creator's were tried before it. In the order in which the helper has them
+      out.push(`R ${ms} ${l.filter((m) => view[m.i].fees).map((m) => `${m.i} ${view[m.i].fees} ${(m.who ? made[m.who] || view[m.i].fees >= 5n * D : m.takes) ? 1 : 0} ${m.who && !made[m.who] ? m.who : 0} ${!noCfg && view[m.i].slot >= at[m.i] + 5 ? 1 : 0} ${l.filter((y) => y.who === m.who && m.who && view[y.i].fees && sends[y.i]).length}`).join(" ")}`);
+      await h.fees(); const due = h.pays.length; h.send(h.plan(), 1_000); for (let i = 0; i < 1_000 && sent.length < due; i++) await new Promise((y) => setImmediate(y)); await new Promise((y) => setImmediate(y));
+      out.push(`= ${[...sent].sort((a, b) => a - b).join(" ")} | ${l.map((m) => `${h.had.get(m.k) ?? 0},${h.unpaid.get(m.k) ?? 0},${h.due.get(`pay:${m.k}`)?.tries ?? 0}`).join(" ")}`);
+    }
+  }
+  process.stdout.write(out.join("\n") + "\n");
+})();

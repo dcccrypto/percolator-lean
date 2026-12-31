@@ -1,0 +1,75 @@
+name: ours-2
+on:
+  push:
+    branches: [awaitproof/ours-2]
+concurrency: { group: awaitproof-ours-2, cancel-in-progress: true }
+permissions: { contents: read }
+jobs:
+  turns:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { repository: 0x-SquidSol/awaitproof, ref: e90b1dbd048eedd0d754ccb063328193460af6c0, path: awaitproof, persist-credentials: false }
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { repository: dcccrypto/percolator-oracle-keeper, ref: a19fa670bd7ed1fd057a9a142f75c6f2d1def4d5, path: keeper, persist-credentials: false }
+      - run: |
+          cp -R awaitproof/.github/actions/setup ./setup-action && sed -i 's#working-directory: tool#working-directory: awaitproof/tool#' setup-action/action.yml
+      - uses: ./setup-action
+      - name: The rule, translated
+        working-directory: proof2
+        run: node turns.ts ../awaitproof ../keeper/src/lean/saver/helper.ts Turns
+      - name: The claims
+        working-directory: proof2
+        run: |
+          lake build Turns replay 2>&1 | tee build.log; test "${PIPESTATUS[0]}" = 0
+          test "$(grep -c 'depends on axioms\|does not depend' build.log)" = 4
+          ! grep -E "sorryAx|declaration uses|Lean.ofReduceBool" build.log
+      - name: The same machine against the real class
+        run: |
+          (cd keeper && npx -y pnpm@9 install --frozen-lockfile --ignore-scripts | tail -3); cp proof2/trace.ts keeper/trace.mts
+          for s in 1 2 3 4; do (cd keeper && node --import tsx/esm trace.mts . $s 60 > ../trace$s.txt) & done; wait
+          for s in 1 2 3 4; do (cd proof2 && lake exe replay ../trace$s.txt); done
+          cp keeper/src/lean/saver/helper.ts keep.ts; sed -i 's/if (!waits.has(k)) this.unpaid.delete(k);/if (!waits.has(k)) { this.unpaid.delete(k); this.had.delete(k); }/' keeper/src/lean/saver/helper.ts; ! cmp -s keep.ts keeper/src/lean/saver/helper.ts
+          (cd keeper && node --import tsx/esm trace.mts . 1 60 > ../other.txt); cp keep.ts keeper/src/lean/saver/helper.ts
+          if (cd proof2 && lake exe replay ../other.txt) > other.log; then echo "the replay does not see another class"; exit 1; fi; tail -1 other.log
+      - name: Each planted change makes the proof fail
+        working-directory: proof2
+        run: |
+          for m in size forget others kept newest gone fewer; do
+            node turns.ts ../awaitproof ../keeper/src/lean/saver/helper.ts Turns $m > /dev/null
+            if lake build Turns > $m.log 2>&1; then echo "$m: still proved"; exit 1; fi
+            echo "$m: $(grep -E '^error: .*Proof.lean' $m.log | head -3 | cut -c1-160 | tr '\n' ' ')"; grep -qE '^error: .*Proof.lean' $m.log
+          done
+  faucet:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { repository: 0x-SquidSol/awaitproof, ref: e90b1dbd048eedd0d754ccb063328193460af6c0, path: awaitproof, persist-credentials: false }
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { repository: dcccrypto/percolator-launch, ref: 27d533ae3d1066b51c07f6a3523566c0955fb7c4, path: launch, persist-credentials: false }
+      - run: |
+          cp -R awaitproof/.github/actions/setup ./setup-action && sed -i 's#working-directory: tool#working-directory: awaitproof/tool#' setup-action/action.yml
+      - uses: ./setup-action
+      - name: The packages that its types come from
+        working-directory: launch
+        run: npx -y pnpm@9 install --frozen-lockfile --ignore-scripts --filter ./app... 2>&1 | tail -3
+      - name: The claim, translated
+        working-directory: proof2
+        run: node faucet.ts ../awaitproof ../launch
+      - name: The limits hold
+        working-directory: proof2
+        run: |
+          lake build Faucet 2>&1 | tee build.log; test "${PIPESTATUS[0]}" = 0
+          test "$(grep -c 'depends on axioms\|does not depend' build.log)" = 1
+          ! grep -E "sorryAx|declaration uses|Lean.ofReduceBool" build.log
+      - name: Each planted change makes the proof fail
+        working-directory: proof2
+        run: |
+          fails() { if lake build Faucet > $1.log 2>&1; then echo "$1: still proved"; exit 1; fi; echo "$1: $(grep -E '^error: .*Proof.lean' $1.log | head -2 | cut -c1-160 | tr '\n' ' ')"; grep -qE '^error: .*Proof.lean' $1.log; }
+          node faucet.ts ../awaitproof ../launch unread > /dev/null; fails unread; node faucet.ts ../awaitproof ../launch > /dev/null
+          cp Faucet/Chain.lean keep; sed -i 's/ ∨ (a.wallet = b.wallet ∧ s.day = t.day)//' Faucet/Chain.lean; ! cmp -s keep Faucet/Chain.lean; fails wallet; cp keep Faucet/Chain.lean
+          sed -i 's/s.n < o.perHour ∧/s.n ≤ o.perHour ∧/' Faucet/Chain.lean; ! cmp -s keep Faucet/Chain.lean; fails number

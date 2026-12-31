@@ -1,0 +1,16 @@
+name = "ours2"
+defaultTargets = ["Turns", "Faucet", "replay"]
+
+[[require]]
+name = "awaitproof"
+path = "../awaitproof/lean"
+
+[[lean_lib]]
+name = "Turns"
+
+[[lean_lib]]
+name = "Faucet"
+
+[[lean_exe]]
+name = "replay"
+root = "Replay"
