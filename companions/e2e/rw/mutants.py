@@ -804,7 +804,7 @@ def one(out, name):
     d = f"{out}/{name}"; os.makedirs(d, exist_ok=True)
     real = {SO[p][0]: f"{os.environ['ELFS']}/{SO[p][1]}.so" for p in SO}
     if name == "published":
-        fails, broken = suites(d, [R, V], real); f2, b2 = user_suite(d); f3, b3 = user_suite(d, UM=GATE); f4, b4 = user_suite(d, UM=WAITS); f5, b5 = user_suite(d, UM=GOV); f6, b6 = user_suite(d, UM=BOOKS); f8, b8 = user_suite(d, UM=LAU); fails.update(f8); f9, b9 = user_suite(d, UM=CWAITS); fails.update(f9); b8 += b9; fails.update(f5); fails.update(f6); b4 += b5 + b6 + b8; f5, b5 = user_suite(d, UM=GOV); fails.update(f5); b4 += b5; fails.update(f2); fails.update(f3); fails.update(f4); broken += b2 + b3 + b4
+        fails, broken = suites(d, [R, V], real); f2, b2 = user_suite(d); f3, b3 = user_suite(d, UM=GATE); f4, b4 = user_suite(d, UM=WAITS); f5, b5 = user_suite(d, UM=GOV); f6, b6 = user_suite(d, UM=BOOKS); f8, b8 = user_suite(d, UM=LAU); fails.update(f8); f9, b9 = user_suite(d, UM=CWAITS); fails.update(f9); b8 += b9; f9, b9 = user_suite(d, UM="open-rows"); fails.update(f9); b8 += b9; fails.update(f5); fails.update(f6); b4 += b5 + b6 + b8; f5, b5 = user_suite(d, UM=GOV); fails.update(f5); b4 += b5; fails.update(f2); fails.update(f3); fails.update(f4); broken += b2 + b3 + b4
         print(f"published ELFs: {len(fails)} failed rows {list(fails)[:8]} {broken} ({ENV.get('NET', 'devnet')} features)", flush=True); return not fails and not broken
     if name == "control":
         for p in SO:
@@ -812,7 +812,7 @@ def one(out, name):
             if not so: print(f"control: BAD, {p} does not build"); return False
             real[SO[p][0]] = so
         fails, broken = suites(d, [R, V], real)
-        for um in (ORDERS, UM, GATE, CWAITS):
+        for um in (ORDERS, "open-rows", UM, GATE, CWAITS):
             f2, b2 = user_suite(d, R, real[SO[R][0]], um); fails.update(f2); broken += b2
         print(f"control (unmodified, uncertified build): {len(fails)} failed rows {list(fails)[:8]} {broken}", flush=True); return not fails and not broken
     _, prog, old, new, want, code, _ = next(x for x in M if x[0] == name)

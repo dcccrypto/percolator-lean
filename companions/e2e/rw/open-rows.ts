@@ -1,5 +1,5 @@
 /** Op 14 `FastFill` and the source of the market's price: an opening asks `FeedRelay.pushState` (a public feed: the parser of the relay's `Crank`) with the relay's own age, as `Crank` and ops 16, 22 and 23 do.
- *  A covered close asks nothing. Rows with [NEW] fail on the controller of before (b2caba49). A price that rests is posted again all the time, so a quiet market stays open however old its mark is (REST). */
+ *  A covered close asks nothing. Rows with [NEW] fail on the controller of before (b2caba49). A price that rests is posted again all the time, so a quiet market stays open as long as its mark may rest (REST: 8,900 of 9,000 slots). */
 // @ts-ignore a directory chosen by run.sh
 import { OrderWorld, type GPool, type Seat } from "@litesvm/orderworld.js";
 // @ts-ignore
@@ -50,13 +50,15 @@ part("TURN", () => {
   const { W, p, long } = user(); W.wait(160); no("TURN.turns-not [NEW]", W.fast(long, { buys: false, qty: 10n * U }, { px: P })); yes("TURN.a-part-closes", W.fast(long, { buys: false, qty: 2n * U }, { px: P }));
   no("TURN.adds-not [NEW]", W.fast(long, { buys: true, qty: U }, { px: P })); yes("TURN.all-of-it-closes", W.fast(long, { buys: false, qty: 3n * U }, { px: P })); check("TURN.flat [NEW]", W.size(p, long) === 0n, `${W.size(p, long)}`);
 });
+// a close that the seat's record does not cover is held to the rules of an opening, as before; so it waits for the next post
+part("BARE", () => { const { W, p, long, out } = user(); W.setRec(p, long.pfl, 0n); W.wait(160); no("BARE.waits [NEW]", out()); W.wait(1); W.all(p.src.key, P); yes("BARE.closes-after-the-next-post", out()); });
 // the robots are not sure of it (over 2 %)
 part("CONF", () => { const { W, p, buy, out } = user(); W.patch(p.src.key, (b: Buffer) => b.writeBigUInt64LE((P * 201n) / 10_000n, 16)); no("CONF.opens-not [NEW]", buy()); yes("CONF.closes", out()); W.patch(p.src.key, (b: Buffer) => b.writeBigUInt64LE((P * 200n) / 10_000n, 16)); yes("CONF.just-sure-enough", buy()); });
 // `Crank` and an opening say the same of each state of the feed
 part("SAME", () => {
   for (const [n, conf] of [[1, 0], [150, 0], [151, 0], [1, 200], [1, 201]] as const) {
     const { W, p, buy } = user(); W.clock(W.slot + BigInt(n), W.ts + 1n); W.patch(p.src.key, (b: Buffer) => b.writeBigUInt64LE((P * BigInt(conf)) / 10_000n, 16));
-    const c = W.send(W.priceIxs(p.l)), o = buy(); check(`SAME.${n}-${conf}${n > 150 || conf > 200 ? " [NEW]" : ""}`, c.ok === o.ok, `Crank ${said(c)}, opening ${said(o)}`);
+    const c = W.send(W.priceIxs(p.l)), o = buy(); const good = n <= 150 && conf <= 200; check(`SAME.${n}-${conf}${good ? "" : " [NEW]"}`, good ? c.ok && o.ok : !c.ok && [300, 965].includes(c.code) && !o.ok && o.code === GATE, `Crank ${said(c)}, opening ${said(o)}`);
   }
 });
 // a market on a public feed

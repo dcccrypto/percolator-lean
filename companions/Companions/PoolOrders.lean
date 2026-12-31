@@ -770,7 +770,7 @@ def handleSeatWithdraw (input : Ptr) : SolanaM Unit := do
   SolanaM.require ((← loadU8 fd PushFeed.FeedOff.paused) == 0) RErr.feedGate
   storeLower (← loadU64 fd PushFeed.FeedOff.capUsd) cap out
 
-/-- An opening on a feed of our pushers takes the price that the relay's `Crank` and ops 16, 22 and 23 take, with the relay's own age: `FeedRelay.pushState`.
+/-- An opening on a feed of our pushers takes a price that the relay's `Crank`, the pool's own close in op 16 and ops 22 and 23 take too, with the relay's own age: `FeedRelay.pushState`.
     `out`: the clock's slot at `+8`, its seconds at `+16`. -/
 @[noinline] def pushFresh (rl out : Ptr) (source : AccountView) : SolanaM Unit := do
   let now ← loadU64 out 8

@@ -49,7 +49,7 @@ the price has run from the mark; Core refuses it then (130). Closes pay neither.
 | reduce-only closes, never opens or turns | 1043 |
 | the worst price of the order | 1049 |
 | an opening: the market is not halted, its feed not paused, its Pyth source not retired, all as of this slot | 1034 |
-| an opening: the price of the market's source counts for the relay's `Crank` too: our robots agreed on it at most 150 slots and 150 seconds ago (a public feed: the relay's own age), and it is sure enough. A price that rests is posted again, so a quiet market stays open however old its mark is; a covered close does not ask | 1034 |
+| an opening: the price of the market's source counts for the relay's `Crank` too: our robots agreed on it at most 150 slots and 150 seconds ago (a public feed: the relay's own age), and it is sure enough. A price that rests is posted again, so a quiet market stays open as long as its mark may rest (`maxStaleness`, 9,000 slots at most). A covered close does not ask; one that the seat's record does not cover does, like an opening | 1034 |
 | an opening: open interest of the market within the cap that the servers name and, on our own feeds, within the feed's own `capUsd` (`LowerCap` counts at once) | 1051 |
 | no close is asked on chain | 1042 |
 | the pool's own limits: size (on user markets by the loss book, below), leverage, lock | 1024, 1025, 1035 |
