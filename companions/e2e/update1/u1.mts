@@ -19,10 +19,12 @@ const tx = (ixs: any[], bh: string) => { const t = new Transaction({ recentBlock
 /** what the chain would say: null = it would land */
 const wouldBe = async (ixs: any[]): Promise<string | null> => { const v = (await ask("simulateTransaction", [tx(ixs, "11111111111111111111111111111111").serialize({ requireAllSignatures: false, verifySignatures: false }).toString("base64"), { encoding: "base64", sigVerify: false, replaceRecentBlockhash: true, commitment: "confirmed" }])).value;
   return v.err ? `${JSON.stringify(v.err)} ${(v.logs ?? []).filter((l: string) => /failed|Error/.test(l)).slice(-1)}` : null; };
+/** as in chain.mjs: does the call of update1.sh that started this still run, and is it still its turn? */
+const mine = () => { try { const run = process.env.RUN ?? ""; if (!run || fs.readFileSync(`${WORK}/lock/pid`, "utf8").trim() !== run) return false; process.kill(Number(run.split(" ")[0]), 0); return true; } catch { return false; } };
 /** sends until it is known whether it landed; the same bytes again and again, so it can land only once */
 const send = async (ixs: any[], signers: any[] = []): Promise<{ sig: string; err: any; slot: number }> => { for (let t = 0; t < 5; t++) {
   const b = (await ask("getLatestBlockhash", [{ commitment: "confirmed" }])).value, x = tx(ixs, b.blockhash); x.sign(kp, ...signers); const raw = x.serialize().toString("base64"), bs58 = need("bs58"), sig = (bs58.default ?? bs58).encode(x.signature);
-  for (let n = 0; ; n++) { if (n % 3 === 0) await call("sendTransaction", [raw, { encoding: "base64", skipPreflight: true, maxRetries: 0 }]).catch(() => {});
+  for (let n = 0; ; n++) { if (n % 3 === 0 && !mine()) end(7, "STOP: the call that started this was stopped, or another one has begun: nothing more is sent"); if (n % 3 === 0) await call("sendTransaction", [raw, { encoding: "base64", skipPreflight: true, maxRetries: 0 }]).catch(() => {});
     const st = (await ask("getSignatureStatuses", [[sig]])).value[0]; if (st && ["confirmed", "finalized"].includes(st.confirmationStatus)) return { sig, err: st.err, slot: st.slot };
     if (n % 5 === 4 && (await ask("getBlockHeight", [{ commitment: "confirmed" }])) > b.lastValidBlockHeight + 20) { const s2 = (await ask("getSignatureStatuses", [[sig], { searchTransactionHistory: true }])).value[0]; if (s2) return { sig, err: s2.err, slot: s2.slot }; break; } await nap(LOCAL ? 200 : 900); } }
   return end(7, "STOP: the transaction did not land in five tries"); };

@@ -6,7 +6,7 @@
 #   step 0    pays out the fees of running markets
 #   step 1..5 Core, InsuranceModule, Launcher, FeedRelay, RiskController
 #   step 6    reads all markets again and says what has to be switched outside the chain
-#   back N    puts the old program of step N back (5 first, then 4, ...)
+#   back N    puts the old program of step N back (4 before 3 before 2 before 1; 5 only while no pool is locked, and it may stay when the others go back)
 #   tidy      closes buffers that are left; their SOL comes back. After it there is no quick way back
 # Whatever writes wants WORD=yes and KEY=<file of the upgrade key>. Every call can be repeated: what is done already is seen on the chain and not done again.
 # It stops by itself at anything it does not expect, and says what then. HELPERS_OFF=yes: the operator's word that the cloud's helper is stopped; asked for only if a market needs it.
@@ -23,18 +23,18 @@ log() { echo "$(date -u +%T) $*" | tee -a "$WORK/run.log"; }; NOW="Nothing was c
 LOCK=$WORK/lock; if ! mkdir "$LOCK" 2>/dev/null; then p=$(cut -d' ' -f1 "$LOCK/pid" 2>/dev/null); [ -n "$p" ] && ps -o stat= -o command= -p "$p" 2>/dev/null | grep -v '^Z' | grep -q 'update1\.sh' && { echo "STOP: another call is running (pid $p)"; exit 2; }; fi
 # the mark of this run. chain.mjs looks at it before every send, so what a stopped call left running sends nothing once its mark is gone
 mkdir -p "$LOCK"; export SNAP= RUN="$$ $RANDOM$RANDOM$RANDOM"; echo "$RUN" > "$LOCK/pid" || { echo "STOP: cannot write $LOCK/pid"; exit 2; }
-mine() { [ "$(cat "$LOCK/pid" 2>/dev/null)" = "$RUN" ] && kill -0 $$ 2>/dev/null; }; trap '[ "$(cat "$LOCK/pid" 2>/dev/null)" = "$RUN" ] && rm -rf "$LOCK"' EXIT
+mine() { [ "$(cat "$LOCK/pid" 2>/dev/null)" = "$RUN" ] && kill -0 $$ 2>/dev/null; }; CHILD=; trap '[ -n "$CHILD" ] && kill "$CHILD" 2>/dev/null; [ "$(cat "$LOCK/pid" 2>/dev/null)" = "$RUN" ] && rm -rf "$LOCK"' EXIT; trap 'exit 130' INT TERM HUP
 sha() { shasum -a 256 "$1" 2>/dev/null | cut -c1-64; }
 sol() { "$S" --config "$CFG" -u "$RPC_URL" "$@"; }
 # the CLI has no time limit of its own: lim SECONDS COMMAND... stops it; a buffer keeps what is written
-lim() { local s=$1 c n=0; shift; "$@" & c=$!; while kill -0 $c 2>/dev/null; do [ $n -ge "$s" ] && { echo "no end after $s s, stopped" >&2; kill $c 2>/dev/null; sleep 2; kill -9 $c 2>/dev/null; break; }; sleep 1; n=$((n + 1)); done; wait $c; }
+lim() { local s=$1 c n=0; shift; "$@" & c=$!; CHILD=$c; while kill -0 $c 2>/dev/null; do [ $n -ge "$s" ] && { echo "no end after $s s, stopped" >&2; kill $c 2>/dev/null; sleep 2; kill -9 $c 2>/dev/null; break; }; sleep 1; n=$((n + 1)); done; wait $c; n=$?; CHILD=; return $n; }
 q() { curl -s --max-time 30 "$1" -H 'content-type: application/json' -d "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"$2\",\"params\":$3}"; }
 gen() { local g t; for t in 1 2 3 4 5 6 7 8 9 10; do g=$(q "$1" getGenesisHash '[]' | sed -n 's/.*"result": *"\([^"]*\)".*/\1/p'); [ -n "$g" ] && { echo "$g"; return; }; sleep 2; done; }
 chain() { node "$H/chain.mjs" "$@"; }
 rows() { grep -v '^#' "$PLAN"; }
 row() { IFS=$'\t' read -r _ NAME ID OS OZ NS NZ < <(rows | awk -F'\t' -v n="$1" '$1==n'); [ -n "${NAME:-}" ] || die "no step $1 in the plan."; }
 # is FILE = the program with hash $2 and size $3, followed by zeros only?
-is() { [ "$(head -c "$3" "$1" | shasum -a 256 | cut -c1-64)" = "$2" ] && [ "$(tail -c +$(($3 + 1)) "$1" | tr -d '\0' | wc -c | tr -d ' ')" = 0 ]; }
+is() { [ "$(head -c "$3" "$1" | shasum -a 256 | cut -c1-64)" = "$2" ] && [ "$(tail -c +$(($3 + 1)) "$1" | LC_ALL=C tr -d '\0' | wc -c | tr -d ' ')" = 0 ]; }
 dump() { local r; chain elf "$1" "$2" > "$2.meta" 2> "$2.err"; r=$?; [ $r = 0 ] || rm -f "$2"; return $r; }
 # what the chain has for the program of `row`: old | new | other. No answer stops the script; it never counts as "other"
 state() { local f=$WORK/tmp/$ID.so; dump "$ID" "$f" || die "program $NAME was not read ($(head -1 "$f.meta" | cut -c1-120)). Call it again."; if is "$f" "$NS" "$NZ"; then echo new; elif is "$f" "$OS" "$OZ"; then echo old; else echo other; fi; }
@@ -69,17 +69,17 @@ helpers() { local j s=0 t; for j in $HELPER_JOBS; do launchctl list 2>/dev/null 
 # between steps 1 and 3 a payout of these markets would give the stakers' part away. While there is none, a helper does no harm, and it is what gives empty markets their price
 calm() { picture; local h c; h=$(n hold); c=$(n could); log "markets read at $(python3 -I -c 'import json,sys; print(json.load(open(sys.argv[1]))["at"])' "$WORK/tmp/pic.json"): $h that must wait until step 3, $c that could become one"; [ "$(n unread)" = 0 ] || die "$(n unread) markets are not readable: $(names unread)."
   [ "$h$c" = 00 ] && return 0; local w; if w=$(helpers) && [ "${HELPERS_OFF:-}" = yes ]; then log "helpers are off: $w"; return 0; fi; die "$h markets may not be paid out before step 3 ($(names hold)), $c could become one ($(names could)), and a helper may be running: $w. Stop the helpers on the Mac and in the cloud, then again with HELPERS_OFF=yes."; }
-proof() { local o; o=$("$TSX" "$H/u1.mts" proof "$1" 2> "$WORK/tmp/proof.err"); case $? in 0) log "shown on the chain: $o"; echo "$o" > "$WORK/done/$2";; *) log "$o"; tail -3 "$WORK/tmp/proof.err" >> "$WORK/run.log"; NOW=; die "$3";; esac; }
-lists() { local f; IFS=: read -r -a F <<< "$LISTS"; for f in ${F[@]+"${F[@]}"}; do [ -f "$f" ] || { log "hash list $f is not there"; continue; }; python3 -I - "$f" "$NAME" "$1" "$2" <<'PY' || { log "hash list $f was not changed: the monitor will ring for $NAME until it is"; continue; }
+proof() { local o; o=$("$TSX" "$H/u1.mts" proof "$1" 2> "$WORK/tmp/proof.err"); case $? in 0) log "shown on the chain: $o"; echo "$o" > "$WORK/done/$2";; 5) NOW=; die "The program is live and its bytes are right; there is only nothing to show it with: $o. No reason to go back.";; *) log "$o"; tail -3 "$WORK/tmp/proof.err" >> "$WORK/run.log"; NOW=; die "$3";; esac; }
+lists() { local f no=0; IFS=: read -r -a F <<< "$LISTS"; for f in ${F[@]+"${F[@]}"}; do [ -f "$f" ] || { log "hash list $f is not there"; no=1; continue; }; python3 -I - "$f" "$NAME" "$1" "$2" <<'PY' || { log "hash list $f was not changed: the monitor will ring for $NAME until it is"; no=1; continue; }
 import json, os, sys
 f, n, h, z = sys.argv[1:]; f = os.path.realpath(f); s = open(f).read(); m = json.loads(s); p = m["programs"][n]
 if (p["sha256"], p["len"]) != (h, int(z)):
     if not os.path.exists(f + ".before-update1"): open(f + ".before-update1", "w").write(s)
     p["sha256"], p["len"] = h, int(z); t = f + ".t"; open(t, "w").write(json.dumps(m, indent=len(s.split("\n")[1]) - len(s.split("\n")[1].lstrip()) if "\n" in s.strip() else None, ensure_ascii=False) + ("\n" if s.endswith("\n") else "")); os.chmod(t, os.stat(f).st_mode); os.replace(t, f)
 PY
-  done; log "hash lists of the monitors say ${1:0:8} for $NAME"; }
+  done; [ $no = 0 ] && log "hash lists of the monitors say ${1:0:8} for $NAME"; true; }
 swap() { # BUFFERNAME SHA SIZE FROM : the program of `row` becomes the buffer's file. FROM: what has to be there now
-  local b; b=$(baddr "$1"); NOW="The program that was there runs on."; room "$3"; NOW="If the program did not change, the one of before runs on."; chain upgrade "$ID" "$b" >> "$WORK/upgrade.log" 2>&1; dump "$ID" "$WORK/tmp/$ID.so" || die "$NAME was not read after the upgrade. Call it again: it goes on from what the chain has."
+  local b; b=$(baddr "$1"); rm -f "$WORK/done/step$N"; NOW="The program that was there runs on."; room "$3"; NOW="If the program did not change, the one of before runs on."; chain upgrade "$ID" "$b" >> "$WORK/upgrade.log" 2>&1; dump "$ID" "$WORK/tmp/$ID.so" || die "$NAME was not read after the upgrade. Call it again: it goes on from what the chain has."
   is "$WORK/tmp/$ID.so" "$2" "$3" || { is "$WORK/tmp/$ID.so" $4 && die "$NAME: the upgrade did not land ($(tail -1 "$WORK/upgrade.log" | cut -c1-140)). Call it again."; NOW=; die "$NAME: UNKNOWN BYTES on the chain. Go back at once: WORD=yes KEY=... $0 back $N"; }; log "$NAME: ${2:0:8} is live, $3 bytes checked, zeros after them: $(($(cap) - $3))"; }
 
 [ "$CLUSTER" = devnet ] && WANT=EtWTRABZaYq6iMfeYKouRu166VU2xqa1wcaWoxPkrZBG; for u in "$RPC_URL" "$W_URL"; do g=$(gen "$u"); [ -n "$g" ] || die "the node does not answer."
@@ -96,8 +96,8 @@ case $CMD in
 look) where say; for i in 1 2 3 4 5; do row $i; for x in new:$NS:$NZ old:$OS:$OZ; do IFS=: read -r a b c <<< "$x"; have "$a-$NAME" "$b" "$c" && log "  buffer $a-$NAME is there" || log "  buffer $a-$NAME: none"; done; done
   log "SOL of $AUTH: $(inSol "$(lamports "$AUTH")")"; h=$(helpers) && log "helpers off: $h" || log "helpers: $h"; picture; log "markets: pay out in step 0: $(n step0); must wait until step 3: $(n hold); could: $(n could); terms that drain: $(n drains); locked pools: $(n locked); markets of users without a pool: $(n poolless); full list $WORK/tmp/pic.read.txt";;
 dry) where say; for i in 1 2 3 4 5; do row $i; files; log "$NAME: new file $NS and old file $OS: same as plan, repo and CI"; done; B=$(lamports "$AUTH"); W=$(needs) || { echo "$W"; exit 2; }; log "SOL: there $(inSol "$B"), still needed for buffers and room $(inSol "$W") (it comes back), and up to 0.35 for step 0"; [ "$B" -gt $((W + 400000000)) ] || die "not enough SOL."
-  picture; "$TSX" "$H/u1.mts" fees "$WORK/tmp/pic.json" only 2>/dev/null | while read -r l; do log "step 0: $l"; done; for i in 1 2 3 4 5; do row $i; if have "new-$NAME" "$NS" "$NZ" && [ "$(at $i)" = old ]; then [ "$(cap)" -ge "$NZ" ] && log "step $i upgrade: $(chain sim "$ID" "$(baddr "new-$NAME")")" || log "step $i upgrade: asked only after its room is made"; else log "step $i upgrade: no buffer yet or done already"; fi; log "step $i small transaction on the program of now: $("$TSX" "$H/u1.mts" proof $i only 2>/dev/null)"; done
-  log "must wait until step 3: $(n hold), could: $(n could). Nothing was sent.";;
+  picture; "$TSX" "$H/u1.mts" fees "$WORK/tmp/pic.json" only 2> "$WORK/tmp/fees.err" | while read -r l; do log "step 0: $l"; done; BAD=; [ "${PIPESTATUS[0]}" = 0 ] || BAD="step 0"; for i in 1 2 3 4 5; do row $i; if have "new-$NAME" "$NS" "$NZ" && [ "$(at $i)" = old ]; then [ "$(cap)" -ge "$NZ" ] && log "step $i upgrade: $(chain sim "$ID" "$(baddr "new-$NAME")")" || log "step $i upgrade: asked only after its room is made"; else log "step $i upgrade: no buffer yet or done already"; fi; o=$("$TSX" "$H/u1.mts" proof $i only 2> "$WORK/tmp/proof.err"); case $? in 0|5) ;; *) BAD="$BAD step $i";; esac; log "step $i small transaction on the program of now: ${o:-no answer}"; done
+  log "must wait until step 3: $(n hold), could: $(n could)"; [ -z "$BAD" ] || die "not everything was shown: $BAD (above, and $WORK/tmp/*.err)."; log "All of it is well. Nothing was sent.";;
 ready) key; where; for i in 1 2 3 4 5; do row $i; files; [ "$(at $i)" != other ] || die "$NAME: the program on the chain is neither the old nor the new one."; done; B=$(lamports "$AUTH"); W=$(needs) || { echo "$W"; exit 2; }; [ "$B" -gt $((W + 100000000)) ] || die "not enough SOL: $(inSol "$B") there, $(inSol "$W") needed and 0.1 to spare."
   NOW="The programs are untouched."; for i in 1 2 3 4 5; do row $i; [ "$(at $i)" = new ] || buffer "new-$NAME" "$H/new/$NAME.so" "$NS" "$NZ"; buffer "old-$NAME" "$H/old/$NAME.so" "$OS" "$OZ"; done; log "ready: all buffers are there. $(inSol "$(lamports "$AUTH")") SOL left";;
 step) case $N in
@@ -109,7 +109,7 @@ a = json.load(open(sys.argv[1]))["unlocked"]; b = json.load(open(sys.argv[2])) i
 print("pools made without a lock since step 1: " + ("not known, no list from step 1" if b is None else f"{len(set(a) - set(b))} " + " ".join(sorted(set(a) - set(b)))))
 PY
      for i in 1 2 3 4 5; do row $i; lists "$NS" "$NZ"; done; log "step 6 on this machine is done. Now, by the operator: READY.md, part 'After step 5'.";;
-  *) key; where; row "$N"; files; for i in 1 2 3 4 5; do [ "$i" -lt "$N" ] && [ "$(at $i)" != new ] && die "step $i is not done: the chain has its $(at $i) program."; [ "$i" -gt "$N" ] && [ "$(at $i)" = new ] && [ "$(at "$N")" != new ] && die "step $i is done already, but $N is not: out of order."; done
+  *) key; where; row "$N"; files; for i in 1 2 3 4 5; do [ "$i" -lt "$N" ] && [ "$(at $i)" != new ] && die "step $i is not done: the chain has its $(at $i) program."; [ "$i" -gt "$N" ] && [ "$i" != 5 ] && [ "$(at $i)" = new ] && [ "$(at "$N")" != new ] && die "step $i is done already, but $N is not: out of order."; done
      if [ "$(at "$N")" = other ]; then die "$NAME: the program on the chain is neither the old nor the new one."; fi
      if [ "$(at "$N")" = new ]; then log "$NAME is new already"; else
        [ "$N" -le 3 ] && calm; [ "$N" = 1 ] && python3 -I -c 'import json,sys; json.dump(json.load(open(sys.argv[1]))["unlocked"], open(sys.argv[2], "w"))' "$WORK/tmp/pic.json" "$WORK/pools-before.json"
@@ -118,12 +118,14 @@ PY
        row "$N"; [ "$(state)" = old ] || die "$NAME changed while we looked."; B=$(lamports "$AUTH"); [ "${B:-0}" -gt 60000000 ] || die "$(inSol "$B") SOL are not enough for room and fees: 0.06 at least."; T=$(date +%s); swap "new-$NAME" "$NS" "$NZ" "$OS $OZ"; log "$NAME: changed in $(($(date +%s) - T)) s"; fi
      lists "$NS" "$NZ"; if [ -s "$WORK/done/step$N" ]; then log "shown before: $(cat "$WORK/done/step$N")"; else [ -n "${SNAP:-}" ] || picture; proof "$N" "step$N" "The new $NAME is live and its bytes are right, but no small transaction went through. Call step $N again; if it stays so: WORD=yes KEY=... $0 back $N"; fi
      log "step $N is done. The way back: WORD=yes KEY=... $0 back $N. Next: step $((N + 1))"; [ "$N" -le 2 ] && log "go on at once: steps 1 to 3 belong together"; [ "$N" = 5 ] && log "from now on every new pool of a user's market is locked, and with the first one there is no way back from step 5"; true;; esac;;
-back) case $N in 0|6) die "step $N has no way back on the chain.";; esac; key; where; row "$N"; files; for i in 1 2 3 4 5; do [ "$i" -gt "$N" ] && [ "$(at $i)" != old ] && die "first back $i: the chain has its $(at $i) program."; done
+back) case $N in 0|6) die "step $N has no way back on the chain.";; esac; key; where; row "$N"; files; for i in 1 2 3 4 5; do [ "$i" -gt "$N" ] && [ "$i" != 5 ] && [ "$(at $i)" != old ] && die "first back $i: the chain has its $(at $i) program."; done
+  # the new RiskController runs with the old programs of steps 1 to 4 too, and only it keeps the locks: it stays where a pool is locked, and need not go anywhere
+  [ "$N" -lt 5 ] && [ "$(at 5)" = new ] && log "step 5 stays as it is: every locked pool stays locked"
   if [ "$(at "$N")" = old ]; then log "$NAME is the old one already"; else picture; case $N in
     5) [ "$(n locked)" = 0 ] || [ "${LOCKED_OK:-}" = yes ] || die "$(n locked) pools are locked: with the old program their creators can take the money out ($(names locked)). That is the step without a way back. Only on Khubair's word: LOCKED_OK=yes.";;
-    3) [ "$(n resolvedFees)" = 0 ] || die "resolved markets have fees ($(names resolvedFees)): pay them out with the new Launcher first, the old one gives the stakers' part away.";;
-    2) [ "$(n resolvedAsks)" = 0 ] || die "resolved markets have open requests ($(names resolvedAsks)): let them out first.";; esac
+    3) [ "$(n resolvedFees)" = 0 ] || [ "${RESOLVED_OK:-}" = yes ] || die "resolved markets have fees ($(names resolvedFees)). The new Launcher pays them right, the old one gives the stakers' 16 % to the creator. A running helper pays them within minutes: call it again then. If they can not be paid and going back is worth more than that part: RESOLVED_OK=yes.";;
+    2) [ "$(n resolvedAsks)" = 0 ] || [ "${RESOLVED_OK:-}" = yes ] || die "resolved markets have open requests ($(names resolvedAsks)): with the old program they are paid no more than their limit. Let them out first; if that can not be waited for: RESOLVED_OK=yes.";; esac
     row "$N"; have "old-$NAME" "$OS" "$OZ" || die "buffer old-$NAME is missing: call 'ready' first (it writes the missing ones only)."; T=$(date +%s); swap "old-$NAME" "$OS" "$OZ" "$NS $NZ"; log "$NAME: changed back in $(($(date +%s) - T)) s"; fi
-  rm -f "$WORK/done/step$N"; lists "$OS" "$OZ"; [ -n "${SNAP:-}" ] || picture; proof "$N" "back$N-$(date +%s)" "The old $NAME is live and its bytes are right, but no small transaction went through: tell the orchestrator."; log "back from step $N is done. To go forward again: 'ready' (the used buffers are gone), then step $N";;
-tidy) key; for k in "$WORK"/keys/new-*.json "$WORK"/keys/old-*.json; do [ -f "$k" ] || continue; b=$("$S"-keygen pubkey "$k"); dump "$b" "$WORK/tmp/$b.so"; r=$?; [ $r = 6 ] && die "no answer. Call it again."; [ $r = 0 ] || { rm -f "$k"; continue; }; lim 120 "$S" --config "$CFG" -u "$RPC_URL" program close "$b" --keypair "$KEY" --authority "$KEY" --recipient "$AUTH" > "$WORK/tmp/close" 2>&1; dump "$b" "$WORK/tmp/$b.so"; [ $? = 8 ] || { NOW=; die "buffer $b is still there ($(tail -1 "$WORK/tmp/close" | cut -c1-120)). Call it again."; }; log "buffer $(basename "$k" .json) closed"; rm -f "$k"; done; log "$(inSol "$(lamports "$AUTH")") SOL";;
+  lists "$OS" "$OZ"; if [ "$N" = 5 ]; then [ "$CLUSTER" = local ] || sleep 21; picture; [ "$(n locked)" = 0 ] || [ "${LOCKED_OK:-}" = yes ] || { NOW=; die "a pool was locked while this ran, and the old program does not know the lock: its creator can take the money out now ($(names locked)). At once: 'ready', then step 5; the lock holds again then."; }; fi; [ -n "${SNAP:-}" ] || picture; proof "$N" "back$N-$(date +%s)" "The old $NAME is live and its bytes are right, but no small transaction went through: tell the orchestrator."; rm -f "$WORK/done/step$N"; log "back from step $N is done. To go forward again: 'ready' (the used buffers are gone), then step $N";;
+tidy) key; for k in "$WORK"/keys/new-*.json "$WORK"/keys/old-*.json; do [ -f "$k" ] || continue; b=$("$S"-keygen pubkey "$k"); dump "$b" "$WORK/tmp/$b.so"; r=$?; [ $r = 6 ] && die "no answer. Call it again."; [ $r = 8 ] && { rm -f "$k"; continue; }; [ $r = 0 ] || die "buffer $b was not read. Call it again."; lim 120 "$S" --config "$CFG" -u "$RPC_URL" program close "$b" --keypair "$KEY" --authority "$KEY" --recipient "$AUTH" > "$WORK/tmp/close" 2>&1; dump "$b" "$WORK/tmp/$b.so"; [ $? = 8 ] || { NOW=; die "buffer $b is still there ($(tail -1 "$WORK/tmp/close" | cut -c1-120)). Call it again."; }; log "buffer $(basename "$k" .json) closed"; rm -f "$k"; done; log "$(inSol "$(lamports "$AUTH")") SOL";;
 esac
