@@ -10,7 +10,7 @@ permissions:
 env:
   CORE_REV: 39e23e76ab5791ab434e624874b5980b65c0cad0
   PIN: src/percolator-lean-a653dcf
-  KEEPER_REV: 38cdcb28a888af6f2acdca568dfdf922e95566b4
+  KEEPER_REV: 630be7e57c145b151062068b35a327a09de16567
   ELF_RUN: '52987013682'   # companions on e385a155
 jobs:
   joined:
@@ -52,26 +52,20 @@ jobs:
         working-directory: companions
       - run: pnpm install --frozen-lockfile
         working-directory: keeper
-      - uses: actions/checkout@v4
-        with:
-          repository: dcccrypto/percolator-oracle-keeper
-          ref: 3545b5cae9a264c3b861c1354f49ee171008169b
-          path: keeper-665
-          persist-credentials: false
-      - run: pnpm install --frozen-lockfile
-        working-directory: keeper-665
-      - name: The slow-chain scene alone, with the logs, on this head and on the head of keeper#665
+      - name: From SOL's price to a filled order
         working-directory: companions
         run: |
-          export CORE_SO=$GITHUB_WORKSPACE/$PIN/build/percolator.so RISK_SO=$PWD/build/risk_controller.so
+          export CORE_SO=$GITHUB_WORKSPACE/$PIN/build/percolator.so RISK_SO=$PWD/build/risk_controller.so KEEPER=$GITHUB_WORKSPACE/keeper
+          # every scene but `budget` with room for many refusals a day, then `budget` with its own 4 at once: else four refusals early on close the market for every later scene
           r=0
-          for k in keeper keeper-665; do
-            KEEPER=$GITHUB_WORKSPACE/$k LOGS=1 REFUSED_A_DAY=100000 ONLY=slow e2e/rw/run.sh sol-orders > /tmp/sol-orders-slow-$k.log 2>&1 || r=1
-            echo "== $k $(git -C $GITHUB_WORKSPACE/$k rev-parse HEAD)"; grep -E "^FAIL|^NUM sol|^note|ok / |order_price" /tmp/sol-orders-slow-$k.log | cut -c1-400 | head -30
-          done
-          exit $r
+          REFUSED_A_DAY=100000 ONLY=all,away,node,home,doubt,wrong,robots,apart,purse,clock,slow,servers e2e/rw/run.sh sol-orders > /tmp/sol-orders.log 2>&1 || r=$?
+          echo "== all scenes but budget"; grep -E "^FAIL|^NUM|^note|ok / " /tmp/sol-orders.log | cut -c1-600
+          ONLY=budget e2e/rw/run.sh sol-orders > /tmp/sol-orders-budget.log 2>&1 || r=$?
+          echo "== budget"; grep -E "^FAIL|^NUM|^note|ok / " /tmp/sol-orders-budget.log | cut -c1-600; exit $r
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() }}
         with:
           name: sol-orders-log
-          path: /tmp/sol-orders-slow-*.log
+          path: |
+            /tmp/sol-orders.log
+            /tmp/sol-orders-budget.log
