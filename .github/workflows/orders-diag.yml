@@ -1,4 +1,4 @@
-# Which server file makes the close for an unknown seat slow through the relay. Throwaway.
+# The new rows of #142 against the server file that runs live (db2877d5), with the launch programs. Throwaway.
 name: orders-red
 on:
   push:
@@ -12,14 +12,12 @@ jobs:
   rows:
     strategy:
       fail-fast: false
-      max-parallel: 12
+      max-parallel: 8
       matrix:
-        server: [head, merged135, live]
-        relay: ['yes', 'no']
-        try: [1, 2]
+        scene: [old-price, flat-pool, other-pool, clock, door-list, door-starve, door-honest]
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
-    name: ${{ matrix.server }} relay-${{ matrix.relay }} ${{ matrix.try }}
+    timeout-minutes: 60
+    name: live ${{ matrix.scene }}
     steps:
       - uses: actions/checkout@v4
         with: { fetch-depth: 0 }
@@ -35,7 +33,7 @@ jobs:
         working-directory: companions
         run: |
           export CORE_SO=$GITHUB_WORKSPACE/elfs/percolator.so RISK_SO=$GITHUB_WORKSPACE/elfs/risk_controller.so LTV_SO=$GITHUB_WORKSPACE/elfs/long_tail_vault.so RELAY_SO=$GITHUB_WORKSPACE/elfs/feed_relay.so
-          case ${{ matrix.server }} in head) srv=$PWD/orders-server/server.ts;; *) c=0d134f8041dd63edf675bb99c07b258ff05ae74a; [ ${{ matrix.server }} != live ] || c=db2877d567a07184696929c1bbbd5250199a4718; mkdir orders-server-other; for f in $(git -C "$GITHUB_WORKSPACE" ls-tree --name-only $c companions/orders-server/); do git -C "$GITHUB_WORKSPACE" show "$c:$f" > orders-server-other/$(basename $f); done; srv=$PWD/orders-server-other/server.ts;; esac
-          [ ${{ matrix.relay }} != yes ] || export RELAY=orders-relay/relay.mjs
-          r=0; ONLY=unknown SERVER=$srv timeout 900 e2e/rw/run.sh orders-servers > /tmp/rows.log 2>&1 || r=$?
-          echo "== exit $r"; grep -E '^FAIL| ok / |^NUM|unknown-seat' /tmp/rows.log | cut -c1-600 | head -30; exit $r
+          c=db2877d567a07184696929c1bbbd5250199a4718; mkdir orders-server-other; for f in $(git -C "$GITHUB_WORKSPACE" ls-tree --name-only $c companions/orders-server/); do git -C "$GITHUB_WORKSPACE" show "$c:$f" > orders-server-other/$(basename $f); done
+          case ${{ matrix.scene }} in flat-pool|other-pool) export THREE=1;; esac
+          r=0; ONLY=${{ matrix.scene }} SERVER=$PWD/orders-server-other/server.ts timeout 2400 e2e/rw/run.sh orders-servers > /tmp/rows.log 2>&1 || r=$?
+          echo "== exit $r"; grep -E '^FAIL| ok / ' /tmp/rows.log | cut -c1-600 | head -60; exit $r
