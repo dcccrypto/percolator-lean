@@ -10,7 +10,7 @@
   4. `only_closes_after_the_end`: after the end the gate that every fill against the pool passes (`postFillGate`) succeeds only if the seat is flat, or on its side and not larger.
   5. `endStage_ok`, `dueNow_before`, `dueNow_ok`, `dueNow_last`: whether op 22 asks no margin of a seat: never before the end, from it on only while mark and source are at most 1 % apart, from a day after it on whatever they are.
      `duePx_ok`, `duePx_near`, `duePx_pays_at_most`: its price is at most 1 % from the mark, has no fee and never costs more than the seat has.
-  6. `half_is_carried`: a pool can carry a side that is worth half of its money. `lastShare_ok` (in 5): from that day on op 23 cuts a side to this, wherever the source is.
+  6. `half_is_carried`: a pool can carry a side that is worth half of its money, if margin and largest fee together are no more than the position. `lastShare_ok` (in 5): from that day on op 23 cuts a side to this, wherever the source is.
   7. `lockGate_free`, `openEnded_free`, `pastEnd_free`, `endStage_free`, `closeOne_before`: a pool without a lock is served as before, and so is op 22 on every pool before its end.
 -/
 import Companions.PoolOrdersVerify

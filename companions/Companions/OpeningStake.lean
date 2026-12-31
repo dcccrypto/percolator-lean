@@ -65,7 +65,7 @@ namespace OErr
   def notUsed      : UInt64 := 1406
   def wrongReceipt : UInt64 := 1407
   /-- The notice has run out, but somebody still holds a position against the pool. RiskController, op 22, closes it while the market is active and the pool can take it over,
-      on the first day after the end only while the mark is within 1 % of the source; the record of a seat that is closed in Core already goes with op 6. Or a position is still open in Core, the pool's own too. -/
+      on the first day after the end a healthy one only while the mark is within 1 % of the source; the record of a seat that is closed in Core already goes with op 6. Or a position is still open in Core, the pool's own too. -/
   def holders      : UInt64 := 1408
   def wrongClock   : UInt64 := 1409
   /-- `Lock` on a market that is not a user's, not in a closed DEX, or on terms on which the RiskController makes no pool: there is no notice, so the stake could stay in for ever. -/
