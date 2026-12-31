@@ -21,12 +21,14 @@ tokens: the fees of the market.
 
 WHOM THE MARKET MUST PAY: the market must name as its reward recipient the reward's claim address, this program's
 address for `["rewc", config]`. `InitReward` DOES NOT CHECK IT. A reward whose market names another address never
-receives anything from it; nobody's money is at risk by that. The fees stay in Core for the address that the market
-names, and Core does not close the market before they are taken. To this reward such a market counts as gone: money that
+receives anything from it. No bidder's money is at risk by that, but the fees may be lost: they stay in Core for the
+address that the market names, for good if nobody can sign for it, and Core does not close the market before they are
+taken. To this reward such a market counts as gone: money that
 somebody else sends to the vault is still sold, and less than the smallest batch goes to the first bid without a reserve
 price (`StartEpoch`).
 
-THE LOWEST RATE, chosen by whoever sets the reward up: below it the reward never sells its fees. Too high and nobody
+THE LOWEST RATE, chosen by whoever sets the reward up: below it the reward never sells its fees, except
+a last pot smaller than the smallest batch once the market is over (`StartEpoch`). Too high and nobody
 buys; too low and a lone bidder after quiet epochs pays almost nothing.
 
 WHERE THE MONEY IS: the quote in the quote vault and the bids in the target escrow. Only the reward authority, this
@@ -38,8 +40,8 @@ target mint, target escrow, token program (SPL Token). Data: `[0]`, then the epo
 starting rate and the lowest rate (8 bytes each).
 
 THE RISK OF A BIDDER: WHICH core program the reward trusts is the choice of whoever sets it up. It is recorded, not
-checked. It decides what the market pays and when the market is over; money that is in the vault then goes to the first bid
-without a reserve price. What is sold and what is owed is in `History.lean`. Read the recorded core program and market before you bid. Whoever issues the target token can print
+checked. It decides what the market pays and when the market is over; a last pot smaller than the smallest batch then goes to
+the first bid without a reserve price. What is sold and what is owed is in `History.lean`. Read the recorded core program and market before you bid. Whoever issues the target token can print
 more of it. If the quote mint has a freeze authority (only where the dex allows one), its issuer can freeze the vault,
 and then nobody can claim.
 

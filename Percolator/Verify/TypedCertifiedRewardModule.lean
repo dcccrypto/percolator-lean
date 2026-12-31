@@ -12,8 +12,8 @@ set_option autoImplicit false
 namespace Percolator.Verify.TypedCertifiedRewardModule
 open LeanSVM LeanSVM.Input LeanSVM.Verify LeanSVM.AccountView
 open Percolator Percolator.Reward LeanSVM.Verify.CheckedDispatch
-def expectedElfSize : Nat := 38120
-def expectedSha256Hex : String := "15152b0f31a5e09e86e66273fa566d958c0f5fe18a0997476e14d4be51aefcef"
+def expectedElfSize : Nat := 38192
+def expectedSha256Hex : String := "888e5bff118712a35427ad27d01409cd103108fe4386239e968e2ac559c95637"
 theorem entry_ok_iff {input : Ptr} {s post : SvmState} :
     Reward.Handlers.entrypoint input s = (0, post) ↔ Reward.Handlers.dispatch input s = .ok () post :=
   runEntry_ok_iff

@@ -15,7 +15,7 @@ def MAGIC_REWARD    : UInt32 := 0x4D574552 -- "REWM"
 def MAGIC_EPOCH     : UInt32 := 0x48435045 -- "EPCH"
 def MAGIC_BID       : UInt32 := 0x52444942 -- "BIDR"
 def TAG_REW_AUTH    : UInt32 := 0x6D776572 -- "rewm": owns the quote vault and the escrow
-def TAG_REW_CLAIM   : UInt32 := 0x63776572 -- "rewc": the market pays it, it signs `Collect`'s call, it owns nothing
+def TAG_REW_CLAIM   : UInt32 := 0x63776572 -- "rewc": the market pays it, it signs `Collect`'s call
 def MAX_RATE_E6     : UInt64 := 1_000_000_000_000 -- 10^6 target-atoms per 1 quote-atom (at E6 scale)
 def MAX_VIRT_BIDS   : UInt64 := 0x3FFFFFFFFFFFFFFF -- 2^62 - 1 (virtBids + totalBids never bricks StartEpoch)
 def MIN_EPOCH_SLOTS : UInt64 := 32                -- >= 8x Solana K=4 leader window

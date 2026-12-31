@@ -11,7 +11,8 @@ import LeanSVM.Verify.DslPdaQueryCore
 Op 1 `StartEpoch`: open the next auction epoch. Anyone may call it with a blank record that signs, and whoever does
 picks the moment and so the last slot.
 
-THE POT is what the quote vault holds and nobody is owed: its balance less `pendingClaims`. So only money that is really
+THE POT is what the quote vault holds and nobody is owed: its balance less `pendingClaims`, or the largest part of it
+whose reserve bid stays within `MAX_VIRT_BIDS`; the rest waits. So only money that is really
 there is sold. `pendingClaims` is what the bidders of settled epochs are owed and have not claimed; the pot of a running
 epoch is not in it, and no second epoch can be opened while one runs. An epoch that ends without a bid adds nothing to
 it, and what rounding leaves of the shares stays in it (`ClaimQuote`).
@@ -19,8 +20,8 @@ it, and what rounding leaves of the shares stays in it (`ClaimQuote`).
 The fees of the market reach the vault by `Collect`. A `StartEpoch` without a `Collect` before it sells what is already
 there: whoever starts should put both into one transaction. The fees that nobody collected wait, and the rate moves
 without them: a stranger who sends the smallest batch to the vault, starts an epoch on it and bids twice the reserve
-doubles the rate for little, epoch after epoch. One `Collect` during such an epoch, by anybody, puts all fees into the
-next pot; an epoch without a bid halves the rate again, down to the lowest rate.
+doubles the rate for little, epoch after epoch. After one `Collect` during such an epoch, by anybody, the
+fees are in the vault for the next pot; an epoch without a bid halves the rate again, down to the lowest rate.
 
 NO SALE WITHOUT A RESERVE PRICE TOO EARLY. A pot is sold without a reserve price only when the market is gone, or it is
 resolved, every gain is claimed and the rewards are collected (`NoReserveOnlyWhenOver`); then a small last pot still

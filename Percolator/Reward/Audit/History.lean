@@ -14,13 +14,13 @@ exception: if the quote token has a freeze authority, its issuer can freeze the 
 stay. Of the core program that a reward records, sentences 5 to 8 assume one thing, as of every program that is called:
 the token rule of `MoneyStep`. The others assume nothing of it beyond Solana's own rules.
 
-The recorded core program decides what the market pays and when the market is over. Money that is in the vault and not
-yet sold then goes to the first bid without a reserve price.
+The recorded core program decides what the market pays and when the market is over. A last pot smaller than the smallest
+batch then goes to the first bid without a reserve price.
 
 What holds of a reward after any history of the deployed program: any number of transactions, of this and of other
 programs, and the passing of time, starting on a chain on which the program owns nothing.
 
-One premise is about which program this one is: not SPL Token.
+Two premises are about which program this one is: not SPL Token and not the System program.
 -/
 set_option autoImplicit false
 

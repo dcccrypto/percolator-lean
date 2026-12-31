@@ -23,7 +23,7 @@ structure MarketRead where
 
 open LeanSVM.Verify.Query in
 /-- A market is this reward's if the config's Core owns it, it has the config's DEX and market number, and it pays
-    `claim`. A closed or re-created market is not, so it is over and owes nothing. -/
+    `claim`. A closed or re-created market is not, so it is over, and nothing is asked of it. -/
 @[inline] def marketRead {n l : Nat} (config market claim : Fin n) : Query (Fin n) l MarketRead := do
   let ours ← same (.owner market) (.field config Rec.Reward.percProgOff)
   let full := (← size market) == Percolator.Rec.Market.size

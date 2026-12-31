@@ -11,7 +11,7 @@ import Percolator.Reward.Impl.Market
 # Percolator.Reward.Impl.Collect
 
 Op 5 `Collect`, as one declared handler. It writes nothing: it asks Core to pay what the market has accrued for this
-reward into the quote vault. The address that signs the call owns no account.
+reward into the quote vault. The address that signs the call owns none of the reward's accounts.
 -/
 
 namespace Percolator.Reward.Handlers
@@ -38,7 +38,8 @@ open Collect LeanSVM.Verify.Query in
   check (!(← same (.account dexVault) (.field config Rec.Reward.targetEscrowOff))) RErr.vaultMismatch
   marketRead config market authority
 
-/-- The claim address `["rewc", config]`, canonical. The market pays it; it owns no account. -/
+/-- The claim address `["rewc", config]`, canonical. The market pays it; none of the reward's
+    accounts is its. -/
 def collectAuthority : PdaCheck (Fin 9) :=
   { tag := TAG_REW_CLAIM, seed1 := .account Collect.config, account := Collect.authority, err := RErr.recipientBad }
 

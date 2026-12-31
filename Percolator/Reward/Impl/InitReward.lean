@@ -84,7 +84,7 @@ open Setup LeanSVM.Verify.Query in
 @[inline] def isWrappedSol (mint : Pubkey) : Bool :=
   mint == ⟨SPL_NATIVE_MINT_W0, SPL_NATIVE_MINT_W1, SPL_NATIVE_MINT_W2, SPL_NATIVE_MINT_W3⟩
 
-/-- Only SPL Token: Token-2022 is refused here and nowhere else. -/
+/-- Only SPL Token, so no Token-2022. -/
 @[inline] def isAllowedTokenProgram (program : Pubkey) : Bool := program == LeanSVM.Verify.splTokenProgId
 
 open LeanSVM.Verify.Query in

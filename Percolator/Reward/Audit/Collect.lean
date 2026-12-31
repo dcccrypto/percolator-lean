@@ -11,8 +11,8 @@ import LeanSVM.Verify.DslPdaQueryCore
 Op 5 `Collect`: ask the config's core program to pay what the market has accrued for this reward into the quote vault.
 Anyone may call it. It writes nothing of its own: what arrives in the vault is sold by a later `StartEpoch`.
 
-The call is signed by the claim address `["rewc", config]`, which the market pays its rewards to. It owns no token
-account. The address that owns the quote vault and the bids is another one, and its signature never goes to the core
+The call is signed by the claim address `["rewc", config]`, which the market pays its rewards to. None of the
+reward's accounts is its. The address that owns the quote vault and the bids is another one, and its signature never goes to the core
 program.
 
 With nothing accrued, or with a market that is no longer this reward's, it succeeds and calls nobody.
