@@ -1,7 +1,7 @@
 # each server with a relay of its own (30 calls a second each), as on AWS
-three8-both RATE=8x60 RELAYFILE=relay-slim.mjs SERVERFILE=orders-new.mjs RELAYS=3 GORD=90
-three14-both RATE=14x60 RELAYFILE=relay-slim.mjs SERVERFILE=orders-new.mjs RELAYS=3 GORD=90
-three20-both RATE=20x60 RELAYFILE=relay-slim.mjs SERVERFILE=orders-new.mjs RELAYS=3 GORD=90
-three25-both RATE=25x60 RELAYFILE=relay-slim.mjs SERVERFILE=orders-new.mjs RELAYS=3 GORD=90
-threedrop8-both RATE=8x60 DROP=5 RELAYFILE=relay-slim.mjs SERVERFILE=orders-new.mjs RELAYS=3 GORD=90
-three20s600-both RATE=20x60 SEATS=600 RELAYFILE=relay-slim.mjs SERVERFILE=orders-new.mjs RELAYS=3 GORD=90
+20a-both RATE=20x60 RELAYFILE=relay-slim.mjs SERVERFILE=orders-new.mjs
+20b-both RATE=20x60 RELAYFILE=relay-slim.mjs SERVERFILE=orders-new.mjs
+20c-both RATE=20x60 RELAYFILE=relay-slim.mjs SERVERFILE=orders-new.mjs
+20d-both RATE=20x60 RELAYFILE=relay-slim.mjs SERVERFILE=orders-new.mjs
+20e-both RATE=20x60 RELAYFILE=relay-slim.mjs SERVERFILE=orders-new.mjs
+20f-both RATE=20x60 RELAYFILE=relay-slim.mjs SERVERFILE=orders-new.mjs
