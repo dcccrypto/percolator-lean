@@ -21,7 +21,7 @@ const shares = (W: OrderWorld, l: Launch) => C.parseInsPool(W.data(l.pool)).tota
 const forfeit = (W: OrderWorld, l: Launch, s: Staker) => C.insForfeit(W.insurance, { pool: l.pool, receipt: s.receipt.publicKey, owner: s.k.publicKey, market: l.market.publicKey });
 /** asks for everything, waits, and takes it: what arrived */
 const leave = (W: OrderWorld, s: Staker): bigint => { W.wait(151); W.must(s.ask(s.shares()), [s.k]); W.wait(1501); const had = W.balance(s.tok); W.must(s.take(s.shares()), [s.k]); return W.balance(s.tok) - had; };
-const trades = (W: OrderWorld, s: Seat, n: number, qty: bigint, px = P) => { for (let i = 0; i < n; i++) for (const buys of [true, false]) { const r = W.fast(s, { buys, qty, ro: !buys }, { px }); if (!r.ok) throw new Error(`order ${i}: ${r.code}`); } };
+const trades = (W: OrderWorld, s: Seat, n: number, qty: bigint, px = P) => { const k = s.pool.src.key; /* the pushers go on posting: an opening finds their price young */ if (W.slot - W.feedOf(k).publishSlot > 60n) { W.wait(1); W.all(k, px); } for (let i = 0; i < n; i++) for (const buys of [true, false]) { const r = W.fast(s, { buys, qty, ro: !buys }, { px }); if (!r.ok) throw new Error(`order ${i}: ${r.code}`); } };
 /** a stranger with `n` units in a token account of theirs */
 let lastTok: PublicKey | undefined, lastKp: Seat["kp"] | undefined;
 const seatless = (W: OrderWorld, n = 1n) => { const o = W.owner(1n); lastKp = o.kp; lastTok = W.token(o.kp.publicKey, n); return o; };
