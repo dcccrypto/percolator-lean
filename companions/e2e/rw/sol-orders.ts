@@ -68,6 +68,7 @@ const rpc = (m: string, a: any[]): any => {
     case "getSignatureStatuses": return { context: ctx(), value: a[0].map((k: string) => { const f = fate.get(k); return f ? { ...f, confirmations: 1, status: f.err ? { Err: f.err } : { Ok: null }, confirmationStatus: "confirmed" } : null; }) };
     case "getLatestBlockhash": return { context: ctx(), value: { blockhash: W.svm.latestBlockhash(), lastValidBlockHeight: Number(W.slot) + 150 } };
     case "sendTransaction": { const raw = Buffer.from(a[0], "base64"); setTimeout(() => take(raw), 2 * pace); /* it lands two slots later */ return bs58.encode(VersionedTransaction.deserialize(raw).signatures[0]); }
+    case "getProgramAccounts": return []; // the server's list of seats (#142): with none it goes on as without a list
     default: throw new Error(`no ${m}`);
   }
 };
