@@ -10,7 +10,7 @@ import http from "node:http";
 import path from "node:path";
 import { execFileSync, spawn, type ChildProcess } from "node:child_process";
 import WebSocket from "ws";
-import { Keypair, PublicKey, VersionedTransaction } from "@solana/web3.js";
+import { Keypair, PublicKey, SystemProgram, VersionedTransaction } from "@solana/web3.js";
 import { ed25519 } from "@noble/curves/ed25519";
 // @ts-ignore a directory chosen by run.sh
 import { OrderWorld, MAX } from "@litesvm/orderworld.js";
@@ -104,7 +104,7 @@ const settings: any = {}; if (!THREE) { dial(0); dial(2); } const app: Record<nu
 const ready = async (/** these have just been started */ is = HONEST, /** as soon as they speak */ cold = false) => { for (const i of is) for (let n = 0; ; n++) { const w = new WebSocket(url(i)), up = await new Promise<boolean>((r) => { w.on("open", () => r(true)); w.on("error", () => r(false)); }); if (up) { app[i] = w; w.on("message", (d) => said.push({ from: i, x: JSON.parse(String(d)), at: now() })); break; } if (n > 100) { console.log(logs()); throw new Error("the servers do not start"); } await sleep(100); }
 for (let n = 0; n < (THREE ? 10 : 100) && !(out[0] && out[2]); n++) await sleep(100); if (!cold) await warm(); }; await ready();
 /** both honest servers start again and remember nothing about the hacked one; with other settings if some are given, until the next start */
-const anew = async (o: any = {}) => { for (const i of HONEST) { const f = `${dir}/s${i}.json`, was = settings[i] ??= JSON.parse(fs.readFileSync(f, "utf8")); fs.writeFileSync(f, JSON.stringify({ ...was, ...o, delay: { ...was.delay, ...o.delay } })); } evil = () => {}; await Promise.all(kids.map((k) => new Promise<void>((ok) => { k.once("exit", () => ok()); k.kill("SIGKILL"); }))); await sleep(300); HONEST.forEach(start); await ready(); };
+const anew = async (o: any = {}) => { for (const i of HONEST) { const f = `${dir}/s${i}.json`, was = settings[i] ??= JSON.parse(fs.readFileSync(f, "utf8")); fs.writeFileSync(f, JSON.stringify({ ...was, ...o, delay: { ...was.delay, ...o.delay } })); } evil = () => {}; await Promise.all(kids.map((k) => new Promise<void>((ok) => { if (k.exitCode !== null || k.signalCode !== null) return ok(); /* (one that has died says nothing any more) */ k.once("exit", () => ok()); k.kill("SIGKILL"); }))); await sleep(300); HONEST.forEach(start); await ready(); };
 
 // ---- the trader ----
 type Seat = any; const seat = async () => { const s: Seat = W.sit(p, 5_000n * U); for (const i of HONEST) app[i].send(JSON.stringify({ t: "hello", pool, seat: b58(s.seat), portfolio: b58(s.pfl) })); return s; };
@@ -648,6 +648,13 @@ for (const again of [false, true]) await run(again ? "shut-again" : "shut-moved"
     quiet = { seat: b58(s.seat), before: () => { W.all(p.src.key, to); W.send(W.priceIxs(p.l)); news("account", [b58(p.l.market.publicKey)], acct); const r = W.takeOut(k, W.money(k.pfl)); row.push(`mark ${W.markOf(p)} out ${r.ok || r.code}`); }, after: () => { const r = W.leave(k); shut = r.ok; row.push(`shut ${r.ok || r.code}`); if (again) open_(); else hears(k); } }; give([0, 2], m); e = await failed_(m, 6000); row.push(`${e ?? why(m.id)}`); quiet = null; await sleep(4500);
     check(`SRV.${name}-fails-for-money`, MONEY_.includes(e as number) && shut && W.markOf(p) < px, row.join(" ")); if (!again) open_(); payIn(s, 3_000n * U); await sleep(300); for (const j of [0, 2]) app[j].send(JSON.stringify({ t: "hello", pool, seat: b58(s.seat) })); await sleep(1200); await stopped(`${name}-is-stopped`, s, row.join(" "));
   } finally { quiet = null; walk(100n * U); await anew(); }
+});
+for (const later of [false, true]) await run(later ? "shut-funded-later" : "shut-funded", async () => { // the seat is closed in front of its fill and lamports are sent to its address, so something is there again: in the same transaction an empty seat that the program still owns (its line tells it), in a later one a system account (no line tells that)
+  await anew(); const s = await sitting(3_000n * U), m = make(s), name = later ? "shut-funded-later" : "shut-funded", close = ord.closeSeat(W.at(s.pool), { wallet: s.kp.publicKey, portfolio: s.pfl }), pay = SystemProgram.transfer({ fromPubkey: W.payer.publicKey, toPubkey: s.seat, lamports: 10_000_000 }); let done_ = ""; late.logs = 3000; try {
+    quiet = { seat: b58(s.seat), before: () => { const out = W.takeOut(s, 3_000n * U); if (later) { const a = W.send([close], [s.kp]), b = W.send([pay], []); done_ = `out ${out.ok || out.code} shut ${a.ok || a.code} paid ${b.ok || b.code}`; } else { const a = W.send([close, pay], [s.kp]); done_ = `out ${out.ok || out.code} shut and paid ${a.ok || a.code}`; news("account", [b58(s.seat)], acct); } }, after: () => {} }; give([0, 2], m); await sleep(5000);
+  } finally { quiet = null; late.logs = 0; }
+  check(`SRV.${name}-every-server-lives`, kids.every((k) => k.exitCode === null && k.signalCode === null), `${done_}: ${kids.map((k) => k.exitCode)}`);
+  await anew(); const t = await seat(); await sleep(500); const n = seqOf(t), q = make(t); give([0, 2], q); check(`SRV.${name}-the-next-one-fills`, (await filled(t, n)) >= 0, why(q.id));
 });
 await run("part-close", async () => { // (aw15-doors-1227-5) a part of a losing position is closed, not marked as a close: the part that stays has too little margin, so the program refuses. Nobody has taken any money
   const { s } = under((x) => money(x).capital === 0n && money(x).totalLockedMm * 2n < money(x).totalMm); try { W.must(W.payIx(6, s.pfl, s.kp.publicKey, s.tok, 5n * U), [s.kp]); px = (W.markOf(p) * 98n) / 100n; /* (within what the pool lets a fill be away from the mark) */ await anew(); for (const i of [0, 2]) app[i].send(JSON.stringify({ t: "hello", pool, seat: b58(s.seat) })); await sleep(500); const row: string[] = [];
