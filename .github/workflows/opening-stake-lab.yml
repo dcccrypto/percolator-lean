@@ -1,0 +1,148 @@
+# Workbench of rw/opening-stake: proof, program and its two suites, without the rest. Not for merge.
+name: opening-stake-lab
+on:
+  push:
+    branches: ['lab/opening-stake']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: opening-stake-lab
+  cancel-in-progress: true
+env:
+  CORE_REV: 39e23e76ab5791ab434e624874b5980b65c0cad0
+  PIN: src/percolator-lean-a653dcf
+  FILES_RUN: "52888837360"   # a green run of #132; its files have the hashes of ci/rw-elfs.sha256 of the merged base: core-elfs and the elf-* of every other program
+jobs:
+  core:
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache/restore@v4
+        id: c
+        with: { path: src/percolator-lean-a653dcf/.lake, key: oslab-39e23e76-v1, lookup-only: true }
+      - name: Core source and build
+        if: steps.c.outputs.cache-hit != 'true'
+        run: |
+          git init -q "$PIN"; git -C "$PIN" fetch -q --depth 1 https://github.com/dcccrypto/percolator-lean "$CORE_REV"; git -C "$PIN" checkout -q FETCH_HEAD
+          sudo fallocate -l 20G /mnt/sw && sudo chmod 600 /mnt/sw && sudo mkswap /mnt/sw && sudo swapon /mnt/sw
+          curl -sSfL --retry 8 --retry-all-errors -o /tmp/e.sh https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh && sh /tmp/e.sh -y --default-toolchain none; export PATH=$HOME/.elan/bin:$PATH
+          cd "$PIN"; set -o pipefail; lake build $(sed -n 's/^build \([PE][^ ]*\) .*/\1/p' scripts/build-and-test.sh) lean-svm:lean-svm Percolator.Insurance.Proofs.History Percolator.Core.Proofs.Records Percolator.Insurance.Proofs.Records | tail -5
+      - uses: actions/cache/save@v4
+        if: steps.c.outputs.cache-hit != 'true'
+        with: { path: src/percolator-lean-a653dcf/.lake, key: oslab-39e23e76-v1 }
+  lean:
+    needs: core
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix: { what: [prove, elf, elf126] }
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - run: git init -q "$PIN"; git -C "$PIN" fetch -q --depth 1 https://github.com/dcccrypto/percolator-lean "$CORE_REV"; git -C "$PIN" checkout -q FETCH_HEAD; sudo fallocate -l 16G /mnt/sw && sudo chmod 600 /mnt/sw && sudo mkswap /mnt/sw && sudo swapon /mnt/sw; curl -sSfL --retry 8 --retry-all-errors -o /tmp/e.sh https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh && sh /tmp/e.sh -y --default-toolchain none; echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - uses: actions/cache/restore@v4
+        with: { path: src/percolator-lean-a653dcf/.lake, key: oslab-39e23e76-v1, fail-on-cache-miss: true }
+      - name: Prove
+        if: matrix.what == 'prove'
+        working-directory: companions
+        run: |
+          r=0; lake build Companions.OpeningStakeVerify > /tmp/p.log 2>&1 || r=1; grep -vE '^(info|ℹ|✔)' /tmp/p.log | head -500 || true; [ $r = 0 ] || exit 1
+          ! grep -n "declaration uses .sorry." /tmp/p.log && lake env lean --run ci/axioms-rw.lean Companions.OpeningStakeVerify
+      - name: Build and certify
+        if: matrix.what != 'prove'
+        working-directory: companions
+        run: |
+          set -o pipefail; [ "${{ matrix.what }}" = elf ] || git show ec3ae7c8645ddf6cf4fddd98265100a62f1be135:companions/Companions/OpeningStake.lean > Companions/OpeningStake.lean
+          lake build Companions.OpeningStake | tail -30; P=$GITHUB_WORKSPACE/$PIN; S=$P/.lake/packages/lean-svm/.lake/build; mkdir -p build
+          LEAN_PATH=$S/lib/lean:$P/.lake/build/lib/lean:.lake/build/lib/lean "$S/bin/lean-svm" build Companions.OpeningStake Companions.OpeningStake.entrypoint -o build/opening_stake.so --certify | tee certify.log
+          for c in translation 'lower cert' 'opt cert' refinement; do grep -qE "^ *$c +: CERTIFIED" certify.log || { echo "FAIL: $c not certified"; exit 1; }; done; sha256sum build/opening_stake.so; ls -l build/opening_stake.so
+      - uses: actions/upload-artifact@v4
+        if: matrix.what != 'prove' && !cancelled()
+        with: { name: "${{ matrix.what }}", path: companions/build/*.so }
+  suites:
+    needs: [core, lean]
+    if: ${{ !cancelled() && needs.core.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+        working-directory: companions
+      - name: Files
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          git init -q "$PIN"; git -C "$PIN" fetch -q --depth 1 https://github.com/dcccrypto/percolator-lean "$CORE_REV"; git -C "$PIN" checkout -q FETCH_HEAD
+          mkdir -p "$PIN/build" companions/build /tmp/a /tmp/o126; gh run download "$FILES_RUN" -R "$GITHUB_REPOSITORY" -n core-elfs -D "$PIN/build"; gh run download "$FILES_RUN" -R "$GITHUB_REPOSITORY" -p 'elf-*' -D /tmp/a; cp /tmp/a/*/*.so companions/build/
+          gh run download "$GITHUB_RUN_ID" -R "$GITHUB_REPOSITORY" -n elf126 -D /tmp/o126; gh run download 52908960573 -R "$GITHUB_REPOSITORY" -n elf -D /tmp/r1; rm -f companions/build/opening_stake.so; gh run download "$GITHUB_RUN_ID" -R "$GITHUB_REPOSITORY" -n elf -D companions/build; sha256sum companions/build/*.so /tmp/o126/*.so "$PIN"/build/*.so
+      - name: Suites
+        working-directory: companions
+        run: |
+          export CORE_SO=$GITHUB_WORKSPACE/$PIN/build/percolator.so VERBOSE=1 OLD_SO=/tmp/o126/opening_stake.so; mkdir -p /tmp/ev; bad=0
+          one() { L=/tmp/ev/$1.log; so=$2; f=$3; shift 3
+            { echo "$(basename $L .log): suite $f at $GITHUB_SHA, opening_stake.so of run $GITHUB_RUN_ID, other files of run $FILES_RUN"; sha256sum e2e/rw/opening-stake-end.ts e2e/litesvm/{openingstake,world,userworld,orderworld,launcherworld}.ts e2e/rw/empty-kit.ts client/{opening-stake,risk,launcher,feedrelay,pushfeed}.ts "$so" build/{launcher,feed_relay,risk_controller,push_feed}.so ../$PIN/build/{percolator,insurance_module}.so; } > $L
+            env OPENING_STAKE_SO=$so "$@" >> $L 2>&1; r=$?; echo "exit $r" >> $L; return $r; }
+          one red-opening-stake-end $OLD_SO e2e/rw/opening-stake-end.ts OLD=1 e2e/rw/run.sh opening-stake-end & 
+          if [ -f build/opening_stake.so ]; then
+            one green-opening-stake-end $PWD/build/opening_stake.so e2e/rw/opening-stake-end.ts e2e/rw/run.sh opening-stake-end & a=$!
+            one green-openingstake $PWD/build/opening_stake.so e2e/litesvm/openingstake.ts node_modules/.bin/tsx e2e/litesvm/openingstake.ts & b=$!
+            wait $a || bad=1; wait $b || bad=1
+            one earlier-r1-opening-stake-end /tmp/r1/opening_stake.so e2e/rw/opening-stake-end.ts e2e/rw/run.sh opening-stake-end || true
+          else bad=1; fi; wait
+          for l in /tmp/ev/*.log; do echo "=== $l: $(grep -c '^ok' $l) ok"; grep -E '^FAIL|ok / |^exit|bytes|Error' $l | cut -c1-420 | head -60; done; exit $bad
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with: { name: evidence, path: /tmp/ev/*.log }
+  squid:   # his suite at his exact commit, on the files that his commit built on our CI (run 52676039887)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: ec3ae7c8645ddf6cf4fddd98265100a62f1be135 }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+        working-directory: companions
+      - name: Suite
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          C=$(sed -n 's/^  CORE_REV: \([0-9a-f]*\).*/\1/p' .github/workflows/companions.yml); git init -q "$PIN"; git -C "$PIN" fetch -q --depth 1 https://github.com/dcccrypto/percolator-lean "$C"; git -C "$PIN" checkout -q FETCH_HEAD
+          mkdir -p "$PIN/build" companions/build /tmp/a; gh run download 52676039887 -R "$GITHUB_REPOSITORY" -n core-elfs -D "$PIN/build"; gh run download 52676039887 -R "$GITHUB_REPOSITORY" -p 'elf-*' -D /tmp/a; cp /tmp/a/*/*.so companions/build/
+          cd companions; L=/tmp/squid-openingstake.log; { echo "openingstake.ts of #126 at $(git rev-parse HEAD), files of run 52676039887"; sha256sum e2e/litesvm/openingstake.ts client/opening-stake.ts build/*.so ../$PIN/build/*.so; } > $L
+          set -o pipefail; node_modules/.bin/tsx e2e/litesvm/openingstake.ts >> $L 2>&1 || { tail -30 $L; exit 1; }; tail -3 $L
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with: { name: squid, path: /tmp/squid-openingstake.log }
+  mutants:
+    needs: [core, lean, suites]
+    if: ${{ !cancelled() && needs.suites.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        names: ["os_program os_mm_low os_signed os_mark_b os_controller", "os_size os_mm_high os_once os_clock", "os_marker os_stale_low os_resolved os_end", "os_core os_stale_high os_lock_dex os_long", "os_dex os_liq os_ask_dex os_short", "os_open_late os_min_mm os_take_dex os_legs", "os_take_legs", "os_open_dex os_fund_limit os_market os_resolved_only", "os_fee os_fund_base os_number os_ask_free", "os_fee_edge os_fund_stays os_bit os_take_free", "os_im os_fund_late os_mark_a os_users_only"]
+    steps:
+      - uses: actions/checkout@v4
+      - run: git init -q "$PIN"; git -C "$PIN" fetch -q --depth 1 https://github.com/dcccrypto/percolator-lean "$CORE_REV"; git -C "$PIN" checkout -q FETCH_HEAD; sudo fallocate -l 16G /mnt/sw && sudo chmod 600 /mnt/sw && sudo mkswap /mnt/sw && sudo swapon /mnt/sw; curl -sSfL --retry 8 --retry-all-errors -o /tmp/e.sh https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh && sh /tmp/e.sh -y --default-toolchain none; echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - uses: actions/cache/restore@v4
+        with: { path: src/percolator-lean-a653dcf/.lake, key: oslab-39e23e76-v1, fail-on-cache-miss: true }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+        working-directory: companions
+      - name: Files
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: mkdir -p "$PIN/build" companions/build /tmp/a; gh run download "$FILES_RUN" -R "$GITHUB_REPOSITORY" -n core-elfs -D "$PIN/build"; gh run download "$FILES_RUN" -R "$GITHUB_REPOSITORY" -p 'elf-*' -D /tmp/a; cp /tmp/a/*/*.so companions/build/; sha256sum companions/build/*.so "$PIN"/build/*.so
+      - name: Mutants
+        working-directory: companions
+        run: |
+          P=$GITHUB_WORKSPACE/$PIN; export CORE_SO=$P/build/percolator.so S=$P/.lake/packages/lean-svm/.lake/build PROVE=1; export LEAN_PATH=$S/lib/lean:$P/.lake/build/lib/lean:.lake/build/lib/lean
+          set -o pipefail; python3 e2e/rw/opening-stake-mutants.py ${{ matrix.names }}  2>&1 | tee /tmp/mutants-${{ strategy.job-index }}.log; exit ${PIPESTATUS[0]}
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with: { name: "mutants-${{ strategy.job-index }}", path: /tmp/mutants-*.log }
