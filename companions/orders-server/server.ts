@@ -385,9 +385,11 @@ const lost: { at: number; who: string }[] = [], lose = (j: Job) => { if (j.shown
   broken = () => { while (lost.length && now() - lost[0].at > 3_600_000) lost.shift(); const n = new Map<string, number>(); for (const x of lost) n.set(x.who, (n.get(x.who) ?? 0) + 1); return { hour: lost.length, wallets: n.size, most: Math.max(0, ...n.values()) }; };
 /** one order counts once against its seat, however many fills of it were refused */
 const strike = (id: string, j: Job, why: string | number) => { if (j.struck || !j.s) return false; j.struck = true; lose(j); log("counts against the seat:", logId(j.s), why); spoilt.note(j.s.o.seat.toBase58(), now()); return true; };
+/** The chain finds no such seat (1041). What is kept here is the seat before it was closed, and no line says otherwise, so every next order would cost one more fill: it is read until two reads say so too (`fresh` forgets it then) */
+async function shutSeat(s: Signed, m: Served) { const id = s.o.seat.toBase58(), x = acc.get(id); for (let n = 0; n < 4 && x && acc.get(id) === x; n++) { if (n) await sleep(1100); await seatAgain(m, s, mayRead, true); } }
 /** What counts against the seat, and what not, is in `REFUSED`. Whether the order is over does not matter: the trader may have had his last word (`lastWord`) while this was looked up, or before the news came */
 function judge(id: string, j: Job, code: number, sig: string, own?: boolean) {
-  const f = j.fills.get(sig), low = code === ord.OERR.full && !!f && f.cap < j.m!.cap /* (a limit below ours: the servers' own affair) */, seat = j.s!.o.seat.toBase58(), paid = !REFUSED[code]?.free && !low; if (paid && !j.cost) { j.cost = true; lose(j); costly.note(seat, now()); }
+  const f = j.fills.get(sig), low = code === ord.OERR.full && !!f && f.cap < j.m!.cap /* (a limit below ours: the servers' own affair) */, seat = j.s!.o.seat.toBase58(), paid = !REFUSED[code]?.free && !low; if (paid && !j.cost) { j.cost = true; lose(j); costly.note(seat, now()); } if (code === ord.OERR.badSeat) shutSeat(j.s!, j.m!).catch((e) => log("seat:", e.message));
   Promise.resolve(own ?? byTrader(id, code, sig)).then((yes) => { if (yes && strike(id, j, code) && !paid) costly.note(seat, now()); }).catch((e) => log("seat:", e.message));
 }
 /** the chain has refused this fill, and the order is over */
