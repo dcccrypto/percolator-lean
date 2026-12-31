@@ -33,7 +33,7 @@ Pay out first (`Distribute`; 909 means that nothing waits, and is no obstacle). 
 |---|---|---|
 | The part of the locked shares | Nobody's: 1,000 shares of the first stake ($0.001), and one for each unit that somebody gave before the first stake. They own their part of whatever comes in: a millionth of $1,000 when the first stake is $1,000; up to half in a pool of 2,000 shares. | by design |
 | What the limit held back from the last one, if they leave **before** the resolve | Theirs. They were told, and could cancel and ask again. As long as the market runs it still covers losses. | known limit |
-| Fees that nobody paid out before the last one left | The last one's 16 %; they go to the creator's side. | the app pays out in front |
+| Fees that nobody paid out before the last one left | The last one's 16 %; they go to the creator's side. | the app has to pay out in front (`buffer-end.md`) |
 | Gifts to a buffer without stakes | The giver's. | known limit |
 | The rent of the market account, as much as was paid in (0.0038 SOL with `core2/create.ts`), if the buffer keeps one unit or more | The creator's. That is so after every stake, and after any gift. | known limit |
 

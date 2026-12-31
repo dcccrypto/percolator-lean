@@ -53,7 +53,7 @@ And the Launcher's line alone would have been worse than nothing: Core refused m
   - `BufferPanel.tsx`: a stake that is worth nothing now only has the button "Get the SOL back" (:57), which is refused (516) while fees wait; and "Withdraw" is off when it pays 0 before the payout (:70). Both have to count the waiting fees.
 - **Keeper: nothing for these six repairs in what runs** (the creator's lock gives it work: `creator-lock.md`). On devnet the helper (`src/lean/saver/helper.ts`, keeper#612) pays the fees out, with the pool's accounts, and drops no market, also not a resolved one.
   Other branches cannot take its place as they are: `rewrite/payouts.ts` there sends `Distribute` without the accounts of the creator's pool (a market with `liquidityBps` above 0 needs 14 or 15 accounts, not 13), and `rewrite/keeper.ts` drops a resolved
-  market while fees are left. keeper#664 repairs both on `rw/launch-keeper`. `rewrite/liquidator.ts` resolves without paying out first; on the new programs that costs the stakers nothing.
+  market while fees are left. keeper#664 (an open draft) repairs both for `rw/launch-keeper`. `rewrite/liquidator.ts` resolves without paying out first; on the new programs that costs the stakers nothing.
 - **Old clients on the new programs** work: at worst a press on "close" is refused with 516, a deposit into a nearly empty pool with 508, and the creator's number is too high in the case above. **New clients on the old programs** work too.
 - Lists of file hashes (stack manifest, monitor, `verify-onchain`) take the new hashes of the three files on the day of the update.
 
