@@ -694,10 +694,6 @@ def handleSeatWithdraw (input : Ptr) : SolanaM Unit := do
   SolanaM.require (px != 0) OErr.badQuote
   SolanaM.require (px <= MAX_PRICE) OErr.badQuote
 
-@[noinline] def storeTwo (a b : UInt64) (out : Ptr) : SolanaM Unit := do
-  storeU64 out 0 a
-  storeU64 out 8 b
-
 @[noinline] def storeRange (a b : UInt64) (out : Ptr) : SolanaM Unit := do
   if a < b then
     storeU64 out 0 a
@@ -781,11 +777,16 @@ def handleSeatWithdraw (input : Ptr) : SolanaM Unit := do
   let ts ← loadU64 out 16
   SolanaM.require ((← FeedRelay.pushState rl (AccountView.dataPtr source) now ts (← loadU64 rl FeedRelay.CfgOff.maxSourceAge)) == 0) RErr.feedGate
 
-/-- The same on a public feed, by the parser that `Crank` uses. It answers (0, 0) for a price that is too old. -/
+/-- The same on a public feed, by the parser that `Crank` uses (`FeedRelay.readSource`). It answers (0, 0) for a price that is too old. `openLimit` has checked the address. -/
 @[noinline] def pubFresh (rl out : Ptr) (source : AccountView) : SolanaM Unit := do
   let now ← loadU64 out 8
   let ts ← loadU64 out 16
-  let (p, c) ← FeedRelay.readSource rl source true now ts
+  let kind ← loadU8 rl FeedRelay.CfgOff.sourceType
+  SolanaM.require (FeedRelay.relayAcceptsType kind) RErr.feedProof
+  let pin := !(← FeedRelay.keyIsZero (rl + FeedRelay.CfgOff.sourceFeedId))
+  SolanaM.require pin RErr.feedProof
+  let (p, c) ← OldOracle.parseOracleFeed source (AccountView.keyPtr source) (rl + FeedRelay.CfgOff.sourceOwner) (rl + FeedRelay.CfgOff.sourceFeedId)
+    kind pin true (← loadU64 rl FeedRelay.CfgOff.maxSourceAge) now ts
   SolanaM.require (p != 0) RErr.feedGate
   SolanaM.require (c <= (← mulDiv64 p (← loadU64 rl FeedRelay.CfgOff.maxConfBps) BPS_DEN)) RErr.feedGate
 
@@ -888,7 +889,8 @@ def handleFastFill (input : Ptr) : SolanaM Unit := do
   let q ← stackAlloc 40
   readQuotes (AccountView.dataPtr set) ix.ptr a b n now q
   triggerHit o q
-  storeTwo now ts (q + 24)
+  storeU64 q 24 now
+  storeU64 q 32 ts
   let cData := AccountView.dataPtr rcfg
   let mData := AccountView.dataPtr mkt
   let lpData := AccountView.dataPtr lp
@@ -973,6 +975,10 @@ def handleAskClose (input : Ptr) : SolanaM Unit := do
   nextSeq s
   askOwn s qty worst now ts
   log64 EVT_ASK 1 0 qty ts
+
+@[noinline] def storeTwo (a b : UInt64) (out : Ptr) : SolanaM Unit := do
+  storeU64 out 0 a
+  storeU64 out 8 b
 
 /-- A price that is surer than `most` counts as it is, another one at both of its ends. -/
 @[noinline] def storeAround (p c most : UInt64) (out : Ptr) : SolanaM Unit := do

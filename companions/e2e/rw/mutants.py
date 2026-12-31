@@ -331,7 +331,7 @@ o("po_limit_exit", "  if exitQ == 1 then storeU64 out 0 cap\n  else openLimit rl
 def a(*x): o(*x); SUITE_OF[x[0]] = "open-rows"
 a("po_open_push", *drop("    pushFresh rl out source"), ["AGE.151.opens-not", "SECONDS.151.opens-not", "ONE.opens-not", "TURN.turns-not", "CONF.opens-not"], "1034", "an opening does not ask pushState")
 a("po_open_public", *drop("    pubFresh rl out source"), ["PYTH.old.opens-not", "PYTH.unsure.opens-not"], "1034", "an opening on a public feed does not ask the parser")
-a("po_open_clock", "  storeTwo now ts (q + 24)\n", "  storeTwo now now (q + 24)\n", ["SECONDS.151.opens-not"], "1034", "the slot is taken for the seconds")
+a("po_open_clock", "  storeU64 q 32 ts\n", "  storeU64 q 32 now\n", ["SECONDS.151.opens-not"], "1034", "the slot is taken for the seconds")
 
 # ---- CloseWinner (op 21) ----
 o("po_cw_book", "(← bookAt cData mData lpData mid now)) == 0", "(← loadU64 cData CfgOff.bookLossAt)) == 0", ["PUMP.anybody-asks", "PUMP.all-that"], "1055", "the loss since the last fill is not seen: the winners stay")

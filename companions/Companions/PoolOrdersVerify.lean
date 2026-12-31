@@ -790,17 +790,25 @@ theorem what_moves_the_mark_opens {rl out : Ptr} {feed : AccountView} {now ts p 
 
 /-- The same rule on a public feed: the parser of `Crank` gives a price (it gives none that is older than `maxSourceAge`), and it is sure enough. -/
 theorem pubFresh_ok {rl out : Ptr} {source : AccountView} {s t : SvmState} (h : pubFresh rl out source s = .ok () t) :
-    ∃ p c most s1 s2, FeedRelay.readSource rl source true (s.readU64 (out + 8)) (s.readU64 (out + 16)) s = .ok (p, c) s1 ∧ p ≠ 0 ∧
+    ∃ p c most s0 s1 s2, OldOracle.parseOracleFeed source (AccountView.keyPtr source) (rl + FeedRelay.CfgOff.sourceOwner) (rl + FeedRelay.CfgOff.sourceFeedId)
+        (s.readU8 (rl + FeedRelay.CfgOff.sourceType)) true true (s0.readU64 (rl + FeedRelay.CfgOff.maxSourceAge)) (s.readU64 (out + 8)) (s.readU64 (out + 16)) s0 = .ok (p, c) s1 ∧ p ≠ 0 ∧
       mulDiv64 p (s1.readU64 (rl + FeedRelay.CfgOff.maxConfBps)) BPS_DEN s1 = .ok most s2 ∧ c.toNat ≤ most.toNat := by
   unfold pubFresh at h
   replace h := SvmPeel.bind_loadU64_ok h
+  replace h := SvmPeel.bind_loadU64_ok h
+  replace h := SvmPeel.bind_loadU8_ok h
+  obtain ⟨-, h⟩ := SvmPeel.bind_require_ok h
+  obtain ⟨z, s0, -, h⟩ := (bind_ok_iff ..).mp h
+  obtain ⟨hz, h⟩ := SvmPeel.bind_require_ok h
+  dsimp only at h hz
+  rw [hz] at h
   replace h := SvmPeel.bind_loadU64_ok h
   obtain ⟨⟨p, c⟩, s1, h1, h⟩ := (bind_ok_iff ..).mp h
   obtain ⟨hp, h⟩ := SvmPeel.bind_require_ok h
   replace h := SvmPeel.bind_loadU64_ok h
   obtain ⟨most, s2, h2, h⟩ := (bind_ok_iff ..).mp h
   obtain ⟨hc, -⟩ := (require_ok_iff ..).mp h
-  exact ⟨p, c, most, s1, s2, h1, by simpa using hp, h2, le_nat hc⟩
+  exact ⟨p, c, most, s0, s1, s2, h1, by simpa using hp, h2, le_nat hc⟩
 
 /-- No opening goes past them: `limitOf` ends in one of the two, by the kind of the relay's source. -/
 theorem limitOf_opening {rl root out : Ptr} {source : AccountView} {cap exitQ : UInt64} {s t : SvmState} (h : limitOf rl root out source cap exitQ s = .ok () t) (hq : exitQ ≠ 1) :
