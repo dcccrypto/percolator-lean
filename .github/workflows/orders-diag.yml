@@ -12,14 +12,13 @@ jobs:
   rows:
     strategy:
       fail-fast: false
-      max-parallel: 6
+      max-parallel: 10
       matrix:
-        server: [head, db2877d567a07184696929c1bbbd5250199a4718]
-        relay: [none, relay]
+        case: [head-old-price, live-head, live-head-listdown, live-head-norobots, live-old-suite]
         try: [1, 2]
     runs-on: ubuntu-24.04
     timeout-minutes: 30
-    name: ${{ matrix.server == 'head' && 'head' || 'live' }} ${{ matrix.relay }} ${{ matrix.try }}
+    name: ${{ matrix.case }} ${{ matrix.try }}
     steps:
       - uses: actions/checkout@v4
         with: { fetch-depth: 0 }
@@ -35,8 +34,8 @@ jobs:
         working-directory: companions
         run: |
           export CORE_SO=$GITHUB_WORKSPACE/elfs/percolator.so RISK_SO=$GITHUB_WORKSPACE/elfs/risk_controller.so LTV_SO=$GITHUB_WORKSPACE/elfs/long_tail_vault.so RELAY_SO=$GITHUB_WORKSPACE/elfs/feed_relay.so
-          srv=$PWD/orders-server/server.ts; only=old-price,twice,unknown
-          if [ "${{ matrix.server }}" != head ]; then git -C "$GITHUB_WORKSPACE" show "${{ matrix.server }}:companions/orders-server/server.ts" > /dev/null; mkdir orders-server-live; for f in $(git -C "$GITHUB_WORKSPACE" ls-tree --name-only "${{ matrix.server }}" companions/orders-server/); do git -C "$GITHUB_WORKSPACE" show "${{ matrix.server }}:$f" > orders-server-live/$(basename $f); done; srv=$PWD/orders-server-live/server.ts; only=twice,unknown; fi
-          if [ "${{ matrix.relay }}" = relay ]; then export RELAY=orders-relay/relay.mjs; fi
+          live=db2877d567a07184696929c1bbbd5250199a4718; srv=$PWD/orders-server/server.ts; only=old-price; c=${{ matrix.case }}
+          if [ $c != head-old-price ]; then mkdir orders-server-live; for f in $(git -C "$GITHUB_WORKSPACE" ls-tree --name-only $live companions/orders-server/); do git -C "$GITHUB_WORKSPACE" show "$live:$f" > orders-server-live/$(basename $f); done; srv=$PWD/orders-server-live/server.ts; only=twice; fi
+          case $c in live-head-listdown) export LIST=down;; live-head-norobots) export NOROBOTS=1;; live-old-suite) git -C "$GITHUB_WORKSPACE" show $live:companions/e2e/rw/orders-servers.ts > e2e/rw/orders-servers.ts;; esac
           r=0; ONLY=$only SERVER=$srv timeout 900 e2e/rw/run.sh orders-servers > /tmp/rows.log 2>&1 || r=$?
           echo "== exit $r"; grep -E '^FAIL|^NUM| ok / |rror' /tmp/rows.log | cut -c1-2500 | tail -30; exit $r
