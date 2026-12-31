@@ -9,7 +9,10 @@ M=[("no turns by seat","return a !== b ? a < b : x.born < y.born;","return x.bor
 ("stale first posts go out","if (t - x.born > STALE && !x.second)","if (false)"),
 ("no bound on unanswered calls","if (this.owed.size >= OWED) { if (t - this.probed < PROBE) return; }",""),
 ("lost ones not first","if (lost) return go(lost, \"lost\");",""),
-("reads wait for all posts","(!first || this.turn % 4 === 3)","!first"),
+("reads wait for all posts","(first ? this.turn % 4 === 3 : !lost || this.turn % 2 === 1)","(!first && (!lost || this.turn % 2 === 1))"),
+("reads before what is lost",": !lost || this.turn % 2 === 1)",": true)"),
+("a refused order stays an old one","if (err) v.forEach((x) => this.refused(x));",""),
+("a try that waits stays a second one","if (next && !next.sent) { next.second = false; next.born = next.came; }",""),
 ("second fill counts as first","second: !!before","second: false"),
 ("past its slots"," && !(this.slot && x.slot && this.slot > x.slot + LIFE)",""),
 ("asks before it is overdue","t - x.last >= OVERDUE","t - x.last >= 100"),
@@ -26,8 +29,9 @@ M=[("no turns by seat","return a !== b ? a < b : x.born < y.born;","return x.bor
 ("a stranger's post takes the seat's turn","let n = 0; for (const k of by) {","let n = 0; for (const k of [...this.seats.keys()].filter((q) => q.startsWith(seat)).map((q) => q.slice(seat.length))) {"),
 ("the word ends one of the two only","for (const x of v) x.over = true;","v[0].over = true;"),
 ("kept as it was written","raw: b.toString(\"base64\"), by","raw: String(raw), by"),
-("reads in a queue","k < 0 ? this.reads.length - 1 : k","k < 0 ? 0 : k"),
-("a read that a close waits for is like any other","this.reads.findLastIndex((x) => x.first)","-1"),
+("reads in a queue",">= +this.reads[k].first","> +this.reads[k].first"),
+("a read that a close waits for is like any other","+x.first >= +this.reads[k].first","(x.first === 2) >= (this.reads[k].first === 2)"),
+("the question for all is like any other","+x.first >= +this.reads[k].first","!!x.first >= !!this.reads[k].first"),
 ("names are kept for ever","else this.names.delete(x.sig);","")]
 if F=="relay": M=[("a confirmed read from what is kept",'o?.commitment === "processed" && o.minContextSlot','o?.minContextSlot'),
 ("the slot wanted is not looked at","&& o.minContextSlot === undefined;",";"),
@@ -38,6 +42,7 @@ if F=="relay": M=[("a confirmed read from what is kept",'o?.commitment === "proc
 ("more than 100 accounts in one question","if (!g || g.keys.length >= 100","if (!g || g.keys.length >= 1e9"),
 ("a name that the node has forgotten is no transaction","posts.names.has(q.params[0]) && !(","!("),
 ("nobody hears that a close waits",'r.headers["x-first"] === "1"',"false"),
+("a read that failed is waited for","return Promise.race([news,","return Promise.any([news,"),
 ("a wrong signature is passed on","if (sig === null) throw new Error(\"a signature is wrong\");","")]
 def one(m):
     n,a,b=m; c=src.count(a)
