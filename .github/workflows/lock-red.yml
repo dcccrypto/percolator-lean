@@ -40,4 +40,4 @@ jobs:
         working-directory: companions
         run: |
           lake build $(sed -n 's/^import \(Companions[^ ]*\).*/\1/p' Companions/${{ matrix.m }}.lean) > /tmp/deps.log 2>&1 || { tail -5 /tmp/deps.log; exit 1; }
-          lake env lean Companions/${{ matrix.m }}.lean > /tmp/p.log 2>&1; r=$?; echo "BEGIN"; grep -v "deprecated\|^Hint: Rep\|̵" /tmp/p.log | cut -c1-1200 | head -500; echo "END $r"; exit $r
+          lake env lean Companions/${{ matrix.m }}.lean > /tmp/p.log 2>&1 && r=0 || r=$?; echo "BEGIN"; grep -v "deprecated\|^Hint: Rep\|̵" /tmp/p.log | cut -c1-1200 | head -500; echo "END $r"; exit $r
