@@ -68,6 +68,7 @@ jobs:
         run: |
           git checkout -q "$SITE_BASE" -- app/lib app/components
           cd app; pnpm exec vitest run --reporter=verbose __tests__/engine/addons/buffer-exits __tests__/engine/addons/payout-account > /tmp/red.log 2>&1 || true
+          pnpm exec vitest run --reporter=verbose __tests__/engine/addons/stake-lock.it.test.ts -t "came in after the ask" >> /tmp/red.log 2>&1 || true
           sed 's/\x1b\[[0-9;]*m//g' /tmp/red.log | tee /tmp/plain.log; grep -qE 'Tests .*failed' /tmp/plain.log
       - if: matrix.part == 'site-types'
         run: pnpm exec tsc --noEmit
