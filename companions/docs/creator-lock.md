@@ -27,7 +27,7 @@ From a day after the end on a seat can be closed at a mark that is still behind:
 - the other side, if it is closed at the same look: at the old mark as well. The pool has the 1 %;
 - the pool, if the other side stays open while the mark follows, or if the pool is the other side itself (ALONE; there is nobody else to close then).
 
-Measured with a pool of $10,000, a long and a short of $2,000 each, no price for 4,400 slots, then the first one (run 52975931205; 25 % stays as a test, PAUSE):
+Measured with a pool of $10,000, a long and a short of $2,000 each, no price for 4,400 slots, then the first one (run 52975931205; 25 % stays as a test, PAUSE: $482 less and $18 more, for Core's fee of $2 is counted there):
 
 | the token's price ran | only the losing side closed, the other when the mark was there | both at the first price |
 |---|---|---|
@@ -36,9 +36,9 @@ Measured with a pool of $10,000, a long and a short of $2,000 each, no price for
 | 25 % | $480 less | $20 more |
 | 50 % | $980 less | $20 more |
 
-So it is the run less 1 %, on the position that leaves, once. The other side can go in the same transaction, sent by anybody. Later costs more: the mark goes a 1,500th a slot, but after a pause it has the room of 25 slots at once (at most 0.9 % a crank), so 20 slots later it can be 3 % on, and the pool's loss 2 % of the position. An owner's own close, at a price that two servers signed, costs the pool less than this by what that price is past 1 % from the mark, and could be used the same way before. If no price comes for `maxStaleness` slots, anybody can start the wind-down, which settles everybody at the last mark, as on any day.
+So it is the run less 1 %, on the position that leaves, once. The other side can go in the same transaction, sent by anybody. Later costs more: the mark goes a 1,500th a slot, but after a pause it has the room of 25 slots at once (at most 0.9 % a crank), so 20 slots later it can be 3 % on, and the pool's loss 2 % of the position (PAUSE, 25 %: the mark 2.7 % on, the pool has $36 less). An owner's own close, at a price that two servers signed, costs the pool less than this by what that price is past 1 % from the mark, and could be used the same way before. If no price comes for `maxStaleness` slots, anybody can start the wind-down, which settles everybody at the last mark, as on any day.
 **So a keeper has to close every seat of such a pool as soon as that day begins, all at one look, and those who win by the run first.**
-**The other way round it costs the trader.** Anybody, the creator too, can close the winning side first. It then leaves without what the run was worth to it, and if the losing side stays open, the pool has that (the whole run, about $500 in the case of 25 %; FIRST). Op 23 does it to a pair: a long and a short leave at one price, at most 1 % from the mark, the one without his gain by the run and the other without his loss; the pool has no part. That happens only while a side is worth more than half of the pool's money, and only to what is above (PAIR). That is why the notice says to close before the date: from a day after it on whoever calls first chooses the moment.
+**The other way round it costs the trader.** Anybody, the creator too, can close the winning side first. It then leaves without what the run was worth to it, and if the losing side stays open, the pool has that (the whole run less Core's fee, $498 in the case of 25 %; FIRST). Op 23 does it to a pair: a long and a short leave at one price, at most 1 % from the mark, the one without his gain by the run and the other without his loss; the pool has no part. That happens only while a side is worth more than half of the pool's money, and only to what is above (PAIR). That is why the notice says to close before the date: from a day after it on whoever calls first chooses the moment.
 
 ## What the lock promises, and what not
 It holds the **door**, not the **amount**. The program knows wallets, not people: a second wallet of the creator is a trader like any other, and wins what any other would win with the same trades.
@@ -109,12 +109,12 @@ Units of the whole transaction, the smallest of 12 pools (`e2e/rw/creator-lock-c
 | fill that opens | 16,047 | 16,261 (+214) |
 | fill that makes a position larger | 19,564 | 19,778 (+214) |
 | fill that closes | 17,286 | 17,286 |
-| op 22, 1 healthy seat | 3,329 | 3,389 (+60) |
-| op 22, 7 healthy seats | 12,977 | 13,169 (+192) |
+| op 22, 1 healthy seat | 3,329 | 3,400 (+71) |
+| op 22, 7 healthy seats | 12,977 | 13,180 (+203) |
 | op 5, pays | 6,295 | 6,508 (+213) |
 | op 5, refused before the end | | 3,570 |
 | op 24 | | 2,135 |
-| op 22 after the end, closes 1 seat / 6 seats | | 12,607 / 66,696 |
+| op 22 after the end, closes 1 seat / 6 seats | | 12,689 / 66,953 |
 
 ## What must change around it
 **Site.** Show the lock and the countdown from `lockOf(account)`; a button "Give notice" for the creator, with the date and "cannot be taken back"; "Take money out" only when `lockEnded` and no record is open; no opening from the end on (the program answers 1057). Use the chain's clock, not the browser's. On a user's market a pool with `lockOf` = null is an older one: say so, do not show the promise there. (A pool on a public feed never has a lock.) Nor where one of the four checks above fails (record, `onePool`, dex, relay). The sentence about the loss buffer holds where `bufferAuth` is the address of our InsuranceModule's pool for this market.
