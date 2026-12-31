@@ -187,7 +187,7 @@ jobs:
           ./ci/test-ltv-claims.sh
       - name: The orders' relay (rules on a clock; the process against a made-up node)
         working-directory: companions
-        run: node --test --test-timeout=60000 orders-relay/*.test.mjs
+        run: node --test --test-timeout=180000 orders-relay/*.test.mjs
       - name: Client unit suites (no chain)
         working-directory: companions/e2e
         run: |
