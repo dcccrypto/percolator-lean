@@ -25,3 +25,5 @@ import Companions.BufferTrancheRefine
 import Companions.OpeningStake
 import Companions.OpeningStakePromises
 import Companions.OpeningStakeVerify
+import Companions.BetaGate
+import Companions.BetaGateVerify
