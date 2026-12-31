@@ -81,7 +81,8 @@ def StakeFree (c : Chain) (r : Record) : Prop :=
   MarketThere c r ∧ ((Market.readBytes (c.acctOrEmpty r.market).data).status = STATUS_RESOLVED ∨
     (Market.readBytes (c.acctOrEmpty r.market).data).activeLegs = 0 ∧ ∃ risk, IsPoolOf (c.acctOrEmpty risk) r ∧ PoolOver (c.acctOrEmpty risk) (timeOf c))
 
-/-- No funding, or: at most 5 per 10,000 in 8 hours, no base rate, and it fades within 3,600 slots. -/
+/-- No funding, or: at most 5 per 10,000 in 8 hours, no base rate, and a decay of 1 to 3,600 slots: each new price takes from
+    the premium the part that its wait is of the decay. -/
 def CalmFunding (f : UInt64) : Prop :=
   f = 0 ∨ (f >>> 32) &&& 0xFFFF ≤ 5 ∧ f &&& 0xFFFF = 0 ∧ f >>> 48 ≥ 1 ∧ f >>> 48 ≤ 3600
 

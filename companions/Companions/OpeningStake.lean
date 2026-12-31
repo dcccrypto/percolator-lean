@@ -30,7 +30,7 @@ A market is its address, its DEX and its number: a DEX counts its own markets, s
 What it does not change: losses are taken from the buffer as before, so the creator gets back what is left. What the creator deposits
 later has a receipt of its own and is not locked. Neither the Core nor the InsuranceModule nor the Launcher knows this program.
 
-Instructions (1-byte opcode): 0 `Open`, 1 `Lock`, 2 `Ask`, 3 `Take`. There is no way back from `Lock` and no key that can change a lock.
+Instructions (1-byte opcode): 0 `Open`, 1 `Lock`, 2 `Ask`, 3 `Take`. There is no way back from `Lock` and no key that can change a lock, short of the program's upgrade key.
 
 This program does not know which InsuranceModule, Core and RiskController are the right ones. It stores the ones that `Open` and `Lock`
 were given. Who shows a market as locked must compare them, the pool and the amount.

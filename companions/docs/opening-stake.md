@@ -47,7 +47,7 @@ rate, and a trade fee that leaves room for a pool: its spread is at least two fe
 highest fee is 4.99 %. `opening-stake-end.ts`, TERMS, asks both programs at each of these lines and gets the same answer.
 
 **What is a market?** Its address, its dex and its number. Each dex counts its own markets, and an address can be used again once its market is
-deleted. So an address can have the same number twice, in two dexes. The record keeps all three, and every check compares all three.
+deleted. So an address can have the same number twice, in two dexes. The record keeps all three, and `Ask` and `Take` compare all three, for the market and for the pool that frees the stake.
 
 | | the pool (`creator-lock.md`) | the opening stake |
 |---|---|---|
@@ -74,7 +74,7 @@ the RiskController.
 `Ask` fixes the most that he gets while the market runs: what the shares are worth at that moment, as for every staker (`buffer-exits.md`).
 `Ask` is for all shares. There is no way to take a request back, and one for a few shares that lose their last unit would hold the rest.
 
-There is no instruction that changes or removes a lock, and no key that can. A launch sends `Open` and an SPL Token `Approve` of exactly the
+There is no instruction that changes or removes a lock, and no key that can, short of the program's upgrade key. A launch sends `Open` and an SPL Token `Approve` of exactly the
 stake with the transaction that makes the empty accounts.
 
 **Room.** The transaction that makes the market has 1,210 of 1,232 bytes with `Lock` in it (1,144 with today's deposit), and 28,000 to 53,000 units, by how

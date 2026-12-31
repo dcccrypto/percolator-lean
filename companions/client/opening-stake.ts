@@ -11,7 +11,7 @@ import { deriveRiskCfg, lockEnded } from "./risk.js";
 
 export const OS_IX = { Open: 0, Lock: 1, Ask: 2, Take: 3 } as const;
 export const OS_RECORD_SIZE = 288, OS_MAGIC = 0x534f4c50; // "PLOS"
-export const OSERR = { locked: 1400, wrongCreator: 1401, wrongMarket: 1402, wrongPool: 1403, wrongProgram: 1404, usedBefore: 1405, notUsed: 1406, wrongReceipt: 1407, /** the notice has run out, but somebody holds a position against the pool */ holders: 1408, wrongClock: 1409, /** the market is not a user's in a closed dex, or on terms on which the controller makes no pool */ notUsers: 1410, /** `openLock` after the market was made */ tooLate: 1411 } as const;
+export const OSERR = { locked: 1400, wrongCreator: 1401, wrongMarket: 1402, wrongPool: 1403, wrongProgram: 1404, usedBefore: 1405, notUsed: 1406, wrongReceipt: 1407, /** the notice has run out, but somebody holds a position against the pool, or one is still open in Core, the pool's own too */ holders: 1408, wrongClock: 1409, /** the market is not a user's in a closed dex, or on terms on which the controller makes no pool */ notUsers: 1410, /** `openLock` after the market was made */ tooLate: 1411 } as const;
 
 const r = (pubkey: PublicKey): AccountMeta => ({ pubkey, isSigner: false, isWritable: false });
 const w = (pubkey: PublicKey): AccountMeta => ({ pubkey, isSigner: false, isWritable: true });
@@ -41,7 +41,7 @@ export function lockStake(program: PublicKey, a: LockAccounts & { sourceToken: P
 }
 /** The two last accounts of `askStake` and `takeStake`: the pool of the market's creator, whose notice frees the stake, and the chain's clock. */
 const freedBy = (a: { market: PublicKey; creator: PublicKey; controller: PublicKey; riskCfg?: PublicKey }) => [r(a.riskCfg ?? deriveRiskCfg(a.controller, a.market, a.creator)[0]), r(SYSVAR_CLOCK_PUBKEY)];
-/** Starts the waiting time of the buffer, for the whole stake. Refused with 1400 until the stake is free, with 1408 while positions are open after the notice. */
+/** Starts the waiting time of the buffer, for the whole stake. Refused with 1400 until the stake is free, with 1408 when the notice has run out and a position is still open. */
 export function askStake(program: PublicKey, a: Pick<LockAccounts, "market" | "creator" | "pool" | "receipt" | "insuranceModule"> & { controller: PublicKey; riskCfg?: PublicKey }): TransactionInstruction {
   return new TransactionInstruction({ programId: program, data: data(OS_IX.Ask), keys: [r(deriveLock(program, a.market, a.creator)[0]), s(a.creator), r(a.pool), w(a.receipt), r(a.market), r(a.insuranceModule), ...freedBy(a)] });
 }
@@ -71,7 +71,7 @@ export function lockedStake(program: PublicKey, a: { market: PublicKey; creator:
 }
 /**
  * Is a stake in this market free, and if not, what is missing? It reads neither the lock nor the receipt: "free" does not say that there is a stake, or that it was not asked for already. `now`: the chain's clock in seconds. `riskAccount`: the pool of the market's creator.
- * "locked": no notice, or its end has not come. "positions": the end has come, somebody holds a position against the pool (op 22 of the RiskController closes it while the market is active, the mark is within 1 % of the source and the pool can take it over; the record of a seat that is closed in Core already, or worth no contract, stays until op 6, `syncRec`), or a position is still open in Core, the pool's own too: in a wind-down, or a leftover worth no contract (Core op 10, then 13, or 12 if it owes more than it has; from anybody).
+ * "locked": no notice, or its end has not come. "positions": the end has come, somebody holds a position against the pool (op 22 of the RiskController closes it while the market is active, the mark is within 1 % of the source and the pool can take it over; the record of a seat that is closed in Core already stays until op 6, `syncRec`; one worth no contract needs Core ops 10 and 13 before that), or a position is still open in Core, the pool's own too: in a wind-down, or a leftover worth no contract (Core op 10, then 13, or 12 if it owes more than it has; from anybody).
  */
 export function stakeFree(a: { marketAccount: Acct; riskAccount: Acct; now: bigint }): "free" | "locked" | "positions" {
   const m = a.marketAccount?.data, c = a.riskAccount?.data; if (m && m[4] === 2) return "free"; if (!m || !c || !lockEnded(c, a.now)) return "locked";
