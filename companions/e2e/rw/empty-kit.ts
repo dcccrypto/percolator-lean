@@ -1,4 +1,4 @@
-/** One market of a user's token with money in every place that can hold some, for empty-all.ts: how it is filled, how it ends, and how everybody takes their money out, in any order. */
+/** One market of a user's token with money in every place that can hold some, for the creator-lock suites (creator-lock*.ts): how it is filled, how it ends, and how everybody takes their money out, in any order. */
 import { Keypair, PublicKey } from "@solana/web3.js";
 // @ts-ignore a directory chosen by run.sh
 import { OrderWorld, MAX, type GPool, type Seat } from "@litesvm/orderworld.js";
@@ -15,7 +15,7 @@ export type Opt = { pool?: bigint; stakes?: bigint[]; giftIns?: bigint; giftBuf?
 const P0 = 100n * U;
 
 export class Case {
-  /** stakers ask only when the market is resolved: then no more fees come to the buffer */ lateStakes = false; /** how many had asked when the market ended */ early = 0; /** money that went into or out of the buffer after the end, while a position was still open: a debt that is closed later finds that much more or less */ bufferMoved = 0n;
+  /** stakers ask only when the market is resolved: then the limit of a request no longer counts */ lateStakes = false; /** how many had asked when the market ended */ early = 0; /** money that went into or out of the buffer after the end, while a position was still open: a debt that is closed later finds that much more or less */ bufferMoved = 0n;
   W: any; p: GPool; m: PublicKey; C: Keypair; seats = new Map<string, Seat>(); stakers: Staker[] = []; paid = new Map<string, bigint>(); put = new Map<string, bigint>(); gone = new Set<string>(); refusals = new Map<string, number>(); lpTok: PublicKey; tokens: { who: string; tok: PublicKey }[] = [];
   constructor(public o: Opt = {}) {
     const W: any = (this.W = new OrderWorld()); if (!o.three) W.fourParts(W.rc);
@@ -101,7 +101,7 @@ export class Case {
   say(x: Map<string, bigint>) { return [...x].map(([k, v]) => `${k} ${usd(v)}`).join(", ") || "nothing"; }
   vault() { return this.W.balance(this.W.vault) as bigint; }
 }
-/** the standard crowd: long 28, short 24; a winner, a loser, one that goes broke, one that never comes back, one with a wish open, one that never traded, one without money, one that has closed */
+/** the standard crowd: long 28, short 24; a winner, a loser, one that goes broke, one that never comes back, one that never traded, one without money, one that has closed */
 export function crowd(c: Case) {
   c.sit("done", 500n * U, 5n * U); c.trade("done", -5n * U, true); c.distribute();
   c.sit("winner", 900n * U, -20n * U); c.sit("loser", 900n * U, 10n * U); c.sit("broke", 430n * U, 15n * U); c.sit("ghost", 200n * U, 3n * U); c.sit("asker", 250n * U, -4n * U); c.sit("idle", 200n * U); c.sit("empty", 0n);

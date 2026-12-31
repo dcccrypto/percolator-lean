@@ -1,8 +1,8 @@
 /**
  * Every way the last fees and the last staker can leave a market (docs/buffer-exits.md), tried in random orders on the real programs. Three stakers, strangers who give and pay out,
- * trades, losses, the end of the market, the claim of the last gain. After every step two things are asked:
- *   the money: each step moves exactly what the page says (a small model of the page's rules runs beside the programs, to the unit);
- *   the way out: whoever has shares can leave from here (pay out; give up what is worth nothing; else ask, wait and take).
+ * trades, losses, the end of the market, the claim of the last gain. Two things are asked:
+ *   the money, after every step: it moves exactly what the page says (a small model of the page's rules runs beside the programs, to the unit);
+ *   the way out, at the end: whoever has shares can leave (pay out; give up what is worth nothing; else ask, wait and take).
  * At the end everybody leaves, and what stays in the buffer is only what the page allows.
  * SEED=n, RUNS=n (default 200 runs from seed 1), STEPS=n.
  */

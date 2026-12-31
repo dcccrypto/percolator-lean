@@ -1,7 +1,7 @@
 /**
  * The loss buffer at the end of a market, on the real programs: who gets the buffer's part of the fees when somebody resolves first (BE1), a buffer that losses have
  * brought down to one unit (BE2), shares that are given up while fees wait (BE3), a staker who asks to leave before anybody pays the fees out (BE4), the way out of a market that has ended (BE5), a creator's token account that is not theirs any more (BE6), and whoever was first in and leaves (BE7). With Core baf7946f, InsuranceModule 9c4d01fa and Launcher 3d3419e8 the rows
- * marked (red before) fail. The money of the vault is counted after every step.
+ * marked (red before) fail. The rows that say so count the vault's money (`conserved`).
  */
 import { PublicKey } from "@solana/web3.js";
 import { AuthorityType, createSetAuthorityInstruction } from "@solana/spl-token";
