@@ -1,0 +1,39 @@
+# The steps of docs/update-1.md on a validator of the runner, with a copy of the public devnet's accounts (companions/e2e/update1).
+name: update1-rehearsal
+on:
+  push:
+    branches: ['update1-rehearsal']
+permissions:
+  contents: read
+concurrency:
+  group: update1-rehearsal
+  cancel-in-progress: true
+jobs:
+  rehearse:
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci --no-audit --no-fund
+        working-directory: companions
+      - name: Core's record table
+        run: |
+          rev=$(sed -n 's/^  CORE_REV: //p' .github/workflows/companions.yml); git init -q "$RUNNER_TEMP/core"; git -C "$RUNNER_TEMP/core" fetch -q --depth 1 https://github.com/dcccrypto/percolator-lean "$rev"
+          git -C "$RUNNER_TEMP/core" checkout -q FETCH_HEAD; ls -l "$RUNNER_TEMP/core/Percolator/Records.lean"
+      - name: Agave 4.4.2 (pinned by sha256)
+        run: |
+          curl -sSfL --retry 5 -o "$RUNNER_TEMP/a.tar.bz2" https://github.com/anza-xyz/agave/releases/download/v4.4.2/solana-release-x86_64-unknown-linux-gnu.tar.bz2
+          echo "165d29fa81f8a0bce57c647124e38b3e0f1a03fedbb29c2d197df1a780467b1b  $RUNNER_TEMP/a.tar.bz2" | sha256sum -c -
+          mkdir "$RUNNER_TEMP/agave"; tar -xjf "$RUNNER_TEMP/a.tar.bz2" -C "$RUNNER_TEMP/agave"; echo "$RUNNER_TEMP/agave/solana-release/bin" >> "$GITHUB_PATH"
+      - name: Rehearsal
+        run: RECORDS_LEAN=$RUNNER_TEMP/core/Percolator/Records.lean companions/e2e/update1/rehearsal/run.sh companions/e2e/update1/rehearsal/live.json.gz "$RUNNER_TEMP/out"
+      - if: always()
+        run: cd "$RUNNER_TEMP/out" && rm -rf ledger copy && mkdir -p up && cp -r *.log *.json validator.out run/*.log run/*.txt up/ 2>/dev/null; true
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: rehearsal
+          path: ${{ runner.temp }}/out/up
