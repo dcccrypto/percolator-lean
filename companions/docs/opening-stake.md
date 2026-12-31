@@ -21,8 +21,9 @@ later has a receipt of its own and is not locked.
 
 So one notice frees both of the creator's stakes: his pool and this one. From the end of the notice on nobody opens a position against the
 pool (1057), and anybody may close the ones that are open (op 22 of the RiskController), while the market is active, its mark is within 1 % of the
-source and the pool can take the position over (`creator-lock.md`). A seat that is closed in Core already, by Core's own liquidation or in a wind-down, leaves
-its record in the RiskController: op 22 passes it by, and anybody clears it with op 6 (`SyncRec`), after Core ops 10 and 13 if units worth no contract are left (DUST, DOWN). So whoever keeps a position and keeps the price moving can delay the creator for as
+source and the pool can take the position over (`creator-lock.md`). A pool without the money for that leaves a long and a short seat open; op 23, from anybody, then closes
+what is too much for it against each other, and op 22 the rest (SMALL). A seat that is closed in Core already, by Core's own liquidation or in a wind-down, leaves
+its record in the RiskController: op 22 passes it by, and anybody clears it with op 6 (`SyncRec`), after Core op 10, then 13, if units worth no contract are left (DUST, DOWN). So whoever keeps a position and keeps the price moving can delay the creator for as
 long as he pays for that. Passing the price on is not enough any more.
 
 **Why not RESOLVED alone**, as in #126. Without bad debt a market is RESOLVED only after its price has stopped. While the token's price is posted, for a second
@@ -33,7 +34,7 @@ stands in a closed dex, where nobody trades without the pool (`closed-dex.md`).
 
 **Why Core's count as well.** When the price dies after the notice, the traders' positions can be cleared first and the pool's own stays open, with a loss
 that nobody has booked. If the pool owes more than it has, the buffer pays the winners, and the stake is part of the buffer. So the stake waits until the
-pool's side is closed too, which anybody can do (Core ops 10 and 12, or 13). In a running market the pool's side goes with the last seat; when that one went broke
+pool's side is closed too, which anybody can do (Core op 10, then 13; or op 12 alone if it owes more than it has). In a running market the pool's side goes with the last seat; when that one went broke
 units worth no contract can be left, and op 13 clears them (DUST). It is the count that Core itself asks for before it writes RESOLVED. After that
 nobody has a position left that the stake could pay for (`opening-stake-end.ts`, DOWN and OWES).
 
@@ -77,8 +78,8 @@ the RiskController.
 There is no instruction that changes or removes a lock, and no key that can, short of the program's upgrade key. A launch sends `Open` and an SPL Token `Approve` of exactly the
 stake with the transaction that makes the empty accounts.
 
-**Room.** The transaction that makes the market has 1,210 of 1,232 bytes with `Lock` in it (1,144 with today's deposit), and 28,000 to 53,000 units, by how
-many tries its addresses take. A wallet
+**Room.** The transaction that makes the market has 1,210 of 1,232 bytes with `Lock` in it (1,144 with today's deposit), and about 20,000 to 60,000 units: each try
+for one of its addresses costs 1,500. A wallet
 that adds instructions of its own does not fit into 22 bytes. Then `Lock` goes into a transaction of its own right after: the market's has 310
 bytes free, that one 558. Give `minShares` some room there: a stranger who deposits first and gives money to the
 buffer lowers the number, for about $0.001 a time. Below `minShares` the call is refused (510) and has to be sent with a new one; no money is lost. If it never comes, the market runs without a stake and `lockedStake` answers 0. (`openingstake.ts`, OS1 and OS8.)

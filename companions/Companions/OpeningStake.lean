@@ -259,7 +259,7 @@ def CLOCK : Pubkey := ⟨0xc974c71817d5a706, 0xb65e1d6998635628, 0x5c6d4b9ba3b85
   check (last <= (← word clock 32)) OErr.locked
   check ((← word risk RiskController.CfgOff.rcLong) == 0) OErr.holders
   check ((← word risk RiskController.CfgOff.rcShort) == 0) OErr.holders
-  -- no position at all is open in Core, the pool's own neither: in a wind-down it can stay open after the traders' are cleared, with a loss that the buffer has yet to pay. Anybody can close it (Core ops 10 and 12, or 13)
+  -- no position at all is open in Core, the pool's own neither: in a wind-down it can stay open after the traders' are cleared, with a loss that the buffer has yet to pay. Anybody can close it (Core op 10, then 13; or 12 alone if it owes more than it has)
   check ((← Percolator.Rec.Market.q.activeLegs mkt) == 0) OErr.holders
 
 /-- The stake is free: the market is RESOLVED, or its pool has ended and no position is open. -/

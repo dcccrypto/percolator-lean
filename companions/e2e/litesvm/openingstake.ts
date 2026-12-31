@@ -19,8 +19,10 @@ const lockIn = <T>(f: () => T): T => { shut(1); try { return f(); } finally { sh
 const paidBy = <T>(k: Keypair, f: () => T): T => { const was = W.payer; W.payer = k; try { return f(); } finally { W.payer = was; } };
 const status = (l: Launch) => Number(W.of(l.market.publicKey, "status")), buffer = (l: Launch) => W.of(l.market.publicKey, "buffer");
 
+/** a market of a user, as `Lock` takes it, and what this suite makes of it afterwards */
+const USERS = { maxMoveBps: 90n, imBps: 2000n, mmBps: 1000n, maxStaleness: 1500n }, TRADED = { maxMoveBps: 50n, imBps: 1000n, mmBps: 500n, maxStaleness: 600n };
 function plan(stake = STAKE, move = 90n) { // 90: a market of a user, the only one that `Lock` takes
-  const l = W.plan(A, 1, { maxMoveBps: move, imBps: 2000n, mmBps: 1000n, maxStaleness: 1500n }), c = l.creator, market = l.market.publicKey, receipt = Keypair.generate(), tok = W.token(c.publicKey, 1000n * U), [lock] = OS.deriveLock(os, market, c.publicKey);
+  const l = W.plan(A, 1, { ...USERS, maxMoveBps: move }), c = l.creator, market = l.market.publicKey, receipt = Keypair.generate(), tok = W.token(c.publicKey, 1000n * U), [lock] = OS.deriveLock(os, market, c.publicKey);
   const a = { market, creator: c.publicKey, pool: l.pool, receipt: receipt.publicKey, dex: W.dex, mint: W.mint, vault: W.vault, percolator: W.core, insuranceModule: W.insurance, controller: RC_ID };
   const accounts = [...W.accountIxs(l), W.createIx(receipt.publicKey, W.insurance, C.MODULE_INS_RECEIPT_SIZE, c.publicKey), OS.openLock(os, a), OS.approveLock(os, { ...a, sourceToken: tok, amount: stake })];
   const pool = C.insInitPool(W.insurance, { payer: c.publicKey, market, dex: W.dex, quoteMint: W.mint, percolatorProgram: W.core, cooldownSlots: W.pool.cooldown, withdrawDelaySlots: W.pool.delay, poolKind: 1 });
@@ -31,7 +33,7 @@ type Plan = ReturnType<typeof plan>;
 const S = (q: Plan) => [q.l.market, q.l.record, q.receipt, q.c];
 /** both transactions of a launch, sent by the creator, and the oracle after it */
 function launch(q = plan()) {
-  W.post(A, P); const first = paidBy(q.c, () => W.must([...budget, ...q.accounts], S(q))), second = lockIn(() => paidBy(q.c, () => W.must([...budget, W.launchIx(q.l), q.pool, q.put], S(q)))); W.markets.push(q.a.market); W.setMarket(q.a.market, { maxMoveBps: 50n, imBps: 1000n, mmBps: 500n, maxStaleness: 600n }); // the relay takes a Pyth feed, as this suite has one, only for other markets; opening-stake-end.ts runs on a user's own
+  W.post(A, P); const first = paidBy(q.c, () => W.must([...budget, ...q.accounts], S(q))), second = lockIn(() => paidBy(q.c, () => W.must([...budget, W.launchIx(q.l), q.pool, q.put], S(q)))); W.markets.push(q.a.market); W.setMarket(q.a.market, TRADED); // the relay takes a Pyth feed, as this suite has one, only for other markets; opening-stake-end.ts runs on a user's own
   W.set(q.l.oracleCfg.publicKey, Buffer.alloc(352), W.relay); W.must(W.oracleIx(q.l), [q.l.oracleCfg]); W.wait(1); return Object.assign(q, { first, second });
 }
 const locked = (q: Plan) => OS.lockedStake(os, { ...q.a, marketAccount: W.get(q.a.market), lockAccount: W.get(q.lock), receiptAccount: W.get(q.receipt.publicKey) });
@@ -67,7 +69,7 @@ check("OS1.sizes", q.first.bytes <= 1232 && q.second.bytes <= 1232, `accounts ${
 // ================================================================ while people trade
 stays("OS2.active", q); W.price(q.l, P); stays("OS2.active-with-a-price", q);
 W.refused("OS2.no-second-stake", q.put, [q.c, q.receipt], null); { const again = withKey(q.put, 3, Keypair.generate().publicKey), k = Keypair.generate(); again.keys[3].pubkey = k.publicKey; W.set(k.publicKey, Buffer.alloc(C.MODULE_INS_RECEIPT_SIZE), W.insurance);
-  W.must(OS.approveLock(os, { ...q.a, sourceToken: q.tok, amount: STAKE }), [q.c]); W.refused("OS2.not-with-another-receipt", again, [q.c, k], E.usedBefore); }
+  W.must(OS.approveLock(os, { ...q.a, sourceToken: q.tok, amount: STAKE }), [q.c]); W.setMarket(q.a.market, USERS); /* on the terms of the first one, so only the record stands in the way */ lockIn(() => W.refused("OS2.not-with-another-receipt", again, [q.c, k], E.usedBefore)); W.setMarket(q.a.market, TRADED); }
 W.refused("OS2.open-again", OS.openLock(os, q.a), [q.c], null);
 { // what he adds later has a receipt of its own and is not locked
   const tok = W.token(q.c.publicKey, 50n * U), mine = Keypair.generate(), own = { ...q.a, receipt: mine.publicKey, owner: q.c.publicKey, percolatorProgram: W.core };
