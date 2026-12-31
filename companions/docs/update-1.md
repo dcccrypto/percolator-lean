@@ -13,7 +13,7 @@ One update of five programs: #128 (Core, InsuranceModule), #129 (Launcher), #132
 | `feed_relay.so` | 73,864 | 74,592 | 728 |
 | `risk_controller.so` | 188,152 | 193,416 | 5,264 |
 
-2. **Fees.** Pay out (`Distribute`) every market with fees and stakers that runs or winds down. **Not the resolved ones:** the old Launcher sends their stakers' 16 % to the creator, for good. Our helper (`src/lean/saver/helper.ts` of the keeper) pays every market and has no switch for these: stop the whole process before step 1 and start it again after step 3. No pool and no seat needs it in that hour (the saver goes on); wishes to close that were asked for on the chain wait, or anybody sends op 16.
+2. **Fees.** Pay out (`Distribute`) every market with fees that runs or winds down and whose buffer pool has 20,000 shares or more. **Not the resolved ones, and none with 2,000 to 19,999 shares:** the old Launcher sends their stakers' 16 % to the creator, for good. Our helper (`src/lean/saver/helper.ts` of the keeper) pays every market and has no switch for these: stop the whole process before step 1 and start it again after step 3. No pool and no seat needs it in that hour (the saver goes on); wishes to close that were asked for on the chain wait, or anybody sends op 16.
 3. **Launches off, before step 1.** Close "create a market" in the app and open it when step 5 is checked: a pool that is made before step 5 can never be locked.
 4. **Steps 1 to 3 close together.** Until step 3 anybody, the creator too, can still resolve a market and pay it out with the old Launcher, as today.
 
@@ -23,7 +23,7 @@ One update of five programs: #128 (Core, InsuranceModule), #129 (Launcher), #132
 |---|---|---|---|
 | 1 | **Core** | the new Launcher needs it: on the old Core its payout in a resolved market with stakers is refused | the file of before, last of all |
 | 2 | **InsuranceModule** | | the file of before; not while a resolved market has requests open (below) |
-| 3 | **Launcher** | then pay out once in a running market, then all resolved ones | the file of before; not while resolved markets have fees (what comes back: below) |
+| 3 | **Launcher** | then pay out once in a running market, then all resolved ones and the pools with 2,000 to 19,999 shares | the file of before; not while resolved markets have fees (what comes back: below) |
 | 4 | **FeedRelay** | before the controller: it refuses the terms that drain a pool, or a trader who is closed | the file of before |
 | 5 | **RiskController** | from here on every new pool of a user's market is locked | the file of before **opens every locked pool**: it does not know the lock. Only while there is none |
 | 6 | order servers, then app, SDK, keeper, lists of file hashes | below | |
@@ -34,12 +34,12 @@ After each step compare the bytes on chain with `ci/rw-core-elfs.sha256` and `ci
 
 **Between two steps.** With 1 done and 3 not, a resolved market is paid out by the old Launcher as before: its stakers' 16 % go to the creator. With 3 done and 1 not, that payout is refused; nothing is lost while it waits, but a staker who leaves meanwhile leaves without his part. So keep the order, and do 1 to 3 close together.
 
-**After step 5 read every market of a user again, and every pool on one.** Closing the site keeps nobody from sending the instructions himself: until step 4 the old relay takes a liquidation fee of just over 90 %, a least margin of just over 99 % of a position (Core's own bounds), a base rate or a large smallest margin, and until step 5 the old controller makes an unlocked pool on it. Such a market runs on after the update (`InitRelay` and `InitRisk` look only once). On 30 Dec there was none among 134. Nobody can stop one that is there, or change its terms: Core never does. What we can do is keep others out of it:
-- **The site** does it today: it lists no market with a liquidation fee over 0.5 %, a least margin over 10 % or $0.001, a base rate or a limit over 5, and sends no opening in one (`app/lib/engine/addons/launcher/token-costs.ts` of percolator-launch; read, not run).
-- **The order servers** of today do not. With step 6 they sign no opening in a market with a liquidation fee over 1 %, a least margin over 10 % or $0.001, a base rate or a limit over 5; what they still sign there is an order marked reduce-only, which the program never lets open anything (`termsDrain` in `client/feedrelay.ts`, asked in `orders-server/server.ts`; scene `drains`). So an app has to mark its closes. Funding that does not fade, with no base rate, is no reason: 92 markets have it, and it moves at most 5 per 10,000 in 8 hours. An opening needs two of the three servers, so none lands there once two of them run this. Until then the site alone keeps people out. #133 changes the same file and has to keep the line.
+**After step 5 read every market of a user again, and every pool on one.** Closing the site keeps nobody from sending the instructions himself: until step 4 the old relay takes a liquidation fee of just over 90 %, a least margin of just over 99 % of a position (Core's own bounds), a base rate or a large smallest margin, and until step 5 the old controller makes an unlocked pool on it. Such a market runs on after the update (`InitRelay` and `InitRisk` look only once). On 30 Dec there was none among 134. Nobody can change its terms: Core never does. If its relay hangs on our root, new positions can be stopped on the chain: the feed's limit set to 0 (`LowerCap`) or the feed paused, which stops every market on that feed, or the relay halted, which stops this market's price as well. We keep that for a case of need. A relay of somebody else's program we cannot stop. What we can do first is keep others out of it:
+- **The site** does part of it: it lists no market with a liquidation fee over 0.5 %, a least margin over 10 % or $0.001, or a limit over 5, and sends no opening in one. **It does not see a base rate**: such a market is listed, and openings go out. At a standing price a trader with $1,900 took $19 from a pool of $10,000 in 7 days that way. (`marketCostsMore` and `costBlock` in `app/lib/engine/addons/launcher/token-costs.ts` of percolator-launch 845ee1c, run by the council of 31 Dec; which version the public site serves was not looked at.) With step 6 it has to ask `termsDrain` too. Not `userTermsOk` in its new form: that refuses the 92 markets whose funding does not fade as well, and whoever holds something there must still find them.
+- **The order servers** of today do not. With step 6 they sign no opening in a market with a liquidation fee over 1 %, a least margin over 10 % or $0.001, a base rate or a limit over 5; what they still sign there is an order marked reduce-only, which the program never lets open anything (`termsDrain` in `client/feedrelay.ts`, asked in `orders-server/server.ts`; scene `drains`). So an app has to mark its closes. Funding that does not fade, with no base rate, is no reason: 92 markets have it, and it moves at most 5 per 10,000 in 8 hours. An opening needs two of the three servers, so none lands there once two of them run this. Until then only the site keeps people out, and of a market with a base rate nobody does: so do the next point right after step 5, and once more before step 6. #133 changes the same file and has to keep the line.
 - **Whoever reads the markets after step 5** goes by the same function (`termsDrain`, and `lockOf` for the pool). If one is found: it stays off the site and out of the servers' list, and whoever holds a position in it is told to close.
 
-**What cannot be taken back:** a payout in a resolved market before step 3; a pool made before step 5 (never locked) or after it (locked); a notice.
+**What cannot be taken back:** a payout in a resolved market before step 3; a pool made on a user's market before step 5 (never locked) or after it (locked); a notice.
 
 ## Old bytes under new programs
 What somebody prepares today with the old programs is read tomorrow by the new ones. Every place where a new program reads bytes that an old one wrote and does something else with them than the old one did; places that are not named are read as before.
@@ -68,6 +68,7 @@ What somebody prepares today with the old programs is read tomorrow by the new o
 
 ## With step 6
 - **Order servers refuse an opening once the pool's end has come** (#133, not in #132) (`lockEnded(account, chain's clock)`), before they sign. The program refuses it too (1057), but then the server has paid for the transaction, and a server that counts refused orders against all wallets together can be shut for everybody by one wallet that sends such orders to one ended pool. They have to know 1057 as the pool's own answer.
+- **The site** asks `termsDrain` for every market of a user, for the list and for an opening ("After step 5"), and `onePool` before it shows the promise.
 - **App and SDK:** texts for 1056, 1057, 1058, and the new sense of 508 and 516 (`buffer-end.md`).
 - **Keeper:** the lists in `creator-lock.md` and `buffer-end.md`.
 
@@ -78,4 +79,4 @@ An error or event number means something only together with the program that sen
 |---|---|---|
 | 982 | FeedRelay and, with the same meaning, RiskController | PositionCustody, another meaning; not deployed with this set |
 | 1056, 1057, 1058 | RiskController: the lock | LongTailVault, other meanings, as 1040 to 1055 before; not deployed with this set |
-| event 173 | RiskController: notice | PushFeed: pausers. The two share 161 to 172 as well |
+| event 173 | RiskController: notice | PushFeed: pausers. The two also share 161, 162 and 169 to 172 |

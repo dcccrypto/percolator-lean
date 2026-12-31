@@ -5,9 +5,9 @@
   1. `lockGate_ok`, `nothing_leaves_before_the_end`: op 5 succeeds only if the pool is not locked or its end has come, whatever accounts it was given.
   2. `notice_ok`: op 24 needs the signature of the creator, a lock, and no end yet; it writes the end, 7 days of chain time from now, and nothing else.
      `old_pool_free`: a pool whose byte of the attested cap is under 128, which is every pool that an older program made, is not locked, whatever stands in its other bytes.
-  3. `initReportKey_ok`, `initLock_ok`, `born_locked`: InitRisk ends with the lock on a market of a user, and takes no report key that looks like one.
+  3. `initReportKey_ok`, `initLock_ok`, `born_locked`: InitRisk, step by step from its first state to its last, ends with the lock on a market of a user, and takes no report key that looks like one.
      `userPool_ok` (in `born_locked` too): who makes such a pool is who takes the money out, and the market has `GoodTerms`: no funding that goes on without trades. `userMarket_ok`: the relay asks for the same.
-  4. `only_closes_after_the_end`: after the end every fill that succeeds leaves the seat flat, or on its side and not larger.
+  4. `only_closes_after_the_end`: after the end the gate that every fill against the pool passes (`postFillGate`) succeeds only if the seat is flat, or on its side and not larger.
   5. `dueNow_before`, `dueNow_ok`, `duePx_ok`, `duePx_near`, `duePx_pays_at_most`: from the end on its price is at most 1 % from the mark, has no fee and never costs more than the seat has.
   6. `half_is_carried`: a pool can carry a side that is worth half of its money.
   7. `lockGate_free`, `openEnded_free`, `pastEnd_free`, `closeOne_before`: a pool without a lock is served as before, and so is op 22 on every pool before its end.
@@ -313,11 +313,11 @@ theorem canonBump_above {tag : UInt32} {k1 k2 pid ex : Ptr} {err b : UInt64} {s 
     writeU64_mem_outside _ _ _ _ (by omega) (by omega), writeU64_mem_outside _ _ _ _ (by omega) (by omega), writeU64_mem_outside _ _ _ _ (by omega) (by omega),
     writeU32_mem_outside _ _ _ _ (by omega) (by omega)]
 
-/-- **Op 24, for every input.** It succeeds only with the signature of the account from whose key the pool's address comes (with the market in the pool), only on a pool that is locked and
+/-- **Op 24, for every input.** It succeeds only with the signature of the account from whose key the pool's address comes (with the market in the pool, under this program: `pid` of the instruction), only on a pool that is locked and
     has no end, and then the end is 7 days of chain time from now, the lock stands, and no other byte of any account has changed. -/
 theorem notice_ok {input : Ptr} {s t : SvmState} (h : handleNotice input s = .ok () t)
     (hsp : 104 ≤ s.stackSp.toNat) (hlo : s.stackSp.toNat ≤ input.toNat) (hhi : input.toNat + 1000 ≤ 2 ^ 64) :
-    (∃ creator pid b u, AccountView.nextCursor (Input.firstAccount input) s = .ok creator s ∧ s.readU8 (creator + ABI.accIsSignerOffset) ≠ 0 ∧
+    (∃ creator n ix pid b u, Input.parseIxOnly input s = .ok (n, Input.firstAccount input, ix, pid) s ∧ AccountView.nextCursor (Input.firstAccount input) s = .ok creator s ∧ s.readU8 (creator + ABI.accIsSignerOffset) ≠ 0 ∧
       canonBump TAG_CFG (cfgOf input + CfgOff.market) (AccountView.keyPtr creator) pid (AccountView.keyPtr (Input.firstAccount input)) RErr.unauthorized s = .ok b u) ∧
     Locked s (cfgOf input) ∧ endOf s (cfgOf input) = NEVER ∧
     Locked t (cfgOf input) ∧ (endOf t (cfgOf input)).toNat = s.unixTimestamp.toNat + 604800 ∧
@@ -357,7 +357,7 @@ theorem notice_ok {input : Ptr} {s t : SvmState} (h : handleNotice input s = .ok
   have en : endOf t (cfgOf input) = ts + NOTICE_SECS := by unfold endOf; rw [m, e3, rd_self]
   have ent : (endOf t (cfgOf input)).toNat = s.unixTimestamp.toNat + 604800 := by
     rw [en, UInt64.toNat_add, show NOTICE_SECS.toNat = 604800 from rfl, ← ets']; omega
-  refine ⟨⟨creator, pid, bump, s1, hcr, by simpa using sig, h1⟩, (ab.locked a b).mp l, by rw [← ab.endOf a b]; exact nev, ?_, ent, fun x hx hout => ?_⟩
+  refine ⟨⟨creator, n, ix, pid, bump, s1, by rw [← er]; rw [e0] at h0; exact h0, hcr, by simpa using sig, h1⟩, (ab.locked a b).mp l, by rw [← ab.endOf a b]; exact nev, ?_, ent, fun x hx hout => ?_⟩
   · have o6 := at6 b
     have m8 : t.readU8 (cfgOf input + CfgOff.attMaxTier) = s3.readU8 (cfgOf input + CfgOff.attMaxTier) := by show t.mem _ = s3.mem _; rw [e4]
     unfold Locked Marked
@@ -415,8 +415,8 @@ theorem initLock_ok {m c : Ptr} {s t : SvmState} (h : initLock m c s = .ok () t)
     · rw [MemBytes.readU64_writeU64_disj _ _ _ _ (by omega) (by omega) (by omega), MemBytes.readU64_writeU64_disj _ _ _ _ (by omega) (by omega) (by omega),
         MemBytes.readU64_writeU64_disj _ _ _ _ (by omega) (by omega) (by omega), rd_self]
 
-/-- The terms of a user's market that keep its pool while the price stands still: the least margin is at most $0.001, and funding has no base rate, is at most 5 per 10,000 in 8 hours and fades
-    within 3,600 slots, or there is none. And what a trader who is closed can lose: the liquidation fee is at most 1 % of the position, the least margin at most 10 %. -/
+/-- The terms of a user's market that keep its pool while the price stands still: the least margin is at most $0.001, and funding has no base rate, is at most 5 per 10,000 in 8 hours and has a decay
+    of 1 to 3,600 slots, or there is none. And what a trader who is closed can lose: the liquidation fee is at most 1 % of the position, the least margin at most 10 %. -/
 abbrev GoodTerms (s : SvmState) (m : Ptr) : Prop :=
   (s.readU64 (m + MktOff.liqFeeBps)).toNat ≤ 100 ∧ (s.readU64 (m + MktOff.mmBps)).toNat ≤ 1000 ∧ (s.readU64 (m + MktOff.minMm)).toNat ≤ 1000 ∧ ((s.readU64 (m + MktOff.fundingCfg) >>> 32) &&& 0xFFFF).toNat ≤ 5 ∧
     (s.readU64 (m + MktOff.fundingCfg) = 0 ∨
@@ -478,44 +478,155 @@ theorem userPool_ok {m : Ptr} {dex payer : AccountView} {lpAuth : Ptr} {s t : Sv
     obtain ⟨e, r⟩ := (require_ok_iff ..).mp h2
     exact ⟨r, fun _ => ⟨by simpa using e, good⟩⟩
 
-set_option maxHeartbeats 1000000 in
-/-- **Op 0, for every input.** The last thing that InitRisk does is `initLock`, on this pool and on the market of account 4: if that is a market of a user, the pool ends up locked and without an
-    end. The report key that came with the instruction did not look like a lock, and the pool has one owner (`userPool_ok`), account 2, the payer, and a market with `GoodTerms`. -/
+instance (a : AccountView) : SvmPeel.PureOp (requireFunded a) := by unfold requireFunded; infer_instance
+instance (p : Ptr) : SvmPeel.PureOp (OldKernels.pubkeyIsZero p) := by unfold OldKernels.pubkeyIsZero; infer_instance
+instance (a b : UInt64) : SvmPeel.PureOp (userSpread a b) := by unfold userSpread; infer_instance
+
+/-- Account `b` is the one after `a` in the accounts of the instruction, as they stand in `s`. -/
+def Next (s : SvmState) (a b : AccountView) : Prop := AccountView.nextCursor a s = .ok b s
+
+/-- What InitRisk writes into the pool's account before it takes the report key. The text of `handleInit`. -/
+def initHead (percProg dex mkt lpPfl : AccountView) (ix : LeanSVM.ByteSlice) (cData : Ptr) (bump vm am : UInt8) : SolanaM Unit := do
+  CPI.zeroWords cData 0 (CfgOff.size >>> 3)
+  storeU32 cData CfgOff.magic MAGIC_RCFG
+  storeU8  cData CfgOff.bump bump
+  storeU8  cData CfgOff.venueMode vm
+  storeU8  cData CfgOff.attMaxTier am
+  storeU8  cData CfgOff.version CFG_ORDERS
+  pubkeyCopy (cData + CfgOff.percProg) (AccountView.keyPtr percProg)
+  pubkeyCopy (cData + CfgOff.dex)      (AccountView.keyPtr dex)
+  pubkeyCopy (cData + CfgOff.market)   (AccountView.keyPtr mkt)
+  pubkeyCopy (cData + CfgOff.lpPfl)    (AccountView.keyPtr lpPfl)
+  pubkeyCopy (cData + CfgOff.riskAuth) (ix.ptr + 128)
+  pubkeyCopy (cData + CfgOff.lpAuth)   (ix.ptr + 160)
+
+/-- What InitRisk does after it took the report key: the numbers of the pool, the event, and last the lock. The text of `handleInit`. -/
+def initRest (ix : LeanSVM.ByteSlice) (mData cData : Ptr) (lam kink util spread launch lTier t0 t1 t2 l1 l2 l3 ep now pad : UInt64) : SolanaM Unit := do
+  storeU64 cData CfgOff.marketId (← loadU64 mData MktOff.marketId)
+  storeU64 cData CfgOff.lambdaBps lam
+  storeU64 cData CfgOff.kinkBps kink
+  storeU64 cData CfgOff.utilMaxBps util
+  storeU64 cData CfgOff.spreadBps spread
+  storeU64 cData CfgOff.lLaunch launch
+  storeU64 cData CfgOff.lTier lTier
+  storeU64 cData CfgOff.thr0 t0
+  storeU64 cData CfgOff.thr1 t1
+  storeU64 cData CfgOff.thr2 t2
+  storeU64 cData CfgOff.lev1 l1
+  storeU64 cData CfgOff.lev2 l2
+  storeU64 cData CfgOff.lev3 l3
+  storeU64 cData CfgOff.epochSlots ep
+  storeU64 cData CfgOff.minAgeSlots (← loadU64 ix.ptr 104)
+  storeU64 cData CfgOff.t0Slot now
+  storeU64 cData CfgOff.ceilX100 launch
+  storeU64 cData CfgOff.ceilSlot now
+  storeU64 cData CfgOff.bufferSeen (← loadU64 mData MktOff.buffer)
+  storeU64 cData CfgOff.reportTtl (← loadU64 ix.ptr 112)
+  storeU64 cData CfgOff.nFloorAtoms (← loadU64 ix.ptr 120)
+  storeU64 cData CfgOff.lastTarget launch
+  storeU64 cData CfgOff.padBps pad
+  log64 EVT_INIT now lTier launch lam
+  initLock mData cData
+
+/-- The last step of `initRest` is the lock. -/
+theorem initRest_ok {ix : LeanSVM.ByteSlice} {m c : Ptr} {lam kink util spread launch lTier t0 t1 t2 l1 l2 l3 ep now pad : UInt64} {s t : SvmState}
+    (h : initRest ix m c lam kink util spread launch lTier t0 t1 t2 l1 l2 l3 ep now pad s = .ok () t) : ∃ s1, initLock m c s1 = .ok () t := by
+  unfold initRest at h
+  generalize initLock = lockF at h ⊢
+  repeat with_reducible (have h2 := (bind_ok_iff ..).mp h; clear h; obtain ⟨_, _, _, h⟩ := h2)
+  exact ⟨_, h⟩
+
+set_option maxHeartbeats 2000000 in
+/-- **Op 0, for every input: every run of InitRisk that succeeds, from its first state `s` to its last state `t`.** The accounts are those of the instruction, in order: the pool, the payer, Core, the
+    dex, the market, the pool's Core account, its signer. **If the market is one of a user in the last state, the pool is locked in it, without an end.** The payer has signed. Between `s` and `t` the run goes through the three checks of
+    addresses (`u1`, `u2`, `u3`) to `userPool`, which runs in `u3`: on a user's market the `lpAuth` of the instruction (byte 160) is the payer, and the market has `GoodTerms` (`userPool_ok`). Then Core
+    makes the pool's account (`u4`), the clock is read (`u5`), and after `initHead` (`u6`) the report key of the instruction (byte 192) is taken, only if it does not look like a lock (`u7`). -/
 theorem born_locked {input : Ptr} {s t : SvmState} (h : handleInit input s = .ok () t) (hhi : input.toNat + 1000 ≤ 2 ^ 64) :
-    ∃ a1 a2 a3 mkt s1, AccountView.nextCursor (Input.firstAccount input) s = .ok a1 s ∧ AccountView.nextCursor a1 s = .ok a2 s ∧
-      AccountView.nextCursor a2 s = .ok a3 s ∧ AccountView.nextCursor a3 s = .ok mkt s ∧
-      initLock (AccountView.dataPtr mkt) (cfgOf input) s1 = .ok () t ∧
-      (s1.readU64 (AccountView.dataPtr mkt + MktOff.maxMoveBps) = USER_MOVE_BPS → Locked t (cfgOf input) ∧ endOf t (cfgOf input) = NEVER) ∧
-      (∃ key s2, ¬ Marked s2 key ∧ ∃ s3, initReportKey (AccountView.dataPtr mkt) (cfgOf input) key s2 = .ok () s3) ∧
-      ∃ lpAuth s4, userPool (AccountView.dataPtr mkt) a3 a1 lpAuth s4 = .ok () s4 ∧
-        (s4.readU64 (AccountView.dataPtr mkt + MktOff.maxMoveBps) = USER_MOVE_BPS → readPubkey s4 lpAuth = readPubkey s4 (AccountView.keyPtr a1) ∧ GoodTerms s4 (AccountView.dataPtr mkt)) := by
+    ∃ n ix progId payer percProg dex mkt lpPfl rcPda,
+      Input.parseIxOnly input s = .ok (n, Input.firstAccount input, ix, progId) s ∧
+      (Next s (Input.firstAccount input) payer ∧ Next s payer percProg ∧ Next s percProg dex ∧ Next s dex mkt ∧ Next s mkt lpPfl ∧ Next s lpPfl rcPda) ∧
+      (t.readU64 (AccountView.dataPtr mkt + MktOff.maxMoveBps) = USER_MOVE_BPS → Locked t (cfgOf input) ∧ endOf t (cfgOf input) = NEVER) ∧
+      AccountView.isSigner payer s = .ok true s ∧
+      ∃ isRecip b0 bump u1 u2 u3, pubkeyEq (AccountView.dataPtr mkt + MktOff.rewardRecipient) (AccountView.keyPtr payer) s = .ok isRecip s ∧ recAuthority n isRecip rcPda mkt payer s = .ok () u1 ∧
+        canonBump TAG_CFG (AccountView.keyPtr mkt) (AccountView.keyPtr payer) progId (AccountView.keyPtr (Input.firstAccount input)) RErr.badPda u1 = .ok b0 u2 ∧ loadU8 ix.ptr 1 u2 = .ok bump u2 ∧
+        verifyPda3 TAG_RC (AccountView.keyPtr (Input.firstAccount input)) bump progId (AccountView.keyPtr rcPda) RErr.badPda u2 = .ok () u3 ∧
+        userPool (AccountView.dataPtr mkt) dex payer (ix.ptr + 160) u3 = .ok () u3 ∧
+        (u3.readU64 (AccountView.dataPtr mkt + MktOff.maxMoveBps) = USER_MOVE_BPS →
+          readPubkey u3 (ix.ptr + 160) = readPubkey u3 (AccountView.keyPtr payer) ∧ GoodTerms u3 (AccountView.dataPtr mkt)) ∧
+      ∃ vm am now u4 u5 u6 u7, cpiInitPortfolio percProg dex lpPfl rcPda (AccountView.keyPtr (Input.firstAccount input)) progId bump u3 = .ok () u4 ∧
+        OldKernels.getClockSlot u4 = .ok now u5 ∧ initHead percProg dex mkt lpPfl ix (cfgOf input) bump vm am u5 = .ok () u6 ∧
+        ¬ Marked u6 (ix.ptr + 192) ∧ initReportKey (AccountView.dataPtr mkt) (cfgOf input) (ix.ptr + 192) u6 = .ok () u7 ∧
+        ∃ lam kink util spread launch lTier t0 t1 t2 l1 l2 l3 ep pad,
+          initRest ix (AccountView.dataPtr mkt) (cfgOf input) lam kink util spread launch lTier t0 t1 t2 l1 l2 l3 ep now pad u7 = .ok () t := by
   have e := cfgOf_nat hhi
   have b : (cfgOf input).toNat + 472 ≤ 2 ^ 64 := by omega
   unfold handleInit at h
-  obtain ⟨⟨n, rcfg, ix, pid⟩, s0, h0, h⟩ := (bind_ok_iff ..).mp h
-  obtain ⟨e0, er⟩ := parse_ok h0
-  dsimp only at h er
-  rw [e0, er] at h
-  obtain ⟨-, h⟩ := SvmPeel.bind_require_ok h
-  obtain ⟨a1, c1, h⟩ := SvmPeel.bind_pureM_ok h
-  obtain ⟨a2, c2, h⟩ := SvmPeel.bind_pureM_ok h
-  obtain ⟨a3, c3, h⟩ := SvmPeel.bind_pureM_ok h
-  obtain ⟨mkt, c4, h⟩ := SvmPeel.bind_pureM_ok h
-  suffices x_ : (∃ s1, initLock (AccountView.dataPtr mkt) (cfgOf input) s1 = .ok () t) ∧
-      (∃ key s2 s3, initReportKey (AccountView.dataPtr mkt) (cfgOf input) key s2 = .ok () s3) ∧
-      ∃ lpAuth s4 s5, userPool (AccountView.dataPtr mkt) a3 a1 lpAuth s4 = .ok () s5 by
-    obtain ⟨⟨s1, l⟩, ⟨key, s2, s3, k⟩, q, s4, s5, o⟩ := x_
-    obtain ⟨e5, one⟩ := userPool_ok o
-    exact ⟨a1, a2, a3, mkt, s1, c1, c2, c3, c4, l, (initLock_ok l b).1, ⟨key, s2, initReportKey_ok k, s3, k⟩, q, s4, by rw [e5] at o; exact o, one⟩
-  clear c1 c2 c3 c4 h0 e0 er
-  generalize initLock = lockF at h ⊢
-  generalize initReportKey = keyF at h ⊢
-  generalize userPool = poolF at h ⊢
-  repeat any_goals first
-    | with_reducible (have h2 := (bind_ok_iff ..).mp h; clear h; obtain ⟨_, _, _, h⟩ := h2)
-    | split at h
+  have h2 := SvmPeel.bind_pureM_ok h; clear h; obtain ⟨⟨n, rcfg, ix, progId⟩, h0, h⟩ := h2
+  have er : rcfg = Input.firstAccount input := (parse_ok h0).2
+  try dsimp only at h
+  subst er
+  replace h := (SvmPeel.bind_require_ok h).2
+  have h2 := SvmPeel.bind_pureM_ok h; clear h; obtain ⟨payer, c1, h⟩ := h2
+  have h2 := SvmPeel.bind_pureM_ok h; clear h; obtain ⟨percProg, c2, h⟩ := h2
+  have h2 := SvmPeel.bind_pureM_ok h; clear h; obtain ⟨dex, c3, h⟩ := h2
+  have h2 := SvmPeel.bind_pureM_ok h; clear h; obtain ⟨mkt, c4, h⟩ := h2
+  have h2 := SvmPeel.bind_pureM_ok h; clear h; obtain ⟨lpPfl, c5, h⟩ := h2
+  have h2 := SvmPeel.bind_pureM_ok h; clear h; obtain ⟨rcPda, c6, h⟩ := h2
+  refine ⟨n, ix, progId, payer, percProg, dex, mkt, lpPfl, rcPda, h0, ⟨c1, c2, c3, c4, c5, c6⟩, ?_⟩
+  clear h0 c1 c2 c3 c4 c5 c6
+  repeat first
+    | with_reducible (have h2 := SvmPeel.bind_pureM_ok h; clear h; obtain ⟨_, _, h⟩ := h2)
     | dsimp only at h
-  all_goals exact ⟨⟨_, h⟩, ⟨_, _, _, by assumption⟩, _, _, _, by assumption⟩
+  have sig : AccountView.isSigner payer s = .ok true s := by
+    obtain ⟨b, e, hb, hr⟩ : ∃ b e, AccountView.isSigner payer s = .ok b s ∧ SolanaM.require b e s = .ok () s := ⟨_, _, by assumption, by assumption⟩
+    cases ((require_ok_iff ..).mp hr).1
+    exact hb
+  have h2 := (bind_ok_iff ..).mp h; clear h; obtain ⟨⟨⟩, u1, r1, h⟩ := h2
+  have h2 := (bind_ok_iff ..).mp h; clear h; obtain ⟨b0, u2, r2, h⟩ := h2
+  try dsimp only at h
+  have h2 := SvmPeel.bind_pureM_ok h; clear h; obtain ⟨bump, hbump, h⟩ := h2
+  repeat first
+    | with_reducible (have h2 := SvmPeel.bind_pureM_ok h; clear h; obtain ⟨_, -, h⟩ := h2)
+    | dsimp only at h
+  have h2 := (bind_ok_iff ..).mp h; clear h; obtain ⟨⟨⟩, u3, r3, h⟩ := h2
+  repeat first
+    | with_reducible (have h2 := SvmPeel.bind_pureM_ok h; clear h; obtain ⟨_, -, h⟩ := h2)
+    | dsimp only at h
+  have h2 := (bind_ok_iff ..).mp h; clear h; obtain ⟨⟨⟩, v3, r4, h⟩ := h2
+  obtain ⟨e4, one⟩ := userPool_ok r4
+  subst e4
+  have h2 := (bind_ok_iff ..).mp h; clear h; obtain ⟨⟨⟩, u4, r5, h⟩ := h2
+  repeat first
+    | with_reducible (have h2 := SvmPeel.bind_pureM_ok h; clear h; obtain ⟨_, -, h⟩ := h2)
+    | dsimp only at h
+  have h2 := (bind_ok_iff ..).mp h; clear h; obtain ⟨now, u5, r6, h⟩ := h2
+  suffices x : ∃ vm am u6 u7, initHead percProg dex mkt lpPfl ix (cfgOf input) bump vm am u5 = .ok () u6 ∧ initReportKey (AccountView.dataPtr mkt) (cfgOf input) (ix.ptr + 192) u6 = .ok () u7 ∧
+      ∃ lam kink util spread launch lTier t0 t1 t2 l1 l2 l3 ep pad,
+        initRest ix (AccountView.dataPtr mkt) (cfgOf input) lam kink util spread launch lTier t0 t1 t2 l1 l2 l3 ep now pad u7 = .ok () t by
+    obtain ⟨vm, am, u6, u7, a1, a2, a3⟩ := x
+    refine ⟨?_, sig, _, _, _, u1, u2, v3, by assumption, r1, r2, hbump, r3, r4, one, vm, am, now, u4, u5, u6, u7, r5, r6, a1, initReportKey_ok a2, a2, a3⟩
+    intro user
+    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, a3⟩ := a3
+    obtain ⟨s1, l⟩ := initRest_ok a3
+    obtain ⟨yes, no⟩ := initLock_ok l b
+    by_cases q : s1.readU64 (AccountView.dataPtr mkt + MktOff.maxMoveBps) = USER_MOVE_BPS
+    · exact yes q
+    · rw [no q] at user; exact absurd user q
+  clear r1 r2 r3 r4 r5 r6 one
+  try dsimp only at h
+  unfold cfgOf
+  generalize initReportKey = keyF at h ⊢
+  iterate 12 with_reducible (have h2 := (bind_ok_iff ..).mp h; clear h; obtain ⟨⟨⟩, _, _, h⟩ := h2)
+  have h2 := (bind_ok_iff ..).mp h; clear h; obtain ⟨⟨⟩, u7, a2, h⟩ := h2
+  have rest : ∃ lam kink util spread launch lTier t0 t1 t2 l1 l2 l3 ep pad, initRest ix (AccountView.dataPtr mkt) (AccountView.dataPtr (Input.firstAccount input)) lam kink util spread launch lTier t0 t1 t2 l1 l2 l3 ep now pad u7 = .ok () t :=
+    ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, by unfold initRest; exact h⟩
+  clear h
+  exact ⟨_, _, _, u7, by
+    unfold initHead
+    repeat with_reducible first
+      | assumption
+      | exact (bind_ok_iff ..).mpr ⟨(), _, by assumption, by assumption⟩
+      | refine (bind_ok_iff ..).mpr ⟨(), _, by assumption, ?_⟩, a2, rest⟩
 
 /-! ### 4. Nobody opens after the end -/
 
@@ -568,14 +679,15 @@ private theorem or_zero_left {a b : UInt64} (h : a ||| b = 0) : a = 0 := by
   rw [UInt64.toNat_or, show (0 : UInt64).toNat = 0 from rfl] at h
   exact UInt64.toNat_inj.mp (Nat.le_zero.mp (h ▸ Nat.left_le_or))
 
-/-- **No successful fill opens anything from the end on.** Every fill of every op passes `postFillGate`; `s2` is the state right after `pfgRec` has split what the fill did. -/
+/-- **No successful fill opens anything from the end on.** Every fill against the pool passes `postFillGate` (op 23 trades two seats with each other and tells Core that both only close). It starts in `s`, right after the fill; `s1` is the state after its first step, `pfgLp`,
+    and `s2` after its second, `pfgRec`, which has split what the fill did. -/
 theorem no_opening_after_the_end {c m lp td sim : Ptr} {s t : SvmState} (h : postFillGate c m lp td sim s = .ok () t) :
-    ∃ s1 s2, pfgRec c td sim s1 = .ok () s2 ∧
+    ∃ s1 s2, pfgLp m lp sim s = .ok () s1 ∧ pfgRec c td sim s1 = .ok () s2 ∧
       (s2.stackSp.toNat ≤ c.toNat → c.toNat + 472 ≤ 2 ^ 64 → Ended s2 c s2.unixTimestamp → s2.readU64 (sim + Sim.opening) = 0) := by
   unfold postFillGate at h
-  obtain ⟨⟨⟩, s1, -, h⟩ := (bind_ok_iff ..).mp h
+  obtain ⟨⟨⟩, s1, h1, h⟩ := (bind_ok_iff ..).mp h
   obtain ⟨⟨⟩, s2, h2, h⟩ := (bind_ok_iff ..).mp h
-  refine ⟨s1, s2, h2, fun hc hw en => ?_⟩
+  refine ⟨s1, s2, h1, h2, fun hc hw en => ?_⟩
   replace h := SvmPeel.bind_loadU64_ok h
   replace h := SvmPeel.bind_loadU64_ok h
   replace h := SvmPeel.bind_loadU64_ok h
@@ -657,15 +769,15 @@ theorem pfgRec_ok {c td sim : Ptr} {s t : SvmState} (h : pfgRec c td sim s = .ok
     MemBytes.readU64_writeU64_disj _ _ _ _ (by omega) (by omega) (by omega), MemBytes.readU64_writeU64_disj _ _ _ _ (by omega) (by omega) (by omega), rd_self]
   rfl
 
-/-- **After every fill that succeeds from the end on, the seat is flat, or on its side and not larger than before**: `s1` is a state after the fill, in which `taL`, `taR` are read from the
+/-- **After every fill that succeeds from the end on, the seat is flat, or on its side and not larger than before**: `s` is the state right after the fill, `s1` the one after the gate's first step (`pfgLp`), in which `taL`, `taR` are read from the
     seat's own account, and side and size before the fill from `sim`. -/
 theorem only_closes_after_the_end {c m lp td sim : Ptr} {s t : SvmState} (h : postFillGate c m lp td sim s = .ok () t) (hs : sim.toNat + 256 ≤ 2 ^ 64) :
-    ∃ s1 s2 taL taR, legLong td (s1.readU64 (sim + Sim.mid)) s1 = .ok taL s1 ∧ legRawMag td (s1.readU64 (sim + Sim.mid)) s1 = .ok taR s1 ∧ pfgRec c td sim s1 = .ok () s2 ∧
+    ∃ s1 s2 taL taR, pfgLp m lp sim s = .ok () s1 ∧ legLong td (s1.readU64 (sim + Sim.mid)) s1 = .ok taL s1 ∧ legRawMag td (s1.readU64 (sim + Sim.mid)) s1 = .ok taR s1 ∧ pfgRec c td sim s1 = .ok () s2 ∧
       (s2.stackSp.toNat ≤ c.toNat → c.toNat + 472 ≤ 2 ^ 64 → Ended s2 c s2.unixTimestamp →
         taR = 0 ∨ (s1.readU64 (sim + Sim.tbR) ≠ 0 ∧ taL = (s1.readU8 (sim + Sim.tbL) == 1) ∧ taR.toNat ≤ (s1.readU64 (sim + Sim.tbR)).toNat)) := by
-  obtain ⟨s1, s2, r, no⟩ := no_opening_after_the_end h
+  obtain ⟨s1, s2, r0, r, no⟩ := no_opening_after_the_end h
   obtain ⟨taL, taR, l1, l2, e⟩ := pfgRec_ok r hs
-  exact ⟨s1, s2, taL, taR, l1, l2, r, fun hc hw en => openPart_zero (e ▸ no hc hw en)⟩
+  exact ⟨s1, s2, taL, taR, r0, l1, l2, r, fun hc hw en => openPart_zero (e ▸ no hc hw en)⟩
 
 /-! ### 5. Op 22 -/
 

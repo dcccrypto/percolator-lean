@@ -1,4 +1,4 @@
-/** Ways round the creator's lock (docs/creator-lock.md, "What it does not promise"), on real programs in the local simulator: funding that pays for ever, two keys for one pool, a least margin that keeps the last
+/** Ways round the creator's lock (docs/creator-lock.md, "What the lock promises, and what not"), on real programs in the local simulator: funding that pays for ever, two keys for one pool, a least margin that keeps the last
  *  seats in, and what a trader can win from a locked pool in the seven days. Rows marked RED fail on the files of before. PARTS=FUNDING,KEYS runs only those parts. */
 import { Keypair, PublicKey } from "@solana/web3.js";
 // @ts-ignore a directory chosen by run.sh

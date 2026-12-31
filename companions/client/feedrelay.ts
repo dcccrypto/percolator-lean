@@ -119,7 +119,7 @@ export const userTermsOk = (t: Terms): boolean =>
   // no funding, or one that only trades set (no base rate) and that fades
   (t.fundingCfg === 0n || ((t.fundingCfg & 0xffffn) === 0n && t.fundingCfg >> 48n >= 1n && t.fundingCfg >> 48n <= USER_MARKET.maxFade));
 /** Terms of a user's market that drain its pool or a trader who is closed. The programs take none any more, but one that was made by hand before the first update runs on (docs/update-1.md, "After step 5"): nobody
- *  should sign an opening there. Funding that does not fade is not among them: 92 markets of 30 Dec have it, with no base rate and at most 5. */
+ *  should sign an opening there. Funding that does not fade, with no base rate and at most 5, is left out on purpose: it can take money from a pool, but slowly (at most 0.15 % a day of what the pool holds), and 92 markets of 30 Dec have it. */
 export const termsDrain = (t: Terms): boolean => t.maxMoveBps === USER_MARKET.maxMoveBps && (t.liqFeeBps > USER_MARKET.maxLiqFeeBps || t.mmBps > USER_MARKET.maxMmBps || t.minMm > USER_MARKET.maxMinMm ||
   (t.fundingCfg & 0xffffn) !== 0n || ((t.fundingCfg >> 32n) & 0xffffn) > USER_MARKET.maxFund8hBps);
 /** The largest `maxOi` (contract atoms) that a market may have at the feed's limited price and cap. */
