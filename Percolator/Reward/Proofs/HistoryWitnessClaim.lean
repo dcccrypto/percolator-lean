@@ -251,7 +251,8 @@ theorem claiming (vault : ∀ seeds, DslPdaQuery.pdaMatchesBytes seeds wPid abiV
   refine ⟨claim, rfl, rfl, rfl, rfl, rfl, state.backed, reward, state.alone, isEpoch, settled, isReceipt, pays, ok,
     step, ?_, ⟨_, bidderKept, sum⟩, frame⟩
   exact
-    { path := path, time := time, bump := state.bump,
+    { path := path, time := time
+      bump := by simpa only [cfg₄] using state.bump
       sized := sized_of configIs epochIs vaultNow (state.escrow_.same (others _ (by simp)))
         (state.source_.same (others _ (by simp))) quoteNow fun k listed => by
         simp only [List.mem_cons, List.not_mem_nil, or_false] at listed

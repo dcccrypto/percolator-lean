@@ -200,7 +200,8 @@ theorem settling (vault : ∀ seeds, DslPdaQuery.pdaMatchesBytes seeds wPid abiV
   refine ⟨settle, rfl, rfl, reward, state.alone, isEpoch, open_, by rw [recordNow]; rfl, active, quoted, over, ok,
     settle.config.after.rate, ?_, frame⟩
   exact
-    { path := path, time := time, bump := state.bump,
+    { path := path, time := time
+      bump := by simpa only [cfg₄] using state.bump
       sized := sized_of configIs epochIs vaultNow escrowNow sourceNow quoteNow fun k listed => by
         simp only [List.mem_cons, List.not_mem_nil, or_false] at listed
         rcases listed with rfl | rfl | rfl | rfl | rfl
