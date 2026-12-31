@@ -3,7 +3,7 @@ import { Keypair, VersionedTransaction } from "@solana/web3.js";
 import { ed25519 } from "@noble/curves/ed25519";
 import * as ord from "../client/orders.js";
 import { settle } from "../core2/math.js";
-import { accept, Addresses, Answers, big, capOf, check, coSign, fillTx, gone, greeting, idOf, jobId, logId, saidId, saidOf, KEEP_MS, LEADERS_DOING, Leaning, LIVE_MS, MONEY, moneyIn, No, off, Partners, Places, REFUSED, signedBy, sigOf, Slots, Spoilt, STALE, Waits, terms, tickOf, UNLIKE, WRONG, type Fill, type Market, type Signed } from "../orders-server/rules.js";
+import { accept, Addresses, Answers, big, capOf, check, clockMatchesPeers, clockSkewedFromPeers, coSign, fillTx, gone, greeting, idOf, jobId, logId, saidId, saidOf, KEEP_MS, LEADERS_DOING, Leaning, LIVE_MS, MONEY, moneyIn, No, off, Partners, Places, REFUSED, signedBy, sigOf, Slots, Spoilt, STALE, startClockProblem, TIME_ALARM, TIME_CHAIN_START, TIME_OFF, TIME_START, Waits, terms, tickOf, UNLIKE, WRONG, type Fill, type Market, type Signed } from "../orders-server/rules.js";
 
 let good = 0, bad = 0; const ok = (n: string, x: boolean) => { x ? good++ : (bad++, console.log(`FAIL ${n}`)); };
 const code = (f: () => unknown) => { try { f(); return "none"; } catch (e: any) { return e.code ?? e.message; } }, codeOf = (p: Promise<unknown>) => p.then(() => "none", (e) => e.code);
@@ -135,6 +135,35 @@ const main = async () => {
   { const x = tickOf({ at: 5_000, px: "7" }, 1_000), y = tickOf({ at: 900, px: "7" }, 1_000); ok("tick-from-the-future-counts-as-now", x?.at === 1_000 && y?.at === 900 && tickOf({ at: 6_001, px: "7" }, 1_000) === undefined); }
   // the signature costs the most: it is looked at last, and once for each order
   { const a = new Answers(900n), s = sign(), broken = { ...sign(), sig: new Uint8Array(64) }, why = (x: Signed, slot = 1001n) => { try { a.door(x, slot); return "none"; } catch (e: any) { return e.message; } }; ok("wrong-signature", why(broken) === WRONG && why(broken) === WRONG); ok("last-of-all", why({ ...broken, o: { ...broken.o, qty: 0n } }) !== WRONG && why(broken, 1026n) !== WRONG); let n = 0; const sig = s.sig; Object.defineProperty(s, "sig", { get: () => (n++, sig) }); a.door(s, 1001n); const first = n; a.door(s, 1001n); a.door(s, 1002n); ok("once-for-an-order", n - first === 2 * (first - 1) && why({ ...s, sig: new Uint8Array(64) }) === WRONG); }
+  // clock alarm & peer-quorum startup check: refuses at >4 s ahead or behind a quorum of agreeing peers, never stops all three
+  {
+    ok("clock-constants", TIME_ALARM === 2 && TIME_START === 4 && TIME_OFF === 5 && TIME_CHAIN_START === 10);
+    // 3 servers: quorum = 2 agreeing peers (spread <= 2 s)
+    ok("clock-start-behind-6s-refuses", startClockProblem([null, 6, 6], 3, -3) !== null); // even when chain clock is 9 s behind true time (CLOCKS.md)
+    ok("clock-start-ahead-6s-refuses", startClockProblem([null, -6, -6], 3, -7) !== null);
+    ok("clock-start-4.5s-both-ways-refuses", startClockProblem([null, 4.5, 4.5], 3, 0) !== null && startClockProblem([null, -4.5, -4.5], 3, 0) !== null);
+    ok("clock-start-boundary-4s-starts", startClockProblem([null, 4, 4], 3, 0) === null && startClockProblem([null, -4, -4], 3, 0) === null);
+    ok("clock-start-3s-off-starts", startClockProblem([null, 3, 3], 3, 0) === null && startClockProblem([null, -3, -3], 3, 0) === null);
+    ok("clock-start-peers-within-2s-refuses", startClockProblem([null, 4.5, 6.5], 3, 0) !== null && startClockProblem([null, -6.5, -4.5], 3, 0) !== null);
+    ok("clock-start-peers-disagree-starts", startClockProblem([null, 4.5, 7], 3, 0) === null && startClockProblem([null, -6, 6], 3, 0) === null);
+    ok("clock-start-one-peer-down-starts", startClockProblem([null, null, 6], 3, 0) === null && startClockProblem([null, null, -6], 3, 0) === null);
+    ok("clock-start-one-lying-peer-starts", startClockProblem([null, 60, 0], 3, 0) === null && startClockProblem([null, -60, 0], 3, 0) === null);
+    ok("clock-start-chain-5s-ahead-starts", startClockProblem([null, 0, 0], 3, 5) === null && startClockProblem([null, null, null], 3, 5) === null);
+    ok("clock-start-chain-60s-ahead-matches-peers-starts", clockMatchesPeers([null, 0.2, -0.3], 3) && startClockProblem([null, 0.2, -0.3], 3, 60) === null);
+    ok("clock-start-chain-60s-ahead-no-quorum-refuses", startClockProblem([null, null, 0], 3, 60) !== null && startClockProblem([null, null, null], 3, 60) !== null);
+    ok("clock-start-chain-ahead-refuses-none-when-chain-behind", startClockProblem([null, null, null], 3, -60) === null);
+    // Exhaustive proof over all 9,261 clock triples (t0, t1, t2) in [-10..10]^3: NEVER stops >=2 of 3 servers
+    let multiRefuse = 0, singleOutMissed = 0;
+    for (let a = -10; a <= 10; a++) for (let b = -10; b <= 10; b++) for (let c = -10; c <= 10; c++) {
+      const r0 = clockSkewedFromPeers([null, b - a, c - a], 3).bad, r1 = clockSkewedFromPeers([a - b, null, c - b], 3).bad, r2 = clockSkewedFromPeers([a - c, b - c, null], 3).bad;
+      const n = Number(r0) + Number(r1) + Number(r2);
+      if (n > 1) multiRefuse++;
+      if (b === c && Math.abs(a - b) > TIME_START && !(r0 && !r1 && !r2)) singleOutMissed++;
+    }
+    ok("clock-start-never-stops-two-or-three", multiRefuse === 0 && singleOutMissed === 0);
+    // 5 servers (quorum = 3): 2 hacked peers cannot refuse; 3 agreeing peers refuse a skewed joiner; majority always starts
+    ok("clock-start-5-servers", !clockSkewedFromPeers([null, 60, 60, 0, 0], 5).bad && clockSkewedFromPeers([null, 5, 5.5, 6, 0], 5).bad && clockSkewedFromPeers([null, -5, -5.5, -6, 0], 5).bad);
+  }
   console.log(`orders-server: ${good} ok / ${bad} failed`); process.exit(bad ? 1 : 0);
 };
 main();
