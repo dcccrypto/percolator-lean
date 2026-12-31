@@ -68,8 +68,16 @@ def one(name, f, subs, suite, parts, row, code, allows):
     fails = [l for l in r.stdout.splitlines() if l.startswith("FAIL")]; hit = [l for l in fails if l.startswith("FAIL " + row)]
     print("sha256 " + subprocess.run(["sha256sum", out + "/risk_controller.so", out + "/feed_relay.so"], capture_output=True, text=True).stdout.replace("\n", "  "))
     print(f"{'killed' if hit else 'SURVIVED'}: {name} at {f}:{line} by {row}, the real program answers {code}; mutant: {hit[0][len('FAIL ' + row):].strip(' :') if hit else (r.stdout + r.stderr)[-400:]!r}; {len(fails)} rows failed; allows: {allows}", flush=True); return bool(hit)
+def control():
+    """the build that no mutant has touched, made the same way (not certified): every suite that a mutant meets has to be green on it"""
+    out, good = os.path.abspath("build"), True; print("sha256 " + subprocess.run(["sha256sum", out + "/risk_controller.so", out + "/feed_relay.so"], capture_output=True, text=True).stdout.replace("\n", "  "))
+    for suite in sorted({m[3] for m in M} - {PROOF}):
+        parts = ",".join(sorted({p for m in M if m[3] == suite for p in m[4].split(",") if p})); r = subprocess.run(["e2e/rw/creator-lock-old.sh"] if suite == OLD else ["e2e/rw/run.sh", suite], capture_output=True, text=True, env={**os.environ, "NEW_OURS": out, "OURS_DIR": out, "RISK_SO": out + "/risk_controller.so", "PARTS": parts, "VERBOSE": "1"})
+        n, bad = (sum(l.startswith(w) for l in r.stdout.splitlines()) for w in ("ok ", "FAIL")); good &= bad == 0 and n > 0 and r.returncode == 0; print(f"control: {suite} {parts} on the unmutated build: {n} ok, {bad} failed, exit {r.returncode}", flush=True)
+    return good
 if __name__ == "__main__":
     a = sys.argv[1:]
+    if a == ["control"]: sys.exit(0 if control() else 1)
     if a == ["list"]: print(" ".join(m[0] for m in M)); sys.exit()
     if a == ["tsv"]: print("mutant\tfile:line\tkilling row\texpected code"); [print(f"{m[0]}\t{m[1]}:{open(m[1]).read().split(m[2][0][0])[0].count(chr(10)) + 1}\t{m[5]}\t{m[6]}") for m in M]; sys.exit()
     sys.exit(0 if all([one(*m) for m in M if a == ["all"] or m[0] in a]) else 1)
