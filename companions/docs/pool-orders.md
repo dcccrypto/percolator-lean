@@ -49,6 +49,7 @@ the price has run from the mark; Core refuses it then (130). Closes pay neither.
 | reduce-only closes, never opens or turns | 1043 |
 | the worst price of the order | 1049 |
 | an opening: the market is not halted, its feed not paused, its Pyth source not retired, all as of this slot | 1034 |
+| an opening: the price of the market's source counts for the relay's `Crank` too: our robots agreed on it at most 150 slots and 150 seconds ago (a public feed: the relay's own age), and it is sure enough. A price that rests is posted again, so a quiet market stays open as long as its mark may rest (`maxStaleness`, 9,000 slots at most). A covered close does not ask; one that the seat's record does not cover does, like an opening | 1034 |
 | an opening: open interest of the market within the cap that the servers name and, on our own feeds, within the feed's own `capUsd` (`LowerCap` counts at once) | 1051 |
 | no close is asked on chain | 1042 |
 | the pool's own limits: size (on user markets by the loss book, below), leverage, lock | 1024, 1025, 1035 |
@@ -89,7 +90,7 @@ After a close whose time is over the owner can close, take money out and ask aga
 it are closed, which anybody may do. So the pool is never further past its stop than the last step that the mark made, however late a keeper is. Nothing that the pool holds is too small for it.
 *Why:* before, the mark went on while the closes were on their way, and whoever could hold up a close took more: 60 to 85 % of a pool in three rounds of the final review (26 Dec).
 
-**One function says whether a price of the pushers counts** (`FeedRelay.pushState`): the relay moves the mark by it, and ops 16, 22 and 23 close by it, with the same age, 150 slots and 150 seconds. So there is no price that moves the mark and does not close (`the_mark_moves_only_on_a_price_that_closes`).
+**One function says whether a price of the pushers counts** (`FeedRelay.pushState`): the relay moves the mark by it, ops 16, 22 and 23 close by it and op 14 opens by it, with the same age, 150 slots and 150 seconds. So there is no price that moves the mark and does not close (`the_mark_moves_only_on_a_price_that_closes`).
 
 **The pool's close waits for nothing** (`askPrice_forced`). Op 16 may follow op 21 in the same transaction (21,395 CU, 557 bytes). From 151 slots after a close began a new one can begin, again without a wait. An owner's own wish does wait: 15 slots, and its price is at most 60 slots old.
 

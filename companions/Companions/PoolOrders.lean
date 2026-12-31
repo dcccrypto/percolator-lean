@@ -770,12 +770,36 @@ def handleSeatWithdraw (input : Ptr) : SolanaM Unit := do
   SolanaM.require ((← loadU8 fd PushFeed.FeedOff.paused) == 0) RErr.feedGate
   storeLower (← loadU64 fd PushFeed.FeedOff.capUsd) cap out
 
+/-- An opening on a feed of our pushers takes a price that the relay's `Crank`, the pool's own close in op 16 and ops 22 and 23 take too, with the relay's own age: `FeedRelay.pushState`.
+    `out`: the clock's slot at `+8`, its seconds at `+16`. -/
+@[noinline] def pushFresh (rl out : Ptr) (source : AccountView) : SolanaM Unit := do
+  let now ← loadU64 out 8
+  let ts ← loadU64 out 16
+  SolanaM.require ((← FeedRelay.pushState rl (AccountView.dataPtr source) now ts (← loadU64 rl FeedRelay.CfgOff.maxSourceAge)) == 0) RErr.feedGate
+
+/-- The same on a public feed, by the parser that `Crank` uses (`FeedRelay.readSource`). It answers (0, 0) for a price that is too old. `openLimit` has checked the address. -/
+@[noinline] def pubFresh (rl out : Ptr) (source : AccountView) : SolanaM Unit := do
+  let now ← loadU64 out 8
+  let ts ← loadU64 out 16
+  let kind ← loadU8 rl FeedRelay.CfgOff.sourceType
+  SolanaM.require (FeedRelay.relayAcceptsType kind) RErr.feedProof
+  let pin := !(← FeedRelay.keyIsZero (rl + FeedRelay.CfgOff.sourceFeedId))
+  SolanaM.require pin RErr.feedProof
+  let (p, c) ← OldOracle.parseOracleFeed source (AccountView.keyPtr source) (rl + FeedRelay.CfgOff.sourceOwner) (rl + FeedRelay.CfgOff.sourceFeedId)
+    kind pin true (← loadU64 rl FeedRelay.CfgOff.maxSourceAge) now ts
+  SolanaM.require (p != 0) RErr.feedGate
+  SolanaM.require (c <= (← mulDiv64 p (← loadU64 rl FeedRelay.CfgOff.maxConfBps) BPS_DEN)) RErr.feedGate
+
 @[noinline] def openLimit (rl root out : Ptr) (source : AccountView) (cap : UInt64) : SolanaM Unit := do
   requireKeyEq (AccountView.keyPtr source) (rl + FeedRelay.CfgOff.sourceAccount) RErr.feedProof
-  if (← loadU8 rl FeedRelay.CfgOff.sourceType) == FeedRelay.SRC_PUSH then feedLimit rl out source cap
-  else liveLimit rl root out cap
+  if (← loadU8 rl FeedRelay.CfgOff.sourceType) == FeedRelay.SRC_PUSH then
+    feedLimit rl out source cap
+    pushFresh rl out source
+  else
+    liveLimit rl root out cap
+    pubFresh rl out source
 
-/-- Writes the limit on the open interest that this fill has to keep to `out`. A covered exit has none, and needs no source. -/
+/-- Writes the limit on the open interest that this fill has to keep to `out`; the clock's slot and seconds are at `out + 8` and `+ 16`. A covered exit has none, and needs no source. -/
 @[noinline] def limitOf (rl root out : Ptr) (source : AccountView) (cap exitQ : UInt64) : SolanaM Unit := do
   if exitQ == 1 then storeU64 out 0 cap
   else openLimit rl root out source cap
@@ -862,9 +886,11 @@ def handleFastFill (input : Ptr) : SolanaM Unit := do
   checkOrder seat sig (← loadU64 ix.ptr 40) now
   checkRelay mkt relay
   checkSetOf relay root set
-  let q ← stackAlloc 24
+  let q ← stackAlloc 40
   readQuotes (AccountView.dataPtr set) ix.ptr a b n now q
   triggerHit o q
+  storeU64 q 24 now
+  storeU64 q 32 ts
   let cData := AccountView.dataPtr rcfg
   let mData := AccountView.dataPtr mkt
   let lpData := AccountView.dataPtr lp

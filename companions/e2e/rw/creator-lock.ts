@@ -41,7 +41,7 @@ part("NOTICE", () => {
   const a = c.sit("a", 500n * U, 5n * U), t = W.ts as bigint, before = W.data(c.p.rcfg), r = say(c); yes("NOTICE.lands-while-somebody-holds [RED]", r); check("NOTICE.seven-days-of-the-chain [RED]", lock(c)?.end === t + WEEK, `${lock(c)?.end}`);
   const after = W.data(c.p.rcfg); check("NOTICE.changes-nothing-else", before.subarray(0, 200).equals(after.subarray(0, 200)) && before.subarray(208).equals(after.subarray(208)));
   no("NOTICE.once [RED]", say(c), 1058); W.days(3); no("NOTICE.not-later-either [RED]", say(c), 1058);
-  yes("NOTICE.trading-goes-on", trade(c, a, 2n * U)); c.walk(110n * U, 60); const q = size(c, a); yes("NOTICE.op-22-before-the-end", W.under(c.p, [a])); check("NOTICE.and-leaves-a-healthy-seat", size(c, a) === q);
+  post(c, P0); yes("NOTICE.trading-goes-on", trade(c, a, 2n * U)); c.walk(110n * U, 60); const q = size(c, a); yes("NOTICE.op-22-before-the-end", W.under(c.p, [a])); check("NOTICE.and-leaves-a-healthy-seat", size(c, a) === q);
   yes("NOTICE.out", trade(c, a, -q, true)); no("NOTICE.flat-but-too-early [RED]", c.lpOut(), 1056); W.clock(W.slot, t + WEEK - 1n); no("NOTICE.one-second-too-early [RED]", c.lpOut(), 1056);
   W.clock(W.slot, t + WEEK); const o = got(c, () => c.lpOut()); check("NOTICE.at-the-end-everything", !!o.r?.ok && o.got > 9_000n * U && c.F(c.p.lp)!.capital === 0n, `${usd(o.got)}, ${o.r?.code ?? "landed"}`);
   no("NOTICE.not-again-after-the-end [RED]", say(c), 1058);
