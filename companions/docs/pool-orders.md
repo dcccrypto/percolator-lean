@@ -147,7 +147,7 @@ The pools lost nothing by it, no mark went more than 0.9 % in a slot, and the ke
 | 12, closes a seat that owes more than it has | takes contracts from the pool, up to all of them; the same if the pool itself owed more than it has | the pool holds less than at the last look: the mark waits |
 | 13, clears units that are worth no contract | takes the units away; the market can then be empty, and an empty market's mark is free | the same, and `Crank` asks for the pool in an empty market too, once it has had positions |
 | 15, takes over a position under Core's margin | nothing: in a closed dex no wallet has an account to do it with | - |
-| 4, a new price | our relay alone sends it. The move of the mark is what the book counts. **Funding is not in the book:** at most 0.05 % of the position in eight hours in a user's market (the relay takes no more) | known, see below |
+| 4, a new price | our relay alone sends it. The move of the mark is what the book counts. **Funding is not in the book:** at most 0.05 % of the position in eight hours in a user's market (the relay takes no more since the first update; one from before may have up to 1 %) | known, see below |
 | 10, settles | moves a gain or a loss into the pool's money; the sum stays | - |
 | 6, pays money in | the pool has more | not counted, else money could hide a loss |
 | 14, 16, 17 | the market is over | no openings, no moves any more |
