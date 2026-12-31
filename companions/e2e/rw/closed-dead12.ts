@@ -11,7 +11,7 @@ import * as core from "../../core2/index.js";
 import { TOKEN } from "@litesvm/world.js";
 import * as rc from "../../client/risk.js";
 for (const [t, winners, how, other] of [["op 12, one winner", 1, "op12", false], ["op 22, one winner", 1, "op22", false], ["op 12, two winners", 2, "op12", false], ["op 12, one winner, another long holds 1 contract", 1, "op12", true]] as const) {
-  const W: any = new OrderWorld(), p: GPool = W.user(50_000n * U, {}, { lLaunch: 500n, lev: [500n, 500n, 500n] }, 100n * U), m = p.l.market.publicKey; W.donate(24, m, 1_000n * U);
+  const W: any = new OrderWorld(), p: GPool = W.user(50_000n * U, {}, { lLaunch: 500n, lev: [500n, 500n, 500n] }, 100n * U), m = p.l.market.publicKey; W.donate(24, m, 1_000n * U); W.beforeLock(p.rcfg);
   const seat = (buys: boolean, qty: bigint): Seat => { const s = W.sit(p, 5_000n * U), r = W.fast(s, { buys, qty }, { px: 100n * U }); if (!r.ok) throw new Error(`open ${r.code}`); return s; };
   const small = other ? seat(true, U) : null;
   const shorts = Array.from({ length: winners }, () => seat(false, (20n * U) / BigInt(winners))), long = seat(true, 20n * U), fresh: Seat = W.sit(p, 5_000n * U);
