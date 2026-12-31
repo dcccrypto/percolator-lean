@@ -3,7 +3,7 @@
 name: orders-rows
 on:
   push:
-    branches: ['rw/orders-slim-rows*']
+    branches: ['rw/aws-size']
 permissions:
   contents: read
   actions: read
@@ -79,7 +79,7 @@ jobs:
         with: { name: 'row-gate', path: /tmp/out, retention-days: 30 }
   row:
     needs: [plan, gate]
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04-arm
     timeout-minutes: 20
     strategy:
       fail-fast: false
@@ -118,9 +118,11 @@ jobs:
           export CORE_SO=$GITHUB_WORKSPACE/elfs/percolator.so RISK_SO=$GITHUB_WORKSPACE/elfs/risk_controller.so LTV_SO=$GITHUB_WORKSPACE/elfs/long_tail_vault.so RELAY_SO=$GITHUB_WORKSPACE/elfs/feed_relay.so
           mkdir -p /tmp/out; export OUT=/tmp/out/$NAME.jsonl HAND=evening ONLY=node-hand THREE=1 PAID_MOST=5000 SERVER=orders-server/server.ts MARKETS=127 SEATS=150 SLOTMS=240 LAND=400 SURE=3 DROP=0 LASTS=60000 SUITE=orders-evening SERVERFILE=orders-live.mjs
           for kv in $ROW_ENV; do export "$kv"; done; [ "$DROP" = 0 ] && export DROP=
+          if [ -n "${QUOTA:-}" ]; then echo +cpu | sudo tee /sys/fs/cgroup/cgroup.subtree_control; for k in 0 1 2; do sudo mkdir /sys/fs/cgroup/seat$k; echo "$(awk "BEGIN{print int($QUOTA*100000)}") 100000" | sudo tee /sys/fs/cgroup/seat$k/cpu.max; done; fi
           (while sleep 1; do cat /proc/net/tcp /proc/net/tcp6 | awk '$4=="06"{w++} $4=="01"{o++} END{print systime(), w+0, o+0}'; done > $OUT.ports) & p=$!
           timeout -k 5 480 e2e/rw/run.sh $SUITE > $OUT.log 2>&1 && r=0 || r=$?; kill $p; tail -5 $OUT.log | cut -c1-600; cp /tmp/files.txt /tmp/out/; echo "rc $r"
           echo "most connections waiting / open: $(awk '{if($2>w)w=$2; if($3>o)o=$3} END{print w, o}' $OUT.ports)" | tee -a $OUT.sum
+          python3 -I e2e/rw/cpusum.py $OUT.cpu | tee -a $OUT.sum; for k in 1 2; do grep throttled /sys/fs/cgroup/seat$k/cpu.stat 2>/dev/null; done | tee -a $OUT.sum
           python3 -I e2e/rw/rowsum.py $OUT | tee -a $OUT.sum; grep -q '"scene":"evening"\|"scene":"fight' $OUT
       - uses: actions/upload-artifact@v4
         if: always()

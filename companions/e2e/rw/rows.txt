@@ -1,13 +1,15 @@
-# 20 a second six times more; each server with a relay of its own (30 calls a second each), as on AWS
-20a-both RATE=20x60 RELAYFILE=relay-slim.mjs SERVERFILE=orders-new.mjs
-20b-both RATE=20x60 RELAYFILE=relay-slim.mjs SERVERFILE=orders-new.mjs
-20c-both RATE=20x60 RELAYFILE=relay-slim.mjs SERVERFILE=orders-new.mjs
-20d-both RATE=20x60 RELAYFILE=relay-slim.mjs SERVERFILE=orders-new.mjs
-20e-both RATE=20x60 RELAYFILE=relay-slim.mjs SERVERFILE=orders-new.mjs
-20f-both RATE=20x60 RELAYFILE=relay-slim.mjs SERVERFILE=orders-new.mjs
-three8-both RATE=8x60 RELAYFILE=relay-slim.mjs SERVERFILE=orders-new.mjs RELAYS=3 GORD=90
-three14-both RATE=14x60 RELAYFILE=relay-slim.mjs SERVERFILE=orders-new.mjs RELAYS=3 GORD=90
-three20-both RATE=20x60 RELAYFILE=relay-slim.mjs SERVERFILE=orders-new.mjs RELAYS=3 GORD=90
-three25-both RATE=25x60 RELAYFILE=relay-slim.mjs SERVERFILE=orders-new.mjs RELAYS=3 GORD=90
-threedrop8-both RATE=8x60 DROP=5 RELAYFILE=relay-slim.mjs SERVERFILE=orders-new.mjs RELAYS=3 GORD=90
-three20s600-both RATE=20x60 SEATS=600 RELAYFILE=relay-slim.mjs SERVERFILE=orders-new.mjs RELAYS=3 GORD=90
+# The size of a seat (aws-move-1231): own relay and own gateway for each server, on ARM. QUOTA = cores that gateway, relay and server of one seat may use together
+idle RATE=0.1x60 RELAYS=3 OWN=1 RELAYFILE=relay-slim.mjs SERVERFILE=orders-new.mjs
+r8 RATE=8x60 RELAYS=3 OWN=1 RELAYFILE=relay-slim.mjs SERVERFILE=orders-new.mjs
+r8b RATE=8x60 RELAYS=3 OWN=1 RELAYFILE=relay-slim.mjs SERVERFILE=orders-new.mjs
+r14 RATE=14x60 RELAYS=3 OWN=1 RELAYFILE=relay-slim.mjs SERVERFILE=orders-new.mjs
+r20 RATE=20x60 RELAYS=3 OWN=1 RELAYFILE=relay-slim.mjs SERVERFILE=orders-new.mjs
+idle2000 PAID_MOST=1000 SEATS=2000 RATE=0.1x60 RELAYS=3 OWN=1 RELAYFILE=relay-slim.mjs SERVERFILE=orders-new.mjs
+r8-2000 PAID_MOST=1000 SEATS=2000 RATE=8x60 RELAYS=3 OWN=1 RELAYFILE=relay-slim.mjs SERVERFILE=orders-new.mjs
+r20-2000 PAID_MOST=1000 SEATS=2000 RATE=20x60 RELAYS=3 OWN=1 RELAYFILE=relay-slim.mjs SERVERFILE=orders-new.mjs
+r8-q16 RATE=8x60 QUOTA=0.16 RELAYS=3 OWN=1 RELAYFILE=relay-slim.mjs SERVERFILE=orders-new.mjs
+r8-q08 RATE=8x60 QUOTA=0.08 RELAYS=3 OWN=1 RELAYFILE=relay-slim.mjs SERVERFILE=orders-new.mjs
+r8-2000-q16 PAID_MOST=1000 SEATS=2000 RATE=8x60 QUOTA=0.16 RELAYS=3 OWN=1 RELAYFILE=relay-slim.mjs SERVERFILE=orders-new.mjs
+r8-2000-q08 PAID_MOST=1000 SEATS=2000 RATE=8x60 QUOTA=0.08 RELAYS=3 OWN=1 RELAYFILE=relay-slim.mjs SERVERFILE=orders-new.mjs
+r8-2000-q41 PAID_MOST=1000 SEATS=2000 RATE=8x60 QUOTA=0.41 RELAYS=3 OWN=1 RELAYFILE=relay-slim.mjs SERVERFILE=orders-new.mjs
+r8-2000-q20 PAID_MOST=1000 SEATS=2000 RATE=8x60 QUOTA=0.20 RELAYS=3 OWN=1 RELAYFILE=relay-slim.mjs SERVERFILE=orders-new.mjs
