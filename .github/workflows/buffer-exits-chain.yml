@@ -81,5 +81,5 @@ jobs:
         run: |
           if [ "${{ matrix.part }}" = site-wide-base ]; then git checkout -q "$SITE_BASE"; fi
           cd app; F=$(grep -rlE "planBuffer|readBuffers|planPayoutFirst|planClaim|creatorFeeAccount" __tests__ | grep -E "\.test\.tsx?$" | grep -v "buffer-exits")
-          echo "$F"; pnpm exec vitest run $F > /tmp/wide.log 2>&1; r=$?
-          sed 's/\x1b\[[0-9;]*m//g' /tmp/wide.log > /tmp/plain.log; grep -E "^ *(×|✗| FAIL )|Test Files|^ +Tests " /tmp/plain.log | sort -u | head -150; exit $r
+          echo "$F"; r=0; pnpm exec vitest run $F > /tmp/wide.log 2>&1 || r=$?
+          sed 's/\x1b\[[0-9;]*m//g' /tmp/wide.log > /tmp/plain.log; grep -E "^ *(×|✗| FAIL )|Test Files|^ +Tests " /tmp/plain.log | sort -u | head -200 || true; exit $r
