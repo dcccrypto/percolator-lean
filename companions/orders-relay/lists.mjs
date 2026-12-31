@@ -26,6 +26,13 @@ export class List {
   /** the node has taken the subscription; the first slot told after that says from when on it tells every write */
   up(sub) { this.sub = sub; this.from = undefined; }
   told(slot) { if (this.sub !== undefined) this.from ??= slot + AFTER; }
+  /** No block has reached a slot more than BEHIND after the confirmed one (`most`): what is kept under one is not believed, and the node is asked again as for a new list */
+  doubt(most) {
+    let n = 0; for (const x of this.rows.values()) if (x.slot > most) { x.slot = 0; n++; }
+    for (const [k, s] of this.gone) if (s > most) { this.gone.delete(k); n++; }
+    for (const [k, v] of this.owed) { const w = v.filter((s) => s <= most); if (w.length === v.length) continue; n++; if (w.length) this.owed.set(k, w); else this.owed.delete(k); }
+    const made = this.made.filter((s) => s <= most); if (made.length < this.made.length) { this.made = made; n++; } if (n) this.reads = 0;
+  }
   /** another line tells a write of an account that is, or was, one of the list */
   heard(key, slot) { if (slotOk(slot) && slot > this.known(key)) this.owed.set(key, wait(this.owed.get(key) ?? [], slot)); }
   /** a successful transaction called the System program */
@@ -38,6 +45,7 @@ export class List {
   known(key) { const at = this.rows.get(key)?.slot ?? this.gone.get(key); return at === undefined ? -1 : Math.max(at, this.slot); }
   /** what speaks against giving the list from here; undefined: nothing. `others`: [key, slot] of each account of this program and size that another line knows, and of each account here as that line has it */
   why({ sure, sureAge, newest, now, lines }, others) {
+    if (sure && sureAge < SILENT) this.doubt(sure + BEHIND);
     if (!lines || this.from === undefined) return "line"; if (!(sureAge < SILENT) || !sure) return "silent"; if (this.late || newest - sure > BEHIND) return "behind"; if (this.reads < READS) return "new"; if (sure - this.slot > OLD || !(now - this.at < OLD_MS)) return "old"; if (sure > this.made[0] + GRACE) return "made";
     for (const v of this.owed.values()) if (sure > v[0] + GRACE) return "overdue";
     for (const [k, s] of others) if (s > this.known(k) && sure > s + GRACE) return "overdue";
@@ -48,7 +56,7 @@ export class List {
   missing(slot, value, others) { const here = new Set(value.map((x) => x.pubkey)), out = new Set(); for (const [k, s] of [...others, ...[...this.rows].map(([k]) => [k, 0])]) if (!here.has(k) && !((this.rows.get(k)?.slot ?? 0) > slot) && !((this.gone.get(k) ?? -1) >= s)) out.add(k); return [...out]; }
   /** A list of the node and what became of those that it leaves out (`looked`: { slot, keys, value }). True: the list here is now at least as new as this one. `sure`: the slot that our line calls confirmed; `now`: the clock when the list was asked for */
   took({ slot, value }, looked, sure, now) {
-    if (this.from === undefined || slot < this.from) return false; this.late = Math.max(slot, looked?.slot ?? 0) - sure > BEHIND; if (this.late) return false; /* (our line is late, or that slot is none: what is told from now on would look older than this list) */
+    if (this.from === undefined || slot < this.from) return false; this.late = Math.max(slot, looked?.slot ?? 0) - sure > BEHIND; if (this.late) return false; if (sure) this.doubt(sure + BEHIND); /* (our line is late, or that slot is none: what is told from now on would look older than this list) */
     for (const x of value) this.write(x.pubkey, x.account, slot); looked?.keys.forEach((k, i) => this.write(k, looked.value[i], looked.slot));
     if (slot > this.slot) { this.slot = slot; this.at = now; this.reads = this.made.some((s) => s <= slot) ? 1 : this.reads + 1; this.made = this.made.filter((s) => s > slot); for (const k of [...this.owed.keys()]) this.paid(k, slot); } return slot === this.slot;
   }
