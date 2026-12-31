@@ -13,7 +13,7 @@ One update of five programs: #128 (Core, InsuranceModule), #129 (Launcher), #132
 | `feed_relay.so` | 73,864 | 74,592 | 728 |
 | `risk_controller.so` | 188,152 | 193,416 | 5,264 |
 
-2. **Fees.** Pay out (`Distribute`) every market with fees and stakers that runs or winds down. **Not the resolved ones:** the old Launcher sends their stakers' 16 % to the creator, for good. Our helper (`src/lean/saver/helper.ts` of the keeper) pays every market and has no switch for these: stop the whole process before step 1 and start it again after step 3. No pool and no seat needs it in that hour (the saver goes on); wishes to close that were asked for on the chain wait, or anybody sends op 16.
+2. **Fees.** Pay out (`Distribute`) every market with fees that runs or winds down and whose buffer pool has 20,000 shares or more. **Not the resolved ones, and none with 2,000 to 19,999 shares:** the old Launcher sends their stakers' 16 % to the creator, for good. Our helper (`src/lean/saver/helper.ts` of the keeper) pays every market and has no switch for these: stop the whole process before step 1 and start it again after step 3. No pool and no seat needs it in that hour (the saver goes on); wishes to close that were asked for on the chain wait, or anybody sends op 16.
 3. **Launches off, before step 1.** Close "create a market" in the app and open it when step 5 is checked: a pool that is made before step 5 can never be locked.
 4. **Steps 1 to 3 close together.** Until step 3 anybody, the creator too, can still resolve a market and pay it out with the old Launcher, as today.
 
@@ -23,7 +23,7 @@ One update of five programs: #128 (Core, InsuranceModule), #129 (Launcher), #132
 |---|---|---|---|
 | 1 | **Core** | the new Launcher needs it: on the old Core its payout in a resolved market with stakers is refused | the file of before, last of all |
 | 2 | **InsuranceModule** | | the file of before; not while a resolved market has requests open (below) |
-| 3 | **Launcher** | then pay out once in a running market, then all resolved ones | the file of before; not while resolved markets have fees (what comes back: below) |
+| 3 | **Launcher** | then pay out once in a running market, then all resolved ones and the pools with 2,000 to 19,999 shares | the file of before; not while resolved markets have fees (what comes back: below) |
 | 4 | **FeedRelay** | before the controller: it refuses the terms that drain a pool, or a trader who is closed | the file of before |
 | 5 | **RiskController** | from here on every new pool of a user's market is locked | the file of before **opens every locked pool**: it does not know the lock. Only while there is none |
 | 6 | order servers, then app, SDK, keeper, lists of file hashes | below | |
