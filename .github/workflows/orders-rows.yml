@@ -83,7 +83,7 @@ jobs:
     timeout-minutes: 20
     strategy:
       fail-fast: false
-      max-parallel: 15   # the rest of the repo needs runners too
+      max-parallel: 18   # the rest of the repo needs runners too
       matrix:
         row: ${{ fromJSON(needs.plan.outputs.rows) }}
     name: ${{ matrix.row.name }}
