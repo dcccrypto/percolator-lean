@@ -26,7 +26,7 @@ env:
   # how many parts the suites are cut into (the step "Parts of the suites")
   ORDERS_PARTS: 3
   SERVERS_PARTS: 10
-  RELAY_PARTS: 8   # the order servers once more, through the relay
+  RELAY_PARTS: 10  # the order servers once more, through the relay
   PAGE_PARTS: 8
 jobs:
   core:
