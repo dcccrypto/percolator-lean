@@ -220,10 +220,9 @@ theorem records (ok : d.ok) :
   obtain ⟨may, made⟩ := did d ok
   obtain ⟨⟨count, _, distinct, _, ⟨live, _⟩, _, ⟨pool, _⟩, _⟩, _⟩ := may
   have different (i j : Fin 10) (other : i ≠ j) : d.key i ≠ d.key j := d.apart_of_distinct count distinct other
-  have free (i : Fin 10) (apart : i ≠ 3 ∧ i ≠ 4 ∧ i ≠ 5 ∧ i ≠ 7) :
-      d.key i ∉ [d.key 3, d.key 4, d.key 5, d.key 7] := by
+  have free (i : Fin 10) (apart : i ≠ 4 ∧ i ≠ 5 ∧ i ≠ 7) : d.key i ∉ [d.key 4, d.key 5, d.key 7] := by
     simp only [List.mem_cons, List.not_mem_nil, or_false, not_or]
-    exact ⟨different _ _ apart.1, different _ _ apart.2.1, different _ _ apart.2.2.1, different _ _ apart.2.2.2⟩
+    exact ⟨different _ _ apart.1, different _ _ apart.2.1, different _ _ apart.2.2⟩
   have first := d.newData ok made.wrote (i := InsuranceModule.Deposit.pool) (List.mem_ofFn.mpr ⟨0, rfl⟩)
     (free 0 (by decide)) pool.1 Pool.readBytes
   have second := d.newData ok made.wrote (i := InsuranceModule.Deposit.receipt) (List.mem_ofFn.mpr ⟨1, rfl⟩)
