@@ -23,15 +23,15 @@ export function signed({ raw, by }) {
 }
 export class Posts {
   constructor({ cap = 30, burst = 60, now }) {
-    Object.assign(this, { cap, burst, now, room: burst, at: now(), /** by their bytes */ fills: new Map(), /** the same by name: one name can stand on several bytes, for the chain looks at the first signature only */ names: new Map(), orders: new Map(), /** first posts of a seat that went out, by time */ seats: new Map(), reads: [], owed: new Set(), turn: 0, probed: 0, asked: 0, slot: 0, n: { first: 0, again: 0, lost: 0, stale: 0, confirmed: 0, refused: 0, late: 0, unsigned: 0 } });
+    Object.assign(this, { cap, burst, now, room: burst, at: now(), /** by their bytes */ fills: new Map(), /** the same by name: one name can stand on several bytes, for the chain looks at the first signature only */ names: new Map(), /** first posts of a seat that went out, by time */ seats: new Map(), reads: [], owed: new Set(), turn: 0, probed: 0, asked: 0, slot: 0, n: { first: 0, again: 0, lost: 0, stale: 0, confirmed: 0, refused: 0, late: 0, unsigned: 0 } });
   }
   /** a server hands a fill over. Returns its name at once; false: there is no room to keep it; null: somebody's signature in it is wrong */
   hand(raw) {
     const id = nameOf(raw); if (!id) return; const t = this.now(), x = this.fills.get(id.raw); if (x) { x.wanted = t; return id.sig; } if (!signed(id)) { this.n.unsigned++; return null; } if (this.fills.size >= MOST) return false;
-    /* a fill of the same order is an earlier try only if somebody signed both: anybody can write an order's seat and number into something of his own */
-    const all = id.order ? (this.orders.get(id.order) ?? []) : [], before = all.find((y) => y.by.some((k) => id.by.includes(k))); if (id.order && !before) this.orders.set(id.order, [...all, { by: id.by, born: t, at: t }]); if (before) { before.at = t; before.by = [...new Set([...before.by, ...id.by])]; }
+    /* a fill of the same order is an earlier try only if somebody signed both (anybody can write an order's seat and number into something of his own), and only while it can still land: after that the number is free, and this is a new order */
+    const mine = (y) => y.by.some((k) => id.by.includes(k)), old = id.order ? [...this.fills.values()].find((y) => y.order === id.order && mine(y) && this.alive(y, t)) : undefined;
     this.names.set(id.sig, [...(this.names.get(id.sig) ?? []), id.raw]);
-    this.fills.set(id.raw, { sig: id.sig, raw: id.raw, by: id.by, order: id.order, seat: id.seat, close: id.close, /** another fill of this order is here: it goes after every order's first */ second: !!before, born: before ? before.born : t, came: t, slot: this.slot, wanted: t, sent: 0, last: 0, over: false, lost: false, known: false }); return id.sig;
+    this.fills.set(id.raw, { sig: id.sig, raw: id.raw, by: id.by, order: id.order, seat: id.seat, close: id.close, /** another fill of this order is here: it goes after every order's first */ second: !!old, born: old ? old.born : t, came: t, slot: this.slot, wanted: t, sent: 0, last: 0, over: false, lost: false, known: false }); return id.sig;
   }
   /** a read or a question; resolves when it may go, and throws after `most` ms. `first`: 1 when a close waits for it, 2 for the one question that is asked for all fills */
   read(most = 5000, first = false) { return new Promise((ok, no) => this.reads.push({ at: this.now(), most, first, ok, no })); }
@@ -40,11 +40,10 @@ export class Posts {
   named(sig) { return (this.names.get(sig) ?? []).map((k) => this.fills.get(k)); }
   /** what the chain says of a fill: confirmed, or refused in a confirmed block */
   confirmed(sig, err) { const v = this.named(sig).filter((x) => !x.over); if (!v.length) return; for (const x of v) x.over = true; if (err) v.forEach((x) => this.refused(x)); this.n[err ? "refused" : "confirmed"]++; }
-  /** The chain has refused a fill, so the order's number is free: what its trader signs next with it is no second try of the old one, and waits behind nobody's first post for it */
+  /** The chain has refused a fill, so the order's number is free: what its trader has signed next with it is no second try of the old one, and waits behind nobody's first post for it */
   refused({ order, by }) {
-    const mine = (y) => y.by.some((k) => by.includes(k)), all = this.orders.get(order); if (!all) return; const old = all.find(mine), rest = all.filter((y) => y !== old); if (!old) return;
-    const next = [...this.fills.values()].filter((x) => x.order === order && !x.over && mine(x)).sort((a, b) => a.came - b.came)[0]; if (next && !next.sent) { next.second = false; next.born = next.came; } if (next) rest.push({ by: old.by, born: next.born, at: this.now() });
-    if (rest.length) this.orders.set(order, rest); else this.orders.delete(order);
+    const t = this.now(), v = [...this.fills.values()].filter((x) => x.order === order && this.alive(x, t) && x.by.some((k) => by.includes(k))).sort((a, b) => a.came - b.came); if (!order || !v.length || v.some((x) => x.sent)) return;
+    v[0].second = false; v[0].born = v[0].came;
   }
   /** the node was asked: it knows the fill, or it does not (then it has lost it, or never had it) */
   status(sig, s) { if (s && (s.confirmationStatus === "confirmed" || s.confirmationStatus === "finalized")) return this.confirmed(sig, s.err); for (const x of this.named(sig)) if (x.sent) this.word(x, s); }
@@ -84,6 +83,6 @@ export class Posts {
   }
   clean() {
     const t = this.now(); for (const [k, x] of this.fills) if (t - x.wanted > KEEP) { this.fills.delete(k); const v = this.names.get(x.sig).filter((y) => y !== k); if (v.length) this.names.set(x.sig, v); else this.names.delete(x.sig); }
-    for (const [k, v] of this.orders) { const w = v.filter((x) => t - x.at <= KEEP); if (w.length) this.orders.set(k, w); else this.orders.delete(k); } for (const [k, v] of this.seats) if (t - v.at(-1) > 10_000) this.seats.delete(k);
+    for (const [k, v] of this.seats) if (t - v.at(-1) > 10_000) this.seats.delete(k);
   }
 }

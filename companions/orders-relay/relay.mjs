@@ -44,7 +44,8 @@ const CAP = +(process.env.CAP ?? 1), BURST = +(process.env.BURST ?? 5), posts = 
 const turn = (first) => { const p = posts.read(undefined, first); setImmediate(go); return p; };
 /** a fill goes to the node, in our own words: what the one who handed it over first wanted beside it is nobody else's wish. The server had its answer then */
 const post = (x) => once(JSON.stringify({ jsonrpc: "2.0", id: 1, method: "sendTransaction", params: [x.raw, { encoding: "base64", skipPreflight: true, maxRetries: 0, preflightCommitment: "processed" }] })).then((r) => { const e = r.code === 200 ? JSON.parse(r.s).error : { message: `status ${r.code}` }; if (r.code === 429) st.r429++; if (!e) return; posts.failed(x.raw); log("post:", e.message); }).catch((e) => { st.err++; posts.failed(x.raw); log("post:", e.message); });
-function go() { posts.slot = hashSlot; for (let x; (x = posts.next()); ) if (x.fill) void post(x.fill); if (posts.room < 1 && posts.reads.length) st.capped++; }
+/* (when no slot has been told for a second nobody knows how old a fill is: it is not called too old then) */
+function go() { posts.slot = now() - hashAt < 1000 ? hashSlot : 0; for (let x; (x = posts.next()); ) if (x.fill) void post(x.fill); if (posts.room < 1 && posts.reads.length) st.capped++; }
 setInterval(go, 10); setInterval(() => { posts.clean(); const t = now(); for (const [k, x] of heard) if (t - x.at > 60_000) heard.delete(k); }, 1000);
 /** One question for all signatures that anybody here wants to know, at most each 400 ms. One made-up name goes with it: the gateway gives the same question the same answer for 1.2 s, and answers small ones by itself */
 const open = new Map(); let askedAt = 0, askTimer = null; st.asked = 0;
