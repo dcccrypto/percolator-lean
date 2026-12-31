@@ -1,7 +1,7 @@
 # Every way the last fees and the last staker leave a market
 
 One page, read off the code of Core, the InsuranceModule and the Launcher, for the program update of `buffer-end.md`. `e2e/litesvm/exits.ts` tries it in random orders on the real programs: stakes, trades, losses, gifts, payouts, requests, the end and the last claim, by three stakers.
-After every step it compares the money with these rules to the unit, and in the end everybody has to get out.
+After every step it compares the money with these rules to the unit; the way out is tried at the end, for everybody, in random order.
 
 ## Money: where it lies, how it gets in, how it gets out
 
@@ -32,7 +32,8 @@ Pay out first (`Distribute`; 909 means that nothing waits, and is no obstacle). 
 
 | What | Whose, and how much | |
 |---|---|---|
-| The part of the locked shares | Nobody's: 1,000 shares of the first stake ($0.001), and one for each unit that somebody gave before the first stake. They own their part of whatever comes in: a millionth of $1,000 when the first stake is $1,000; up to half in a pool of 2,000 shares. | by design |
+| The part of the locked shares | Nobody's: 1,000 shares of the first stake ($0.001), and one for each unit that somebody gave before the first stake. They own their part of whatever comes in: a millionth of $1,000 when the first stake is $1,000; half in a pool of 2,000 shares. After a gift of $0.001 before the first stake 2,000 shares are locked: when everybody has left then, the buffer is still paid, and all of it is nobody's (BE8). | by design; with the gift a known limit |
+| A part of fees that waited while others had the stakes | Whoever stakes just before a payout gets their shares' part of it, asks at once and leaves after the wait. Those who were in before get that much less. The more often `Distribute` is called, the less there is to take (`launcher-known-limits.md`, 8a). | known limit |
 | What the limit held back from the last one, if they leave **before** the resolve | Theirs. They were told, and could cancel and ask again. As long as the market runs it still covers losses. | known limit |
 | Fees that nobody paid out before the last one left | The last one's 16 %; they go to the creator's side. | the app has to pay out in front (`buffer-end.md`) |
 | Gifts to a buffer without stakes | The giver's; and from $0.001 on, the creator's 16 % while nobody has a stake (BE8). | known limit |

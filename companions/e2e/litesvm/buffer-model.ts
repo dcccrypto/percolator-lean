@@ -58,7 +58,7 @@ part("LINES", () => {
   { // 2,000 at its exact value
     for (const n of [1_999n, 2_000n]) { const { W, l, M } = world(); W.stake(l, n); fees(W, M, 100n * U); W.must(W.distributeIx(l, W.payees(l))); check(`LINES.2000-at-${n}`, W.of(M, "buffer") === n + (n >= 2_000n ? 16n * U : 0n), `${usd(W.of(M, "buffer"))}`); }
   }
-  { // near 2^64: many shares, a request, the end, an uncapped payout
+  { // up to about 2^51 shares (row BIG goes near 2^64): many shares, a request, the end, an uncapped payout
     const { W, l, M } = world(), a = W.stake(l, 10n ** 13n), b = W.stake(l, 3n * 10n ** 12n); W.wait(151); let n = 0; for (; n < 3; n++) { lose(W, M, (total(W, l) + 999n) / 1000n); const s = W.staker(l, 10n ** 12n), z = W.send([s.new_, s.put()], [s.receipt, s.k]); if (!z.ok) { console.log(`  deposit ${n}: ${z.code}`); break; } }
     const T = total(W, l); W.must(a.ask(a.shares()), [a.k]); fees(W, M, 10n ** 12n); W.wait(Number(W.of(M, "maxStaleness")) + 1501); W.must(W.windDownIx(M)); W.must(W.resolveIx(M)); W.must(W.distributeIx(l, W.payees(l)));
     const nav = W.of(M, "buffer"), fair = (a.shares() * nav) / T, b0 = W.balance(a.tok), z = W.send(a.take(a.shares()), [a.k]); check("LINES.near-the-end-of-the-count", z.ok ? W.balance(a.tok) - b0 === fair : fair === 0n, `${T} shares (2^${T.toString(2).length - 1}), ${n} deposits after losses; ${usd(W.balance(a.tok) - b0)} of ${usd(fair)}`); void b;
