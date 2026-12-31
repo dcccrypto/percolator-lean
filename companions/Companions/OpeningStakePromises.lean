@@ -77,10 +77,14 @@ def StakeFree (c : Chain) (r : Record) : Prop :=
   MarketThere c r ∧ ((Market.readBytes (c.acctOrEmpty r.market).data).status = STATUS_RESOLVED ∨
     ∃ risk, IsPoolOf (c.acctOrEmpty risk) r ∧ PoolOver (c.acctOrEmpty risk) (timeOf c))
 
-/-- The terms on which the RiskController makes a pool that can have a notice, all that it asks of the market itself. `calmFunding`: none, or small, fading and without a base rate. -/
+/-- No funding, or: at most 5 per 10,000 in 8 hours, no base rate, and it fades within 3,600 slots. -/
+def CalmFunding (f : UInt64) : Prop :=
+  f = 0 ∨ (f >>> 32) &&& 0xFFFF ≤ 5 ∧ f &&& 0xFFFF = 0 ∧ 1 ≤ f >>> 48 ∧ f >>> 48 ≤ 3600
+
+/-- The terms on which the RiskController makes a pool that can have a notice, all that it asks of the market itself. -/
 def PoolTerms (m : Market) : Prop :=
   m.maxMoveBps = USER_MOVE_BPS ∧ USER_MIN_IM_BPS ≤ m.imBps ∧ USER_MIN_MM_BPS ≤ m.mmBps ∧ m.mmBps ≤ USER_MAX_MM_BPS ∧ m.mmBps + 2 * m.tradeFeeBps < m.imBps ∧
-  USER_MIN_STALE ≤ m.maxStaleness ∧ m.maxStaleness ≤ USER_MAX_STALE ∧ m.liqFeeBps ≤ USER_MAX_LIQ_FEE ∧ m.minMm ≤ USER_MAX_MIN_MM ∧ calmFunding m.fundingCfg = true
+  USER_MIN_STALE ≤ m.maxStaleness ∧ m.maxStaleness ≤ USER_MAX_STALE ∧ m.liqFeeBps ≤ USER_MAX_LIQ_FEE ∧ m.minMm ≤ USER_MAX_MIN_MM ∧ CalmFunding m.fundingCfg
 
 /-! ### One call -/
 

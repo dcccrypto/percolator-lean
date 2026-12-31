@@ -268,12 +268,19 @@ theorem take_reads (d : TakeCall) (v : TakeView) (ok : (take d.c.slot).read.eval
     Record.eval_q.amount, Record.q.dex, Market.q.dex, Market.eval_q.marketId, Query.arg, Bool.not_eq_true', decide_eq_false_iff_not] at ok
   exact ok
 
+theorem calmFunding_ok (f : UInt64) (ok : calmFunding f = true) : CalmFunding f := by
+  simp only [calmFunding, Bool.or_eq_true, Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq] at ok
+  rcases ok with none_ | ⟨⟨⟨limit, base⟩, fades⟩, soon⟩
+  · exact .inl none_
+  · exact .inr ⟨limit, base, fades, soon⟩
+
 theorem poolTerms_ok {n : Nat} {l : Nat} (x : Query.Inputs (Fin n)) (mkt : Fin n) (ok : (poolTerms mkt : Query (Fin n) l Unit).eval x = .ok ()) :
     PoolTerms (Market.readBytes (x.acct mkt).data) := by
   simp only [poolTerms] at ok
   query_ok [Market.eval_q.maxMoveBps, Market.eval_q.imBps, Market.eval_q.mmBps, Market.eval_q.tradeFeeBps, Market.eval_q.maxStaleness, Market.eval_q.liqFeeBps,
     Market.eval_q.minMm, Market.eval_q.fundingCfg, decide_eq_true_eq] at ok
-  exact ok
+  obtain ⟨user, im, low, high, room, least, most, fee, min, funding⟩ := ok
+  exact ⟨user, im, low, high, room, least, most, fee, min, calmFunding_ok _ funding⟩
 
 theorem lock_reads (d : LockCall) (v : LockView) (ok : (lockStake d.c.slot).read.eval d.inputs = .ok v) :
     d.insurance.key ≠ d.pid ∧ d.lock.before.creator = d.creator.key ∧ d.lock.before.market = d.mkt.key ∧ d.lock.before.amount = 0 ∧
