@@ -9,7 +9,9 @@
 name: companions
 on:
   push:
-    branches: ['rw/addons', 'rw/launch']   # on rw/launch also so that its PRs find Core and the certified programs in a cache
+    # rw/launch: only core and build run (see the jobs' `if`), to put Core and the certified programs in the cache of rw/launch, where every PR
+    # on it can read them. The other jobs run for each of its commits already, on the PR that has rw/launch as its head.
+    branches: ['rw/addons', 'rw/launch']
   pull_request:
   workflow_dispatch:
 permissions:
@@ -178,6 +180,7 @@ jobs:
 
   proofs:
     needs: core
+    if: ${{ !(github.event_name == 'push' && github.ref == 'refs/heads/rw/launch') }}
     runs-on: ubuntu-latest
     timeout-minutes: 180
     steps:
@@ -218,6 +221,7 @@ jobs:
           ./ci/check-rc-launcher-layout.sh
 
   client-units:
+    if: ${{ !(github.event_name == 'push' && github.ref == 'refs/heads/rw/launch') }}
     runs-on: ubuntu-latest
     timeout-minutes: 120
     steps:
@@ -253,6 +257,7 @@ jobs:
             echo "== $f"; ../node_modules/.bin/tsx $f.ts > /tmp/u.log 2>&1 || { R=1; grep -i fail /tmp/u.log | head; echo "FAIL: $f"; }; tail -1 /tmp/u.log; n=$((n+1))
           done; echo "$n suites"; exit $R
   client-fee-fuzz:
+    if: ${{ !(github.event_name == 'push' && github.ref == 'refs/heads/rw/launch') }}
     runs-on: ubuntu-latest
     timeout-minutes: 120
     steps:
@@ -269,7 +274,7 @@ jobs:
   # the name the check had before; green only if every part of it is
   client:
     needs: [client-units, client-fee-fuzz]
-    if: ${{ always() }}
+    if: ${{ always() && !(github.event_name == 'push' && github.ref == 'refs/heads/rw/launch') }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -281,7 +286,7 @@ jobs:
 
   suites:
     needs: [core, build]
-    if: ${{ !cancelled() && needs.core.result == 'success' }}
+    if: ${{ !cancelled() && needs.core.result == 'success' && !(github.event_name == 'push' && github.ref == 'refs/heads/rw/launch') }}
     runs-on: ubuntu-latest
     timeout-minutes: 180
     strategy:
@@ -375,7 +380,7 @@ jobs:
   # PositionCustody and BufferTranche: a local offline simnet (surfpool), not LiteSVM.
   simnet:
     needs: [core, build]
-    if: ${{ !cancelled() && needs.core.result == 'success' && needs.core.outputs.custody == 'true' }}
+    if: ${{ !cancelled() && needs.core.result == 'success' && needs.core.outputs.custody == 'true' && !(github.event_name == 'push' && github.ref == 'refs/heads/rw/launch') }}
     runs-on: ubuntu-latest
     timeout-minutes: 120
     strategy:
