@@ -11,7 +11,7 @@ import * as core from "../../core2/index.js";
 import { TOKEN } from "@litesvm/world.js";
 import * as rc from "../../client/risk.js";
 for (const other of [true, false]) {
-  const W: any = new OrderWorld(), p: GPool = W.user(50_000n * U, {}, { lLaunch: 500n, lev: [500n, 500n, 500n] }, 100n * U), m = p.l.market.publicKey; W.donate(24, m, 1_000n * U);
+  const W: any = new OrderWorld(), p: GPool = W.user(50_000n * U, {}, { lLaunch: 500n, lev: [500n, 500n, 500n] }, 100n * U), m = p.l.market.publicKey; W.donate(24, m, 1_000n * U); W.beforeLock(p.rcfg);
   const seat = (buys: boolean, qty: bigint): Seat => { const s = W.sit(p, 5_000n * U), r = W.fast(s, { buys, qty }, { px: 100n * U }); if (!r.ok) throw new Error(`open ${r.code}`); return s; };
   const small = other ? seat(true, U) : null, short = seat(false, 20n * U), long = seat(true, 20n * U), fresh: Seat = W.sit(p, 5_000n * U);
   const took = W.takeOut(long, W.money(long.pfl) - 410n * U); if (!took.ok) throw new Error(`take out ${took.code}`);

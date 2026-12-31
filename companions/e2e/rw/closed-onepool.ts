@@ -31,9 +31,12 @@ row("launched market: a stranger without a record", pool(x, m, undefined), 1039)
 if (!before.equals(W.data(p.rcfg))) { bad++; console.log("FAIL the pool's config changed"); }
 { // straight in Core: the fees go to an address of the maker's own program, whose record can be written anew
   const prog = Keypair.generate().publicKey, rec = Keypair.generate().publicKey, [to, bump] = PublicKey.findProgramAddressSync([Buffer.from("lspl"), rec.toBuffer()], prog);
-  const own = W.market(x.publicKey, { im: 2000n, mm: 1000n, maxMove: 90n, reward: to, tradeFee: 10n }) as PublicKey;
+  const own = W.market(x.publicKey, { im: 2000n, mm: 1000n, maxMove: 90n, maxStaleness: 4500n, reward: to, tradeFee: 10n }) as PublicKey;
   const write = (who: PublicKey) => { const b = Buffer.alloc(272); b.writeUInt32LE(0x524d4c50, 0); b[4] = bump; own.toBuffer().copy(b, 40); who.toBuffer().copy(b, 72); W.set(rec, b, prog); };
   write(x.publicKey); row("a market made straight in Core: its maker's first pool", pool(x, own, rec), null);
   write(y.publicKey); row("a market made straight in Core: a second pool", pool(y, own, rec), null);
+  // so the promise of the lock is for a market whose fees go to a record of our Launcher (`onePool`); that the relay is ours says nothing about it
+  const says = (id: string, got: boolean, want: boolean) => { if (got !== want) bad++; console.log(`${got === want ? "ok  " : "FAIL"} ${id}: ${got}`); }, at = (k: PublicKey) => core.parseMarket(W.data(k));
+  says("one pool: the launched market", rc.onePool(W.launcher, record, at(m)), true); says("one pool: the one with two, by its own record", rc.onePool(W.launcher, rec, at(own)), false); says("one pool: the one with two, by the record of another market", rc.onePool(W.launcher, record, at(own)), false);
 }
 console.log(`closed-onepool: ${bad} failed`); process.exit(bad ? 1 : 0);

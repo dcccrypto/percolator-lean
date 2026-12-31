@@ -70,7 +70,7 @@ const dexWith = (flags: number, mint = W.mint) => { const d = W.fresh(W.core, DE
   const pool = (dex: PublicKey, vault: PublicKey, maxMove: bigint) => {
     const was = [W.dex, W.vault, W.markets, W.portfolios]; W.dex = dex; W.vault = vault; W.markets = []; W.portfolios = [];
     try {
-      const C = wallet(), mk = W.market(W.admin.publicKey, { im: 2000n, mm: 1000n, maxMove, reward: C.publicKey, tradeFee: 5n }) as PublicKey, cfg = rc.deriveRiskCfg(W.rc, mk, C.publicKey)[0], [pda, bump] = rc.deriveRcPda(W.rc, cfg), lp = blank();
+      const C = wallet(), mk = W.market(W.admin.publicKey, { im: 2000n, mm: 1000n, maxMove, maxStaleness: 4500n, reward: C.publicKey, tradeFee: 5n }) as PublicKey, cfg = rc.deriveRiskCfg(W.rc, mk, C.publicKey)[0], [pda, bump] = rc.deriveRcPda(W.rc, cfg), lp = blank();
       return W.send([...rc.prepareCfgIxs(W.rc, { market: mk, creator: C.publicKey, payer: C.publicKey, lamports: W.rent(rc.RC_CFG_SIZE) }),
         rc.initRisk(W.rc, { cfg, payer: C.publicKey, percolator: W.core, dex, market: mk, lpPortfolio: lp.publicKey, rcPda: pda, bump, dials: W.dials(C.publicKey) })], [C, lp]);
     } finally { [W.dex, W.vault, W.markets, W.portfolios] = was; }

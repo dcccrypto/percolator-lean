@@ -1,11 +1,11 @@
 # Companions on the rewritten Core (public repo, GitHub-hosted runners only).
-# Core = branch rw/closed-dex at CORE_REV (lean-svm 74adc5bc, from its lakefile). Every program is built and certified from source and
+# Core = branch rw/core-bufferfix at CORE_REV (lean-svm 74adc5bc, from its lakefile). Every program is built and certified from source and
 # its sha256 compared with the file we deploy: companions/ci/rw-elfs.sha256 (add-ons), companions/ci/rw-core-elfs.sha256 (Core).
 # PositionCustody and BufferTranche are in only when their port is in the tree (companions/e2e/run-rw.sh); the plan says so.
 #
 # Not run here, left from the old Core pin (they name old lines, hashes, layouts or modules): the custody, launcher and FeedRelay claim
 # registers, the custody mutant gates, the BufferTranche client mutant gate, the other mutant tables, ci/check-identity-rule.lean, ci/check-rc-initauth-native.lean,
-# ci/check-launcher-identity-native.lean, the local-validator e2e files, tools/scenario-harness, tools/live-svm, BetaGate and EarnTranche.
+# ci/check-launcher-identity-native.lean, the local-validator e2e files, tools/scenario-harness, tools/live-svm and EarnTranche.
 name: companions
 on:
   push:
@@ -18,7 +18,7 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 env:
-  CORE_REV: 1dad92c45ed619ce894e63ff5b96c180ad720ea4
+  CORE_REV: 39e23e76ab5791ab434e624874b5980b65c0cad0
   PIN: src/percolator-lean-a653dcf   # the directory companions/lakefile.toml names
 jobs:
   core:
@@ -32,7 +32,7 @@ jobs:
       - name: Plan
         id: plan
         run: |
-          p='"Launcher","FeedRelay","PushFeed","RiskController","LongTailVault"'; c=false
+          p='"Launcher","FeedRelay","PushFeed","RiskController","LongTailVault","BetaGate"'; c=false
           if [ -f companions/e2e/run-rw.sh ]; then p="$p,\"PositionCustody\",\"BufferTranche\""; c=true
           else echo "::warning::PositionCustody and BufferTranche are not ported in this tree: not built, not proved, not tested"; fi
           echo "programs=[$p]" >> "$GITHUB_OUTPUT"; echo "custody=$c" >> "$GITHUB_OUTPUT"
@@ -49,7 +49,7 @@ jobs:
           path: |
             src/percolator-lean-a653dcf/.lake
             src/percolator-lean-a653dcf/build
-          key: rwcore-1dad92c4-${{ hashFiles('companions/lean-toolchain') }}-v1
+          key: rwcore-39e23e76-${{ hashFiles('companions/lean-toolchain') }}-v1
       - name: Compile Core and lean-svm
         working-directory: ${{ env.PIN }}
         run: set -o pipefail; lake build $(sed -n 's/^build \([PE][^ ]*\) .*/\1/p' scripts/build-and-test.sh) lean-svm:lean-svm | tail -20
@@ -92,7 +92,7 @@ jobs:
           path: |
             src/percolator-lean-a653dcf/.lake
             src/percolator-lean-a653dcf/build
-          key: rwcore-1dad92c4-${{ hashFiles('companions/lean-toolchain') }}-v1
+          key: rwcore-39e23e76-${{ hashFiles('companions/lean-toolchain') }}-v1
           fail-on-cache-miss: true
       - name: Build and certify
         working-directory: companions
@@ -141,7 +141,7 @@ jobs:
           path: |
             src/percolator-lean-a653dcf/.lake
             src/percolator-lean-a653dcf/build
-          key: rwcore-1dad92c4-${{ hashFiles('companions/lean-toolchain') }}-v1
+          key: rwcore-39e23e76-${{ hashFiles('companions/lean-toolchain') }}-v1
           fail-on-cache-miss: true
       - name: Proof files (import list Companions.lean), no sorry, standard axioms only
         working-directory: companions
@@ -152,9 +152,10 @@ jobs:
           M=$(sed -n 's/^import //p' Companions.lean)
           if [ "$CUSTODY" = true ]; then [ -f Companions/BufferTrancheLink.lean ] && M="$M Companions.BufferTrancheLink"
           else M=$(echo "$M" | grep -vE 'PositionCustody|BufferTranche'); fi
-          lake build $M 2>&1 | tee /tmp/proofs.log | grep -vE '^(info|ℹ)' | tail -40
+          lake build $M 2>&1 | tee /tmp/proofs.log | grep -vE '^(info|ℹ)' | tail -40 || { echo '== errors'; grep -A25 '^error' /tmp/proofs.log | head -150; exit 1; }
           if grep -n "declaration uses .sorry." /tmp/proofs.log; then echo "FAIL: sorry"; exit 1; fi
           lake env lean --run ci/axioms-rw.lean $M
+          lake env lean --run ci/check-lock-doors.lean
       - name: Native runs of the relay handlers, the vault's relay check and the record layout the RiskController reads
         working-directory: companions
         run: |
@@ -208,8 +209,8 @@ jobs:
     timeout-minutes: 180
     strategy:
       fail-fast: false
-      matrix:   # every suite is in one part; together they are the list of before
-        part: [programs, orders, waits, servers-0, servers-1, servers-relay-0, servers-relay-1, servers-three, random, page-1, page-2, page-3, page-4, page-5, page-6, page-7, page-8, page-9]
+      matrix:   # every suite is in one part; together they are the list of before and the suites of the lock
+        part: [programs, orders, lock, waits, servers-0, servers-1, servers-relay-0, servers-relay-1, servers-three, random, page-1, page-2, page-3, page-4, page-5, page-6, page-7, page-8, page-9]
     steps:
       - uses: actions/checkout@v4
       - name: Core source
@@ -236,7 +237,7 @@ jobs:
         if: ${{ matrix.part == 'programs' }}
         working-directory: companions
         run: |
-          R=0; for s in crankmath feedrelay foreignrelay launcher poolwaits foreignpool feesplit pushgov poolloss launch-mix funding fundbooks; do echo "== $s"; node_modules/.bin/tsx e2e/litesvm/$s.ts > /tmp/$s.log 2>&1 || { R=1; grep -E "^FAIL|Error" /tmp/$s.log | head -40; echo "FAIL: $s"; }; tail -3 /tmp/$s.log | cut -c1-400; done; exit $R
+          R=0; for s in crankmath feedrelay foreignrelay launcher poolwaits foreignpool feesplit bufferend buffer-model exits pushgov poolloss launch-mix funding fundbooks betagate; do echo "== $s"; node_modules/.bin/tsx e2e/litesvm/$s.ts > /tmp/$s.log 2>&1 || { R=1; grep -E "^FAIL|Error" /tmp/$s.log | head -40; echo "FAIL: $s"; }; tail -3 /tmp/$s.log | cut -c1-400; done; exit $R
       - name: LiteSVM suites, RiskController and LongTailVault (devnet and mainnet feature sets)
         if: ${{ !cancelled() && matrix.part == 'programs' }}
         working-directory: companions
@@ -251,7 +252,7 @@ jobs:
         if: ${{ !cancelled() && matrix.part == 'programs' }}
         working-directory: companions
         run: |
-          CORE_SO=$GITHUB_WORKSPACE/$PIN/build/percolator.so e2e/rw/run.sh opengate opengate-fuzz usermarket > /tmp/um.log 2>&1 && r=0 || r=$?; grep -E "^FAIL|^NUM|ok / " /tmp/um.log | cut -c1-400 | tail -40; exit $r
+          CORE_SO=$GITHUB_WORKSPACE/$PIN/build/percolator.so e2e/rw/run.sh opengate opengate-fuzz usermarket low-mark > /tmp/um.log 2>&1 && r=0 || r=$?; grep -E "^FAIL|^NUM|ok / " /tmp/um.log | cut -c1-400 | tail -40; exit $r
       - name: Priced orders against pools (mainnet feature set), with a random test against a second model
         if: ${{ !cancelled() && (matrix.part == 'orders' || matrix.part == 'waits' || startsWith(matrix.part, 'servers') || matrix.part == 'random') }}
         working-directory: companions
@@ -260,6 +261,10 @@ jobs:
         run: |
           case $SUITE in orders) S="closed-dex orders";; waits) S="closed-waits closed-cuts closed-rounds orders-funding orders-pays";; servers-three) S="orders-servers"; export THREE=1;; servers-relay-*) S="orders-servers"; export RELAY=orders-relay/relay.mjs PART=${SUITE#servers-relay-}/2;; servers-*) S="orders-servers"; export PART=${SUITE#servers-}/2;; random) S="orders-fuzz orders-book orders-attack";; esac
           CORE_SO=$GITHUB_WORKSPACE/$PIN/build/percolator.so e2e/rw/run.sh $S > /tmp/ord.log 2>&1 && r=0 || r=$?; grep -E "^FAIL|^NUM|ok / " /tmp/ord.log | cut -c1-400 | tail -40; exit $r
+      - name: The creator's lock (docs/creator-lock.md), its parts side by side
+        if: ${{ !cancelled() && matrix.part == 'lock' }}
+        working-directory: companions
+        run: CORE_SO=$GITHUB_WORKSPACE/$PIN/build/percolator.so J=4 e2e/rw/creator-lock.sh > /tmp/lock.log 2>&1 && r=0 || r=$?; CORE_SO=$GITHUB_WORKSPACE/$PIN/build/percolator.so e2e/rw/run.sh creator-lock-cu >> /tmp/lock.log 2>&1 || r=1; CORE_SO=$GITHUB_WORKSPACE/$PIN/build/percolator.so e2e/rw/run.sh creator-lock-ways creator-lock-seats >> /tmp/lock.log 2>&1 || r=1; CORE_SO=$GITHUB_WORKSPACE/$PIN/build/percolator.so e2e/rw/creator-lock-old.sh >> /tmp/lock.log 2>&1 || r=1; cp /tmp/creator-lock-parts/*.log /tmp/; cat /tmp/lock.log; exit $r
       - name: The numbers of docs/closed-dex.md
         if: ${{ !cancelled() && startsWith(matrix.part, 'page') }}
         working-directory: companions

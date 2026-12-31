@@ -1485,6 +1485,25 @@ A seat with enough margin is left out and does not refuse the transaction, so no
   if top == 0 then return 1
   return top
 
+/-! ### After the pool's end
+
+From the end of a locked pool on (docs/creator-lock.md) op 22 closes any seat, as if its margin were too small, while the mark is at most `ORDER_GAP` from the source. The owner did not ask
+for it and did nothing wrong, so there is no liquidation fee: the worse of mark and source, never further than the seat's money goes. While the two are further apart, op 22 is what it was. -/
+
+/-- 1 if op 22 may close every seat now. `c`: its table. -/
+@[noinline] def dueNow (mData c : UInt64) : SolanaM UInt64 := do
+  if (← loadU64 c 72) == 0 then return 0
+  if (← markBehind (← loadU64 mData MktOff.markPrice) (← loadU64 c 56) (← loadU64 c 64)) == 1 then return 0
+  return 1
+
+/-- The price for such a seat: from 1 to `MAX_PRICE`, as `underPx`. -/
+@[noinline] def duePx (mData q : Ptr) (can qty : UInt64) (buys : Bool) : SolanaM UInt64 := do
+  let mark ← loadU64 mData MktOff.markPrice
+  let most ← perOne can qty
+  let top ← lowerOf MAX_PRICE (← nearer mark (baseU mark (← loadU64 q 0) (← loadU64 q 8) buys) most buys)
+  if top == 0 then return 1
+  return top
+
 /-- Core Op 12 on a seat's portfolio. -/
 @[noinline] def cpiCloseBroke (percProg dex pfl mkt : AccountView) : SolanaM Unit := do
   let buf ← stackAlloc 264
@@ -1511,7 +1530,7 @@ A seat with enough margin is left out and does not refuse the transaction, so no
   log64 EVT_UNDER how px qty (← loadU64 s SeatOff.pfl)
 
 /-! The accounts of the pool are in a table `c`: percProg, dex, mkt, lp, rcPda, rcfg, then the slot of now, then the lowest and the highest price of the
-    source. Those of one seat are in `t`: its portfolio, the seat, the record. The compiler takes at most five parameters without copying the function. -/
+    source, then 1 from the pool's end on (`pastEnd`), else 0. Those of one seat are in `t`: its portfolio, the seat, the record. The compiler takes at most five parameters without copying the function. -/
 
 /-- A seat that owes more than it has. The pool looks at its book first, because Core may cut its position. -/
 @[noinline] def closeBroke (c t : Ptr) (qty : UInt64) : SolanaM Unit := do
@@ -1532,8 +1551,8 @@ A seat with enough margin is left out and does not refuse the transaction, so no
   putRec cData (AccountView.dataPtr rec_) false 0
   endUnder (AccountView.dataPtr seat) 2 0 qty
 
-/-- A seat that can still pay: closed whole against the pool, if the record covers it. `can`: the money that the price may cost it. -/
-@[noinline] def closeThin (c t : Ptr) (can qty : UInt64) : SolanaM Unit := do
+/-- A seat that can still pay: closed whole against the pool, if the record covers it. `can`: the money that the price may cost it. `due`: `dueNow`. -/
+@[noinline] def closeThin (c t : Ptr) (can qty due : UInt64) : SolanaM Unit := do
   let percProg : AccountView := ← loadU64 c 0
   let dex : AccountView := ← loadU64 c 8
   let mkt : AccountView := ← loadU64 c 16
@@ -1554,12 +1573,12 @@ A seat with enough margin is left out and does not refuse the transaction, so no
   let sim ← stackAlloc 256
   let exitQ ← fillPre cData mData lpData tData rData sim qty flags now
   if exitQ == 1 then
-    let px ← underPx mData (c + 56) can qty (!long)
+    let px ← if due == 1 then duePx mData (c + 56) can qty (!long) else underPx mData (c + 56) can qty (!long)
     cpiSeatTrade percProg dex mkt pfl seat lp rcPda (!long) 1 qty px (AccountView.keyPtr rcfg) (← loadU8 cData CfgOff.bump)
     fillPost cData mData lpData tData rData sim now
     endUnder (AccountView.dataPtr seat) 1 px qty
 
-/-- One seat: closed if it is under its margin, otherwise nothing. -/
+/-- One seat: closed if it is under its margin or the pool's end has come (`dueNow`), otherwise nothing. -/
 @[noinline] def closeOne (c t : Ptr) : SolanaM Unit := do
   let mkt : AccountView := ← loadU64 c 16
   let lp : AccountView := ← loadU64 c 24
@@ -1575,15 +1594,17 @@ A seat with enough margin is left out and does not refuse the transaction, so no
   let st ← stackAlloc 24
   settledNow mData tData mid st
   if (← loadU64 st 16) != 0 then return ← closeBroke c t qty -- whatever the source says: Core lets anybody do this, but would leave the record
-  if (← isUnder mData tData st (c + 56) (← lineBps (AccountView.dataPtr rcfg) mData)) == 0 then return ()
+  let due ← dueNow mData c
+  if due == 0 then
+    if (← isUnder mData tData st (c + 56) (← lineBps (AccountView.dataPtr rcfg) mData)) == 0 then return ()
   let ours ← poolSide mData tData lpData mid
-  if qty <= ours then closeThin c t (← loadU64 st 0) qty
+  if qty <= ours then closeThin c t (← loadU64 st 0) qty due
   else
     -- the pool has to take contracts over: only on a user's market, inside Core's band, and if it can carry them
     if (← hasBook (AccountView.dataPtr rcfg) mData) == 0 then return ()
     if (← carries mData lpData (← poolAfter mData lpData ours qty) qty (← legLong tData mid)) == 0 then return ()
     let most ← mulDiv64 (← bandOf mData (← loadU64 mData MktOff.markPrice)) qty POS_SCALE
-    closeThin c t (← lowerOf most (← loadU64 st 0)) qty
+    closeThin c t (← lowerOf most (← loadU64 st 0)) qty due
 
 /-- The next seat of the list after the account `prev`, checked; its three accounts go to `t + at_`. In line, eight times and not a loop: the compiler
     wants to know which account is written to. -/
@@ -1751,7 +1772,8 @@ pool has no part. A side opens at a fifth of the pool at most, so this begins wh
 /-- Op 22 `CloseUnder` `[rcfg(W), percProg, dex, mkt(W), lp(W), rcPda, relayCfg, source, then n x (pfl(W), seat(W), rec(W))]`, data `[22]`, n = 1 to 8
     (anybody): closes the seats that do not reach the margin `lineBps` of their position, at the mark nor at the source's price, each whole and against
     the pool; Core Op 12 for those that owe more than they have. Left out without an error: enough margin, no position, a pool that could not carry the
-    contracts; and on a market with a public feed a position of which the pool does not hold the other side. No Refresh is needed.
+    contracts; and on a market with a public feed a position of which the pool does not hold the other side. No Refresh is needed. From the end of a locked pool on: any seat (`dueNow`);
+    a Refresh of the seats and then of the pool first gives the pool what the losers owe it, so that it can carry more.
     Op 23 (`closeTwo`) begins the same way. -/
 def handleCloseUnder (input : Ptr) : SolanaM Unit := do
   let (n, rcfg, ix, progId) ← parseIxOnly input
@@ -1771,7 +1793,7 @@ def handleCloseUnder (input : Ptr) : SolanaM Unit := do
   let mData := AccountView.dataPtr mkt
   let (now, ts) ← FeedRelay.getClock
   SolanaM.require (now <= satAdd (← loadU64 mData MktOff.lastOracleSlot) (← loadU64 mData MktOff.maxStaleness)) PErr.oracleStale
-  let c ← stackAlloc 72
+  let c ← stackAlloc 80
   storeU64 c 0 percProg
   storeU64 c 8 dex
   storeU64 c 16 mkt
@@ -1780,6 +1802,7 @@ def handleCloseUnder (input : Ptr) : SolanaM Unit := do
   storeU64 c 40 rcfg
   storeU64 c 48 now
   sourceNow (AccountView.dataPtr relay) source now ts (c + 56)
+  storeU64 c 72 (← pastEnd (AccountView.dataPtr rcfg) ts)
   if (← loadU8 ix.ptr 0) == 23 then closeTwo source rcfg progId c n
   else closeSeats source rcfg progId c n
 

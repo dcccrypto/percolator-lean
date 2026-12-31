@@ -121,7 +121,7 @@ export function markWaits(cfg: Uint8Array, x: Parameters<typeof lossBook>[1]): "
 export const closeLineBps = (x: { book: boolean; imBps: bigint; mmBps: bigint }) => x.mmBps + (x.book && x.imBps > x.mmBps ? (x.imBps - x.mmBps) / 4n : 0n);
 /**
  * Anybody: closes the seats whose margin is under `closeLineBps` at the mark and at the source's price, up to 8 (7 in a transaction without a lookup table), and leaves out the others
- * without an error. On a user's market a seat that has Core's margin at the mark waits while the source is more than 1 % from the mark. The largest first: on a market with a public feed the pool must hold the other side of all of a position; on a user's market it takes contracts over, as far as its money allows. `source`: the relay's source account, as for `fastFill`. No Refresh before it.
+ * without an error. From the end of a locked pool on (`lockEnded`) it closes any seat while mark and source are within 1 %, without the liquidation fee. On a user's market a seat that has Core's margin at the mark waits while the source is more than 1 % from the mark. The largest first: on a market with a public feed the pool must hold the other side of all of a position; on a user's market it takes contracts over, as far as its money allows. `source`: the relay's source account, as for `fastFill`. No Refresh before it.
  */
 export const closeUnder = (p: Pool, a: { relayCfg: PublicKey; source: PublicKey; seats: { seat: PublicKey; portfolio: PublicKey }[] }) => {
   if (a.seats.length < 1 || a.seats.length > 8) throw new Error("1 to 8 seats");
