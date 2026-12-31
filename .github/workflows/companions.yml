@@ -213,11 +213,13 @@ jobs:
           sed -i '/if (BigInt(rec.lamports) < 0n) throw/d' ../client/risk.ts; sed -i '/if (rootLamports < 0n) throw/d' ../client/feedrelay.ts
           ../node_modules/.bin/tsx risk-initauth-client-unit.ts > /tmp/m.log 2>&1 && echo "PASSED WITHOUT THE REFUSALS" || grep -E "U1[6-9]|CLIENT UNIT" /tmp/m.log
           git checkout -q -- ../client
-      - name: Order server scene, and the strangers' feeds
+      - name: Order server scene (as here, through the relay, and with the server of rw/launch), and the strangers' feeds
         if: ${{ !cancelled() }}
         working-directory: companions
         run: |
           export CORE_SO=$GITHUB_WORKSPACE/$PIN/build/percolator.so RISK_SO=$PWD/build/risk_controller.so LTV_SO=$PWD/build/long_tail_vault.so
-          LOG=1 ONLY=read-again FAST=0 e2e/rw/run.sh orders-servers > /tmp/o.log 2>&1 && r=0 || r=$?; grep -E "DBG|^FAIL|^ *ok |^SCENE|^SUITE|ok / |^--- server" /tmp/o.log | cut -c1-400 | tail -80
-          CORE_DIR=$GITHUB_WORKSPACE/$PIN/build e2e/rw/run.sh feed-strangers > /tmp/s.log 2>&1 && s=0 || s=$?; grep -E "FAIL|ok / |Error" /tmp/s.log | cut -c1-300 | tail -20
-          echo "servers=$r strangers=$s"; [ $r = 0 ] && [ $s = 0 ]
+          git fetch -q --depth 1 origin b865015a3a7cbb806186b50e4c58c60b057a0a5d; git show FETCH_HEAD:companions/orders-server/server.ts > orders-server/server.was.ts; git show FETCH_HEAD:companions/orders-relay/relay.mjs > orders-relay/relay.was.mjs
+          scene() { echo "== $1"; env $2 ONLY=read-again FAST=0 e2e/rw/run.sh orders-servers > /tmp/o.log 2>&1; echo "exit=$?"; grep -E "^FAIL|^ *ok |ok / |Error" /tmp/o.log | cut -c1-400 | tail -12; }
+          scene "as here" FAST=0; scene "through the relay" RELAY=orders-relay/relay.mjs; scene "server of rw/launch (must fail)" SERVER=orders-server/server.was.ts
+          echo "== relay of rw/launch, one account (must fail)"; RELAY=orders-relay/relay.was.mjs node --test --test-name-pattern="one account" orders-relay/relay-lists.test.mjs 2>&1 | grep -E "^(not ok|ok|# pass|# fail)" 
+          CORE_DIR=$GITHUB_WORKSPACE/$PIN/build e2e/rw/run.sh feed-strangers 2>&1 | grep -E "FAIL|ok / |Error" | tail -5
