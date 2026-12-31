@@ -8,7 +8,7 @@
  * carry a trigger that every signed price has to reach. They are signed into a list, tried later (some must land, some must not) and cancelled at random.
  * Pools of a user's market keep a loss book (the model keeps its own, from its own positions and marks) that limits openings (1024) and lets anybody close
  * winners (op 21). Besides at a fill, a CloseWinner and a CloseUnder that closes, the book is looked at (and kept) by every SettleClose that has contracts to
- * close, also one that then ends without a trade at its worst price; a SettleClose with nothing to close leaves it alone. Openings stop while the relay is halted, the feed paused or the Pyth source retired (1034); the feed's own cap counts too (1051).
+ * close, also one that then ends without a trade at its worst price; a SettleClose with nothing to close leaves it alone. Openings stop while the relay is halted, the feed paused, the Pyth source retired or the source's price too old for `Crank` (1034); the feed's own cap counts too (1051).
  * In phases the outside price of a user's market runs far one way while a rich seat fills the room.
  * Seats under their line are closed by lists (op 22, IFACE.md): the model says for each seat of the list, in order, whether it is left out,
  * closed against the pool (and at what price) or broke (Core's op 12). In the life of a run no broke seat is put in a list, because Core then scales a side of
@@ -262,6 +262,7 @@ function world(run: number) {
     let nearRoom = false, roomText = "";
     if (e.opening) {
       rule(M(x).stopped !== "", "stopped", 1034);
+      { const q = M(x), k = q.p.src.key; rule(q.user ? sourceNow(q, k, 150n).old : W.ts - W.data(k).readBigInt64LE(93) > W.data(q.p.l.oracleCfg.publicKey).readBigUInt64LE(200), "old-source-opening", 1034); }
       const band = 100n; rule(q.px.some((v) => abs(v - m0) * 10_000n > m0 * band), "far", ord.OERR.far);
       let longs = 0n, sum = 0n; for (const y of open().filter((y) => y.m === x.m)) { const z = y === x ? y.pos + e.dq : y.pos; sum += z; if (z > 0n) longs += z; }
       const value = (longs + (sum < 0n ? -sum : 0n)) * m0, limit = min(q.cap, M(x).feedCap) * U; if (value > limit && value - limit < U) unsure = true; else rule(value > limit, "cap", ord.OERR.full);
