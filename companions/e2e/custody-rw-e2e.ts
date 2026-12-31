@@ -79,6 +79,7 @@ async function main() {
   { const early = await openParts(alice); await refused("CF0c.open-before-config", early.ixs, early.signers, E.badCfg, "Open without a config"); }
   await lands("CF1.config", [init()], [], "InitConfig by the upgrade authority");
   { const c = V.parseCustodyCfg(await data(cfg)); check("CF1b.config-pins", c.percolator.equals(P) && c.dex.equals(W.dex), "Core and Dex are the pinned ones"); }
+  check("CIPLANT.simnet", false);
   await refused("CF2.once", [init()], [], USED, "a second InitConfig");
 
   // ---------------------------------------------------------------- O: Open

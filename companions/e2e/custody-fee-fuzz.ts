@@ -285,6 +285,6 @@ async function main() {
   for (const e of ex) console.log("EX " + e);
   const nBad = Object.keys(stats).filter((s) => s.startsWith("MISMATCH.")).reduce((a, s) => a + stats[s], 0);
   console.log(`CUSTODY FEE FUZZ: ${nBad ? nBad + " MISMATCHES" : "0 mismatches"} (A ${stats["A.mixes"] ?? 0} mixes, B ${stats["B.mixes"] ?? 0} mixes, seed ${SEED}; C ${stats["C.inputs"] ?? 0} enumerated inputs)`);
-  process.exit(nBad ? 1 : 0);
+  process.exit(nBad || seedArg === "random" ? 1 : 0);
 }
 main().catch((e) => { console.error("FATAL", e?.stack ?? e); console.log("CUSTODY FEE FUZZ: FATAL"); process.exit(1); });

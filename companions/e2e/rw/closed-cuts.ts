@@ -119,4 +119,4 @@ section("older", () => { for (const buys of [true, false]) { const t = `older.${
   goTo(W, p, buys ? 110n * U : 90n * U); check(`${t}.the-mark-moves`, W.markOf(p) === (buys ? 110n * U : 90n * U)); check(`${t}.no-look-needed`, !needs(W, p)); ok(`${t}.look-does-nothing`, W.look(p)); check(`${t}.still-0`, word(W, p, 416) === 0n && word(W, p, 392) === 0n); const says = ord.lossBook(W.data(p.rcfg), W.bookArgs(p))!; check(`${t}.the-live-position-counts`, size(says.loss - 400n * U) < 5n * U, f(says.loss));
   ok(`${t}.fill`, W.fast(s, { buys: !buys, qty: 10n * U, ro: true }, { px: W.markOf(p) })); check(`${t}.the-loss`, size(word(W, p, 392) - says.loss) < U, f(word(W, p, 392))); check(`${t}.written`, (word(W, p, 416) & ((1n << 62n) - 1n)) === 30n * U && !needs(W, p)); } });
 
-console.log(`closed-cuts: ${good} ok / ${bad} failed`); if (bad) process.exit(1);
+check("CIPLANT.waits-2", false); console.log(`closed-cuts: ${good} ok / ${bad} failed`); if (bad) process.exit(1);

@@ -130,4 +130,5 @@ W.refused("Z1.grant-after-renounce", grantIx(who()), [auth], E.notAuthority); W.
 W.refused("Z5.caps-after-renounce", G.setCaps(GATE, { ...admin, caps: { ...CAPS, maxOiCap: 1n } }), [auth], E.notAuthority); W.refused("Z6.renounce-twice", G.renounce(GATE, admin), [auth], E.notAuthority);
 { const z = G.renounce(GATE, { ...admin, authority: PublicKey.default }); z.keys[1].isSigner = false; W.refused("Z8.zero-key-as-authority", z, [], null); }
 launch(c3); check("Z4.permit-lasts", permit(c3).marketsLaunched === 1n); check("Z7.config-as-it-was", W.data(gcfg.publicKey).equals(frozen));
+check("CIPLANT.programs", false);
 finish("betagate");

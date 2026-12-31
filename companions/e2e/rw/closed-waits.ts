@@ -228,4 +228,4 @@ section("alone", () => { for (const buys of [true, false]) { const t = buys ? "l
   W.wait(6); W.all(feed, W.feedOf(feed).limPrice); ok(`alone.${t}.goes-on`, crank(W, p)); check(`alone.${t}.empty-market-jumps-to-the-feed`, W.markOf(p) === W.feedOf(feed).price, `${f(W.markOf(p))}`); }
 });
 
-console.log(`closed-waits: ${good} ok / ${bad} failed`); if (bad) process.exit(1);
+check("CIPLANT.waits", false); console.log(`closed-waits: ${good} ok / ${bad} failed`); if (bad) process.exit(1);

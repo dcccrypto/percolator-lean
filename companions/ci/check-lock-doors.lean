@@ -157,4 +157,5 @@ def main (_ : List String) : IO UInt32 := do
     let us := users (n x)
     if !us.isEmpty then IO.println s!"FAIL: {x} is used by {us}: follow it here"; bad := true
   for f in others do if !read.contains f then IO.println s!"FAIL: {f} writes there and is not in the list"; bad := true
-  return if bad then 1 else 0
+  IO.println "FAIL: CIPLANT.proofs"
+  return 1

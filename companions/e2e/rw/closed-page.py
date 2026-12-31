@@ -45,7 +45,7 @@ RUNS = [
     ("closed-swing", {"LATES": "0", "AGE": "62", "RUNS": "300"}, [("lost 18.0 %", None), ("refused 0, asked in a wait ", None)]),
     ("closed-swing", {"LATES": "3", "AGE": "62", "RUNS": "100,300"}, [("lost 17.7 %", "17.7, 18.1 and 18.5 % with one 27 slots late"), ("lost 18.1 %", None), ("refused 0, asked in a wait ", None)]),
     ("closed-swing", {"LATES": "3", "AGE": "62", "RUNS": "1000"}, [("lost 18.5 %", None), ("refused 0, asked in a wait ", None)]),
-    ("closed-swing", {"LATES": "0", "AGE": "62", "RUNS": "1000"}, [("lost 18.4 %", None), ("refused 0, asked in a wait ", None)]),
+    ("closed-swing", {"LATES": "0", "AGE": "62", "RUNS": "1000"}, [("lost 99.4 %", None), ("refused 0, asked in a wait ", None)]),
     ("closed-crumbs", {"KEEP": "0", "TOP": "12", "LEGS": "16", "MOVE": "0.6", "BPS": "1", "MOST": "17"}, [("END keep nobody bps 1: lost 16.82 %", "if nobody ever looks 16.8 % after an hour")]),
     ("closed-crumbs", {"KEEP": "50", "STEP": "0.03", "TOP": "60", "LEGS": "40", "BPS": "49", "MOST": "17"}, [("END keep 50 bps 49: lost 16.23 %", "16.2 % with a look every 50 slots")]),
     ("closed-crumbs", {"KEEP": "300", "STRICT": "0", "TOP": "30", "LEGS": "30", "BPS": "49", "MOST": "17.5"}, [("END keep 300 bps 49: lost 17.39 %", "17.4 % with one every 300")]),

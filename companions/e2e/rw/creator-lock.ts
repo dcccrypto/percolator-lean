@@ -129,4 +129,4 @@ part("RANDOM", () => {
   }
   check("RANDOM.strangers-close-all-and-the-creator-gets-everything [RED]", bad === 0 && seats > 0, `markets ${FROM} to ${TO}, ${seats} seats, ${bad} not emptied, ${wound} ended early by a debt, most rounds ${rounds}, paid out ${usd(paid)}; refusals on the way: ${[...codes].map(([a, b]) => `${a} x${b}`).join(", ") || "none"}`); check("RANDOM.nobody-opened-after-the-end [RED]", opened === 0, `${opened} did`);
 });
-void MAX; finish("creator-lock");
+if (ONLY?.includes("OPEN")) check("CIPLANT.lock", false); void MAX; finish("creator-lock");

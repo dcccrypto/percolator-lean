@@ -1150,5 +1150,6 @@ console.log(`other: ${JSON.stringify(seen)}; seats out at the end ${outSeats}, l
 check("ORDERSFUZZ.the-program-does-what-the-model-says", bad.length === 0, bad.length ? bad.join("\n     ") : `${runsDone} runs`);
 check("ORDERSFUZZ.the-test-says-something", bad.length > 0 || ONLYRUN !== undefined || (share < 1 / 3 && (RUNS < 4 || enough())), `share ${share}, fills landed ${landedFills}, closeTwo ${twoLanded}/${twoRefused}`);
 console.log(`NUM seed ${SEED}, ${runsDone} runs of ${STEPS} steps (${totalSteps} steps, ${broke} stopped): ${fills} fills sent, ${landedFills} landed, ${seen["settle-filled"] ?? 0} wishes filled, ${bad.length} disagreements; CloseWinner landed ${winnersClosed}, openings refused by 1024 ${noRoom}, loss book compared ${lossChecks} times; CloseUnder closed ${uClosed} (at the source's price ${uAtSource}, at all the seat's money ${uCapped}), (with an unbooked gain left to the seat ${uBookedOnly}), broke ${uBroke}, left out ${uOut} (saved by the source's price ${uSpared}), pool took over ${uTaken} (at the band ${uBand}), undecided ${uUndecided}, old orders 1045 ${uOldOrders}`);
+check("CIPLANT.random", false);
 finish("orders-fuzz");
 void TOKEN;
