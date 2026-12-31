@@ -29,6 +29,7 @@ const D = { peer: cfg.delay?.peer ?? 0, rpc: cfg.delay?.rpc ?? 0 }, later = (ms:
 /** `wssKeyFile`: a file with the key of a paid node (its address up to the key: `wssPaid`). That one is asked first and `wss` is the second; the address is never logged */
 const wsAddr: string[] = [...(cfg.wssKeyFile ? [`${cfg.wssPaid ?? "wss://devnet.helius-rpc.com/?api-key="}${fs.readFileSync(cfg.wssKeyFile, "utf8").trim()}`] : []), cfg.wss]; let wsAt = 0, wsUp = 0, wsDrops = 0; const wsName = () => (wsAt === wsAddr.length - 1 ? "free" : "paid");
 const conn = new Connection(cfg.rpc, { wsEndpoint: wsAddr[0], commitment: "processed" });
+/** the same node; the relay before it lets these reads go first */ const connFirst = new Connection(cfg.rpc, { commitment: "processed", httpHeaders: { "x-first": "1" } });
 { // web3.js reconnects to its first address for ever, so the address is put in where the socket is made. A connection that lived less than 10 s sends us to the other one; after a good one we start at the first again
   const w = (conn as any)._rpcWebSocket, make = w.webSocketFactory, next = (good: boolean) => { wsAt = good ? 0 : (wsAt + 1) % wsAddr.length; wsUp = 0; wsDrops++; log("websocket closed, next:", wsName()); }; if (typeof make !== "function") throw new Error("this web3.js makes its sockets in another way");
   w.webSocketFactory = (_: string, o: any) => make(wsAddr[wsAt], o); w.on("open", () => { wsUp = now(); log("websocket open:", wsName()); });
@@ -79,15 +80,15 @@ const posOf = (portfolio: PublicKey, market: PublicKey) => {
 };
 /** What is kept here is `processed`. When the cluster drops a block, no news says so, and the state after a fill that never was would stay. So it can be read once more, past a
  *  cache that may stand before the node (none answers a dataSlice). False: the node does not answer, or is behind what is known here of the first one. */
-async function fresh(ks: PublicKey[]): Promise<boolean> {
-  const got = await conn.getMultipleAccountsInfoAndContext(ks, { commitment: "processed", dataSlice: { offset: 0, length: 1_000_000 } }).catch((e) => { log("read again:", e.message); return null; }); if (!got) return false;
+async function fresh(ks: PublicKey[], /** a close waits for it */ first = false): Promise<boolean> {
+  const got = await (first ? connFirst : conn).getMultipleAccountsInfoAndContext(ks, { commitment: "processed", dataSlice: { offset: 0, length: 1_000_000 } }).catch((e) => { log("read again:", e.message); return null; }); if (!got) return false;
   const ok = got.context.slot >= (acc.get(ks[0].toBase58())?.at ?? 0); got.value.forEach((a, i) => { const y = acc.get(ks[i].toBase58()); if (y && got.context.slot >= y.at && (y.gone = a ? 0 : (y.gone ?? 0) + 1) > 1 && y.fits === isSeat) return forget(ks[i].toBase58(), y); /* two reads say that this seat is closed: its old money pays for no more orders */ if (a && y && got.context.slot >= y.at) { y.a = a as any; y.at = got.context.slot; y.wake.forEach((f) => f()); } }); return ok;
 }
 /** The seat, its portfolio and the pool's side: at most once a second for a seat, and `most` for all. `alone`: only the seat, for somebody who names a portfolio that may be anything */
 const readAgain = new Map<string, { at: number; p: Promise<boolean> }>();
 function seatAgain(m: Served, s: Signed, most: () => boolean, alone = false): Promise<boolean> {
   const id = s.o.seat.toBase58() + (alone ? "?" : ""), was = readAgain.get(id); if (was && now() - was.at < 1000) return was.p; if (!most()) return Promise.resolve(false);
-  const p = fresh(alone ? [s.o.seat] : [s.o.seat, s.portfolio, m.pool.lpPortfolio, m.pool.market]); readAgain.set(id, { at: now(), p }); if (readAgain.size > 1000) for (const [k, x] of readAgain) if (now() - x.at >= 1000) readAgain.delete(k); return p;
+  const p = fresh(alone ? [s.o.seat] : [s.o.seat, s.portfolio, m.pool.lpPortfolio, m.pool.market], s.o.reduceOnly && most === mayRead); readAgain.set(id, { at: now(), p }); if (readAgain.size > 1000) for (const [k, x] of readAgain) if (now() - x.at >= 1000) readAgain.delete(k); return p;
 }
 /** news of this account, or `ms` */
 const change = (y: Acc, ms: number) => new Promise<void>((ok) => { const f = () => { y.wake.delete(f); clearTimeout(t); ok(); }, t = setTimeout(f, ms); y.wake.add(f); });
@@ -384,9 +385,11 @@ const lost: { at: number; who: string }[] = [], lose = (j: Job) => { if (j.shown
   broken = () => { while (lost.length && now() - lost[0].at > 3_600_000) lost.shift(); const n = new Map<string, number>(); for (const x of lost) n.set(x.who, (n.get(x.who) ?? 0) + 1); return { hour: lost.length, wallets: n.size, most: Math.max(0, ...n.values()) }; };
 /** one order counts once against its seat, however many fills of it were refused */
 const strike = (id: string, j: Job, why: string | number) => { if (j.struck || !j.s) return false; j.struck = true; lose(j); log("counts against the seat:", logId(j.s), why); spoilt.note(j.s.o.seat.toBase58(), now()); return true; };
+/** The chain finds no such seat (1041). What is kept here is the seat before it was closed, and no line says otherwise, so every next order would cost one more fill: it is read until two reads say so too (`fresh` forgets it then) */
+async function shutSeat(s: Signed, m: Served) { const id = s.o.seat.toBase58(), x = acc.get(id); for (let n = 0; n < 4 && x && acc.get(id) === x; n++) { if (n) await sleep(1100); await seatAgain(m, s, mayRead, true); } }
 /** What counts against the seat, and what not, is in `REFUSED`. Whether the order is over does not matter: the trader may have had his last word (`lastWord`) while this was looked up, or before the news came */
 function judge(id: string, j: Job, code: number, sig: string, own?: boolean) {
-  const f = j.fills.get(sig), low = code === ord.OERR.full && !!f && f.cap < j.m!.cap /* (a limit below ours: the servers' own affair) */, seat = j.s!.o.seat.toBase58(), paid = !REFUSED[code]?.free && !low; if (paid && !j.cost) { j.cost = true; lose(j); costly.note(seat, now()); }
+  const f = j.fills.get(sig), low = code === ord.OERR.full && !!f && f.cap < j.m!.cap /* (a limit below ours: the servers' own affair) */, seat = j.s!.o.seat.toBase58(), paid = !REFUSED[code]?.free && !low; if (paid && !j.cost) { j.cost = true; lose(j); costly.note(seat, now()); } if (code === ord.OERR.badSeat) shutSeat(j.s!, j.m!).catch((e) => log("seat:", e.message));
   Promise.resolve(own ?? byTrader(id, code, sig)).then((yes) => { if (yes && strike(id, j, code) && !paid) costly.note(seat, now()); }).catch((e) => log("seat:", e.message));
 }
 /** the chain has refused this fill, and the order is over */

@@ -33,8 +33,10 @@ export class Posts {
     this.names.set(id.sig, [...(this.names.get(id.sig) ?? []), id.raw]);
     this.fills.set(id.raw, { sig: id.sig, raw: id.raw, by: id.by, order: id.order, seat: id.seat, close: id.close, /** another fill of this order is here: it goes after every order's first */ second: !!before, born: before ? before.born : t, came: t, slot: this.slot, wanted: t, sent: 0, last: 0, over: false, lost: false, known: false }); return id.sig;
   }
-  /** a read or a question; resolves when it may go, and throws after `most` ms */
-  read(most = 5000) { return new Promise((ok, no) => this.reads.push({ at: this.now(), most, ok, no })); }
+  /** a read or a question; resolves when it may go, and throws after `most` ms. `first`: a close waits for it */
+  read(most = 5000, first = false) { return new Promise((ok, no) => this.reads.push({ at: this.now(), most, first, ok, no })); }
+  /** Those that a close waits for, then the newest: when more is asked than may go, who asked long ago has given up (a server waits 0.7 s), and a queue would answer nobody in time */
+  oneRead() { const k = this.reads.findLastIndex((x) => x.first); return this.reads.splice(k < 0 ? this.reads.length - 1 : k, 1)[0]; }
   named(sig) { return (this.names.get(sig) ?? []).map((k) => this.fills.get(k)); }
   /** what the chain says of a fill: confirmed, or refused in a confirmed block */
   confirmed(sig, err) { const v = this.named(sig).filter((x) => !x.over); if (!v.length) return; for (const x of v) x.over = true; this.n[err ? "refused" : "confirmed"]++; }
@@ -70,7 +72,7 @@ export class Posts {
       if (x.lost && t - x.last >= (x.failed === undefined && this.room <= RESERVE ? EVERY : SOON)) { if (!lost || (x.close && !lost.close) || (x.close === lost.close && x.last < lost.at)) { lost = x; lost.at = x.last; } continue; }
       if (t - (x.sent === 1 ? x.sentAt : x.last) >= (x.sent === 1 ? AGAIN : EVERY) && (!again || x.sent < again.sent || (x.sent === again.sent && x.last < again.last))) again = x;
     }
-    if (this.reads.length && (!first || this.turn % 4 === 3)) { this.turn++; const r = this.reads.shift(); r.ok(); return { read: true }; }
+    if (this.reads.length && (!first || this.turn % 4 === 3)) { this.turn++; this.oneRead().ok(); return { read: true }; }
     const go = (x, why) => { this.turn++; x.sent++; x.last = t; x.sentAt ??= t; x.lost = !!x.missing; x.failed = undefined; this.n[why]++; return { fill: x, why }; };
     if (first) { if (first.seat) for (const k of first.by) this.seats.set(first.seat + k, [...(this.seats.get(first.seat + k) ?? []), t]); return go(first, "first"); } if (lost) return go(lost, "lost"); if (again && this.room > RESERVE) return go(again, "again");
   }
