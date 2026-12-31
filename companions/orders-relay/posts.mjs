@@ -43,7 +43,7 @@ export class Posts {
   /** The chain has refused a fill, so the order's number is free: what its trader has signed next with it is no second try of the old one, and waits behind nobody's first post for it */
   refused({ order, by }) {
     const t = this.now(), v = [...this.fills.values()].filter((x) => x.order === order && this.alive(x, t) && x.by.some((k) => by.includes(k))).sort((a, b) => a.came - b.came); if (!order || !v.length || v.some((x) => x.sent)) return;
-    v[0].second = false; v[0].born = v[0].came;
+    v[0].second = false; v[0].born = t;
   }
   /** the node was asked, at the time `at`: it knows the fill, or it does not (then it has lost it, or never had it) */
   status(sig, s, at = this.now()) { if (s && (s.confirmationStatus === "confirmed" || s.confirmationStatus === "finalized")) return this.confirmed(sig, s.err); for (const x of this.named(sig)) if (x.sent) this.word(x, s, at); }
@@ -77,7 +77,8 @@ export class Posts {
       if (x.lost && t - x.last >= (x.failed === undefined && this.room <= RESERVE ? EVERY : SOON)) { if (!lost || (x.close && !lost.close) || (x.close === lost.close && x.last < lost.at)) { lost = x; lost.at = x.last; } continue; }
       if (t - (x.sent === 1 ? x.sentAt : x.last) >= (x.sent === 1 ? AGAIN : EVERY) && (!again || x.sent < again.sent || (x.sent === again.sent && x.last < again.last))) again = x;
     }
-    if (this.reads.length && (first ? this.turn % 4 === 3 : !lost || this.turn % 2 === 1)) { this.turn++; this.oneRead().ok(); return { read: true }; }
+    /* a node that is slow to answer (half of the places are taken) may well have the lost one: then the reads that first posts wait for go before it */
+    if (this.reads.length && (first ? this.turn % 4 === 3 : !lost || this.turn % 2 === 1 || this.owed.size >= OWED / 2)) { this.turn++; this.oneRead().ok(); return { read: true }; }
     const go = (x, why) => { this.turn++; x.sent++; x.last = t; x.sentAt ??= t; x.lost = !!x.missing; x.failed = undefined; this.n[why]++; return { fill: x, why }; };
     if (first) { if (first.seat) for (const k of first.by) this.seats.set(first.seat + k, [...(this.seats.get(first.seat + k) ?? []), t]); return go(first, "first"); } if (lost) return go(lost, "lost"); if (again && this.room > RESERVE) return go(again, "again");
   }
