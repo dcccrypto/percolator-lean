@@ -1,7 +1,6 @@
-// @vitest-environment node
+// @vitest-environment happy-dom
 /** A market with a closing date, from its launch to after the date: the site's own screens and reads on the REAL programs. Every step writes down what the screens show; the rows are printed at the end. */
 import { afterAll, expect, it, vi } from "vitest";
-await vi.hoisted(async () => { const { Window } = await import("happy-dom"), win = new Window({ url: "http://localhost/" }) as any, g = globalThis as any; for (const k of ["document", "HTMLElement", "HTMLInputElement", "HTMLIFrameElement", "Element", "Node", "Event", "MouseEvent", "MutationObserver", "getComputedStyle", "localStorage", "sessionStorage", "DocumentFragment", "SVGElement", "Text", "matchMedia", "requestAnimationFrame", "cancelAnimationFrame", "location"]) if (win[k] !== undefined) Object.defineProperty(g, k, { value: typeof win[k] === "function" && /^[a-z]/.test(k) ? win[k].bind(win) : win[k], configurable: true, writable: true }); Object.defineProperty(g, "window", { value: win, configurable: true, writable: true }); g.IS_REACT_ACT_ENVIRONMENT = true; });
 const h = vi.hoisted(() => ({ who: null as any, balance: null as bigint | null, send: null as any, feeds: null as any, lane: null as any, keys: new Map<string, any>(), sent: 0 }));
 vi.mock("@/lib/tx", async (o) => ({ ...(await o<object>()), sendTx: async (a: any) => { const r = h.send(a.instructions, a.signers ?? []); if (!r.ok) throw new Error(`Transaction failed: {"InstructionError":[0,{"Custom":${r.code}}]}`); return `sig${++h.sent}`; } }));
 vi.mock("@/lib/feeds/client", async (o) => ({ ...(await o<object>()), feedsFor: async () => h.feeds }));
@@ -66,6 +65,8 @@ const type = async (testid: string, value: string) => { const el = document.quer
 it.skipIf(!ON)("a market with a closing date, from its launch to after the date", async () => {
   writeFileSync(OUT, "");
   const s = await realWorld("user", PRICE), { w, x: x0, ctx } = s;
+  // devnet's rent is lower than the simulator's own; the site prices new accounts between devnet's figure and 5,080 a byte
+  const Rent = (w.svm as Any).getRent().constructor; (w.svm as Any).setRent(new Rent(2_540n, 2.0, 50));
   const started = performance.now();
   vi.spyOn(Date, "now").mockImplementation(() => Number(w.time) * 1000 + Math.floor(performance.now() - started));
   const who = (k: Keypair) => ({ publicKey: k.publicKey, signTransaction: async (t: Any) => t });
