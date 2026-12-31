@@ -12,6 +12,7 @@ M=[("no turns by seat","return a !== b ? a < b : x.born < y.born;","return x.bor
 ("reads wait for all posts","(first ? this.turn % 4 === 3 : !lost || this.turn % 2 === 1)","(!first && (!lost || this.turn % 2 === 1))"),
 ("reads before what is lost",": !lost || this.turn % 2 === 1)",": true)"),
 ("an order that is over makes the next one a second","mine(y) && this.alive(y, t)","mine(y)"),
+("an old answer is news","else if (at - x.last > 800)","else if (this.now() - x.last > 800)"),
 ("a refused order stays an old one","if (err) v.forEach((x) => this.refused(x));",""),
 ("a try that waits stays a second one","v[0].second = false; v[0].born = v[0].came;",""),
 ("second fill counts as first","second: !!old","second: false"),
