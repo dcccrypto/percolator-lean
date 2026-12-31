@@ -218,12 +218,6 @@ jobs:
         working-directory: companions
         run: |
           export CORE_SO=$GITHUB_WORKSPACE/$PIN/build/percolator.so RISK_SO=$PWD/build/risk_controller.so LTV_SO=$PWD/build/long_tail_vault.so
-          ONLY=read-again FAST=0 e2e/rw/run.sh orders-servers > /tmp/o.log 2>&1 && r=0 || r=$?; grep -E "^FAIL|^ *ok |^SCENE|^SUITE|ok / " /tmp/o.log | cut -c1-600 | tail -30
+          LOG=1 ONLY=read-again FAST=0 e2e/rw/run.sh orders-servers > /tmp/o.log 2>&1 && r=0 || r=$?; grep -E "DBG|^FAIL|^ *ok |^SCENE|^SUITE|ok / |^--- server" /tmp/o.log | cut -c1-400 | tail -80
           CORE_DIR=$GITHUB_WORKSPACE/$PIN/build e2e/rw/run.sh feed-strangers > /tmp/s.log 2>&1 && s=0 || s=$?; grep -E "FAIL|ok / |Error" /tmp/s.log | cut -c1-300 | tail -20
           echo "servers=$r strangers=$s"; [ $r = 0 ] && [ $s = 0 ]
-      - name: Posting rules under load (before the last change, rw/launch, here)
-        if: ${{ !cancelled() }}
-        working-directory: companions/orders-relay/tmp-models
-        run: |
-          timeout 1500 node deadpair.mjs
-          for d in 0 1; do for v in live head new; do if [ $d = 0 ]; then timeout 900 node model.mjs $v none; else timeout 1500 node model.mjs $v drop; fi; done; done
