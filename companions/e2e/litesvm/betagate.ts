@@ -1,7 +1,8 @@
 /**
  * BetaGate beside the real Core and Launcher: a creator has ONE permit, and a revoked one lets him launch nothing while the gate is closed.
- * With the rows of the old local-validator suite (../betagate-e2e.ts) on the markets of the rewritten Core, without its count of the gate's
- * accounts (G4) and its sums over the dex (C1, L2.conservation, Z.core-money): LiteSVM lists no accounts, and the gate makes no Core CPI.
+ * With the rows of the old local-validator suite (../betagate-e2e.ts) on the markets of the rewritten Core, without its check of
+ * Core's hash (C0: CI has its own), its count of the gate's accounts (G4: LiteSVM lists none) and its sums over the dex (C1, L2.conservation,
+ * Z.core-money: the gate makes no Core CPI).
  */
 import { Keypair, PublicKey } from "@solana/web3.js";
 import { LauncherWorld } from "./launcherworld.js";
@@ -59,7 +60,7 @@ W.refused("G2.grant-twice", grantIx(c1), [auth], null);
 { const c = who(); W.lamports(canon(c)[0], 900_000); W.must(grantIx(c), [auth]); check("G2.money-sent-there-first", permit(c).creator.equals(c.publicKey) && W.get(canon(c)[0])!.lamports === G.PERMIT_RENT); }
 { // the one address is not always the one of bump 255: five creators whose bump is 251 or less
   let n = 0, low = 255, cu = 0n; while (n < 5) { const c = Keypair.generate(), at = canon(c); if (at[1] > 251) continue; const s = W.must(grantIx(c), [auth]); n++; low = Math.min(low, at[1]); if (s.cu > cu) cu = s.cu; if (permit(c).bump !== at[1]) break; }
-  check("G2.lower-bumps-are-granted", n === 5, `${n} of 5`); console.log(`GrantPermit: at most ${cu} CU, lowest bump ${low}`); }
+  check("G2.lower-bumps-are-granted", n === 5, `${n} of 5`); console.log(`GrantPermit for these five creators: up to ${cu} CU, lowest bump ${low}`); }
 
 // ================================================================ one permit for a creator
 { // Bob has a permit and gets a second one at another address. The first is revoked: is Bob out?
@@ -127,5 +128,6 @@ W.must(grantIx(c3), [auth]); W.refused("Z0.renounce-by-stranger", G.renounce(GAT
 W.must(G.renounce(GATE, admin), [auth]); const frozen = W.data(gcfg.publicKey);
 W.refused("Z1.grant-after-renounce", grantIx(who()), [auth], E.notAuthority); W.refused("Z2.revoke-after-renounce", revokeIx(canon(c3)[0]), [auth], E.notAuthority); W.refused("Z3.open-after-renounce", G.setOpen(GATE, { ...admin, open: true }), [auth], E.notAuthority);
 W.refused("Z5.caps-after-renounce", G.setCaps(GATE, { ...admin, caps: { ...CAPS, maxOiCap: 1n } }), [auth], E.notAuthority); W.refused("Z6.renounce-twice", G.renounce(GATE, admin), [auth], E.notAuthority);
+{ const z = G.renounce(GATE, { ...admin, authority: PublicKey.default }); z.keys[1].isSigner = false; W.refused("Z8.zero-key-as-authority", z, [], null); }
 launch(c3); check("Z4.permit-lasts", permit(c3).marketsLaunched === 1n); check("Z7.config-as-it-was", W.data(gcfg.publicKey).equals(frozen));
 finish("betagate");
