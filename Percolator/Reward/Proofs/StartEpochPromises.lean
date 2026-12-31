@@ -553,6 +553,23 @@ theorem opensTheNextEpoch : OpensTheNextEpoch := by
     · rw [held]
       exact A.blank.2.1
 
+theorem noReserveOnlyWhenOver : NoReserveOnlyWhenOver := by
+  intro d ok rate none
+  have A := allowed d ok
+  have some_ : 0 < d.pot := A.pot.2.2.2.1
+  have written : d.epoch.after.virtBids = UInt64.ofNat d.virtBids :=
+    congrArg (·.virtBids) (opensTheNextEpoch d ok).1
+  obtain ⟨_, _, _, _, _, _, virt, _⟩ := epochWritten d ok
+  have small : d.virtBids < 2 ^ 64 := virt ▸ UInt64.toNat_lt _
+  have zero : d.virtBids = 0 := by
+    have same := congrArg UInt64.toNat (written.symm.trans none)
+    rwa [UInt64.toNat_ofNat', Nat.mod_eq_of_lt small] at same
+  unfold Call.virtBids at zero
+  split at zero
+  · next dust => exact dust.1
+  · have := Nat.mul_pos some_ rate
+    omega
+
 theorem nothingElseChanges : NothingElseChanges := by
   intro d ok
   have A := allowed d ok

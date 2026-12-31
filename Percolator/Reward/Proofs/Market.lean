@@ -41,6 +41,7 @@ theorem market_ok {x : Query.Inputs (Fin n)} {v : MarketRead}
         Percolator.Rec.Market.rewardAccruedOff.toNat else 0) ∧
     (v.over = true ↔ ¬ Live config market claim x ∨
       (byteArrayRead (x.acct market).data Percolator.Rec.Market.statusOff.toNat = STATUS_RESOLVED ∧
+        byteArrayReadU64 (x.acct market).data Percolator.Rec.Market.totalPosPnlOff.toNat = 0 ∧
         byteArrayReadU64 (x.acct market).data Percolator.Rec.Market.rewardAccruedOff.toNat = 0)) := by
   unfold marketRead at h
   dsl_unpack marketRead at h
@@ -61,16 +62,18 @@ theorem market_ok {x : Query.Inputs (Fin n)} {v : MarketRead}
       simp only [Live, Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq]
       exact ⟨fun h => ⟨owned, sized, h.1.1.1, h.1.1.2, h.1.2, h.2⟩,
         fun h => ⟨⟨⟨h.2.2.1, h.2.2.2.1⟩, h.2.2.2.2.1⟩, h.2.2.2.2.2⟩⟩
-    obtain ⟨accrued, first, resolved, second, done⟩ := h
+    obtain ⟨accrued, first, status, second, gains, third, done⟩ := h
     subst done
     by_cases ours : Live config market claim x
-    · rw [ite_eq_left (live.mpr ours)] at first second
+    · rw [ite_eq_left (live.mpr ours)] at first second third
       change Except.ok (byteArrayReadU64 (x.acct market).data Percolator.Rec.Market.rewardAccruedOff.toNat) =
           _ at first
-      change Except.ok (byteArrayRead (x.acct market).data Percolator.Rec.Market.statusOff.toNat ==
-          STATUS_RESOLVED) = _ at second
+      change Except.ok (byteArrayRead (x.acct market).data Percolator.Rec.Market.statusOff.toNat) = _ at second
+      change Except.ok (byteArrayReadU64 (x.acct market).data Percolator.Rec.Market.totalPosPnlOff.toNat) =
+          _ at third
       cases first
       cases second
+      cases third
       rw [ite_eq_left ours]
       refine ⟨rfl, ?_⟩
       have yes : (byteArrayReadU32 (x.acct market).data (0 : UInt64).toNat == MAGIC_MARKET &&
@@ -80,13 +83,16 @@ theorem market_ok {x : Query.Inputs (Fin n)} {v : MarketRead}
             byteArrayReadU64 (x.acct config).data Rec.Reward.marketIdOff.toNat &&
           decide (byteArrayReadPubkey (x.acct market).data Percolator.Rec.Market.rewardRecipientOff.toNat =
             x.key claim)) = true := live.mpr ours
-      simp only [yes, Bool.not_true, Bool.false_or, Bool.and_eq_true, beq_iff_eq, ours, not_true_eq_false, false_or]
+      simp only [yes, Bool.not_true, Bool.false_or, Bool.and_eq_true, beq_iff_eq, ours, not_true_eq_false, false_or,
+        and_assoc]
     · have no := mt live.mp ours
-      rw [ite_eq_right no] at first second
+      rw [ite_eq_right no] at first second third
       change Except.ok 0 = _ at first
-      change Except.ok false = _ at second
+      change Except.ok 0 = _ at second
+      change Except.ok 0 = _ at third
       cases first
       cases second
+      cases third
       refine ⟨(ite_eq_right ours).symm, fun _ => Or.inl ours, fun _ => ?_⟩
       rw [Bool.not_eq_true] at no
       simp only [no, Bool.not_false, Bool.true_or]
@@ -97,12 +103,14 @@ theorem market_ok {x : Query.Inputs (Fin n)} {v : MarketRead}
       simp only [Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq]
       exact ⟨live.1, (ofNat_eq_iff size).mpr live.2.1⟩
     dsl_unpack marketRead at h
-    obtain ⟨accrued, first, resolved, second, done⟩ := h
+    obtain ⟨accrued, first, status, second, gains, third, done⟩ := h
     subst done
     change Except.ok 0 = _ at first
-    change Except.ok false = _ at second
+    change Except.ok 0 = _ at second
+    change Except.ok 0 = _ at third
     cases first
     cases second
+    cases third
     exact ⟨(ite_eq_right dead).symm, fun _ => Or.inl dead, fun _ => rfl⟩
 
 theorem branch_ok {ι α : Type} {l : Nat} {q : Bool} {yes no : Query ι l α} {x : Query.Inputs ι}
@@ -122,7 +130,8 @@ theorem bind_ok {ι α β : Type} {l : Nat} {q : Query ι l α} {f : α → Quer
 theorem market_exists (x : Query.Inputs (Fin n)) : ∃ m, (marketRead (l := l) config market claim).eval x = .ok m := by
   unfold marketRead
   refine bind_ok ⟨_, rfl⟩ fun ours => bind_ok ⟨_, rfl⟩ fun size => bind_ok (branch_ok ?_ ?_) fun live =>
-    bind_ok (branch_ok ?_ ?_) fun accrued => bind_ok (branch_ok ?_ ?_) fun resolved => ⟨_, rfl⟩
+    bind_ok (branch_ok ?_ ?_) fun accrued => bind_ok (branch_ok ?_ ?_) fun status =>
+    bind_ok (branch_ok ?_ ?_) fun gains => ⟨_, rfl⟩
   all_goals exact ⟨_, rfl⟩
 
 /-- What the read returns when the accounts are known. -/
@@ -132,6 +141,7 @@ theorem market_value {x : Query.Inputs (Fin n)} (size : (x.acct market).data.siz
       Percolator.Rec.Market.rewardAccruedOff.toNat else 0)
     (ended : over ↔ ¬ Live config market claim x ∨
       (byteArrayRead (x.acct market).data Percolator.Rec.Market.statusOff.toNat = STATUS_RESOLVED ∧
+        byteArrayReadU64 (x.acct market).data Percolator.Rec.Market.totalPosPnlOff.toNat = 0 ∧
         byteArrayReadU64 (x.acct market).data Percolator.Rec.Market.rewardAccruedOff.toNat = 0)) :
     (marketRead (l := l) config market claim).eval x = .ok { accrued := claim_, over := decide over } := by
   obtain ⟨m, hm⟩ := market_exists (l := l) config market claim x

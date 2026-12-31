@@ -248,7 +248,8 @@ theorem works : Works := by
     (show (1 : UInt64).toNat ≤ d.ix.size from d.opcode.1)
     ⟨A.count, A.distinct, sat_ok A, _, b, read_ok A, computed⟩ ⟨trivial, trivial, trivial, trivial⟩ address
 
-theorem all : Promises := ⟨onlyIf, works, sellsOnlyWhatIsThere, opensTheNextEpoch, nothingElseChanges⟩
+theorem all : Promises :=
+  ⟨onlyIf, works, sellsOnlyWhatIsThere, opensTheNextEpoch, nothingElseChanges, noReserveOnlyWhenOver⟩
 
 #eval LeanSVM.Verify.Hygiene.auditNamespace "Percolator.Reward.Proofs.StartEpoch."
 

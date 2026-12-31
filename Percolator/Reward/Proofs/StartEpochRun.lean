@@ -114,8 +114,22 @@ theorem start_bounded (signer : PdaSigner (Fin 6)) (now : UInt64) : (startEpoch 
          decide
        · cases seen
          cases alive)
-    -- The status is read after the counter, which adds two hypotheses.
+    -- Each later read adds two hypotheses.
     | (rename_i seen _ _ alive
+       split at seen
+       · next whole =>
+         rw [whole.2]
+         decide
+       · cases seen
+         cases alive)
+    | (rename_i seen _ _ _ _ alive
+       split at seen
+       · next whole =>
+         rw [whole.2]
+         decide
+       · cases seen
+         cases alive)
+    | (rename_i seen _ _ _ _ _ _ alive
        split at seen
        · next whole =>
          rw [whole.2]

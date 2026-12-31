@@ -17,8 +17,8 @@ open LeanSVM.Verify.DslPubkeyQuery
 structure MarketRead where
   /-- What the market has accrued for this reward. Zero if the market is no longer this reward's. -/
   accrued : UInt64
-  /-- Nothing more will come from the market: it is no longer this reward's, or it is resolved and everything it
-      accrued has been collected. -/
+  /-- The market is no longer this reward's, or it is resolved, every gain is claimed and everything it accrued is
+      collected. -/
   over : Bool
 
 open LeanSVM.Verify.Query in
@@ -37,8 +37,8 @@ open LeanSVM.Verify.Query in
       return magic == MAGIC_MARKET && sameDex && id == mine && recipient)
     (return false)
   let accrued ← branch live (word market Percolator.Rec.Market.rewardAccruedOff) (return 0)
-  let resolved ← branch live (do return (← byte market Percolator.Rec.Market.statusOff) == STATUS_RESOLVED)
-    (return false)
-  return { accrued, over := !live || (resolved && accrued == 0) }
+  let status ← branch live (byte market Percolator.Rec.Market.statusOff) (return 0)
+  let gains ← branch live (word market Percolator.Rec.Market.totalPosPnlOff) (return 0)
+  return { accrued, over := !live || (status == STATUS_RESOLVED && gains == 0 && accrued == 0) }
 
 end Percolator.Reward.Handlers

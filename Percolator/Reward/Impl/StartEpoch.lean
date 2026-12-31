@@ -28,7 +28,7 @@ structure StartRead where
   held : UInt64
   /-- What bidders are still owed of it. -/
   pending : UInt64
-  /-- Nothing more will come from the market. -/
+  /-- `MarketRead.over`. -/
   over : Bool
   minBatch : UInt64
   rate : UInt64

@@ -19,9 +19,13 @@ it, and what rounding leaves of the shares stays in it (`ClaimQuote`).
 The fees of the market reach the vault by `Collect`. A `StartEpoch` without a `Collect` before it sells what is already
 there: whoever starts should put both into one transaction.
 
-A SMALL LAST POT CAN WAIT. A pot below the smallest batch is sold only when nothing more can come from the market: the
-market is no longer this reward's, or it is resolved and its rewards are collected. Until then anybody can send the
-difference to the vault.
+NO SALE WITHOUT A RESERVE PRICE TOO EARLY. A pot is sold without a reserve price only when the market is gone, or it is
+resolved, every gain is claimed and the rewards are collected (`NoReserveOnlyWhenOver`); then a small last pot still
+goes to the first bid. A market that names another address as its reward recipient counts as gone. That such a market
+never accrues anything again is how Core is written, not a sentence proved here.
+
+A SMALL LAST POT CAN WAIT. Until then a pot below the smallest batch is not sold, and anybody can send the difference to
+the vault.
 
 No other program is called. The blank record of this program that the caller passes becomes the epoch.
 Accounts, exactly these: config, blank epoch, market, claim address, quote vault, token program. Data: `[1]`.
@@ -48,10 +52,11 @@ def Call.live (d : Call) : Prop :=
 instance (d : Call) : Decidable d.live := by
   unfold Call.live
   infer_instance
-/-- Nothing more will come from the market: it is not this reward's, or it is resolved and its rewards are
-    collected. -/
+/-- The market is not this reward's, or it is resolved, every gain is claimed (`totalPosPnl` is what it still owes) and
+    the rewards are collected. -/
 def Call.over (d : Call) : Prop :=
-  ¬ d.live ∨ (d.market.before.status = STATUS_RESOLVED ∧ d.market.before.rewardAccrued = 0)
+  ¬ d.live ∨ (d.market.before.status = STATUS_RESOLVED ∧ d.market.before.totalPosPnl = 0 ∧
+    d.market.before.rewardAccrued = 0)
 instance (d : Call) : Decidable d.over := by
   unfold Call.over
   infer_instance
@@ -87,7 +92,7 @@ structure Call.Allowed (d : Call) : Prop where
   vault : d.quoteVault.old.lamports ≠ 0 ∧ d.quoteVault.old.owner = splTokenProgId ∧ 165 ≤ d.quoteVault.old.data.size
   /-- The claim address is this program's address for `["rewc", config]`. -/
   authority : AtCanonical d.claimSeeds d.pid d.authority.key
-  /-- The vault covers what is owed, what is left is not empty and is a batch (or nothing more will come); the pot is
+  /-- The vault covers what is owed, what is left is not empty and is a batch (or `over` holds); the pot is
       not empty, and the quotient for its reserve bid fits in 64 bits. -/
   pot : d.config.before.pendingClaims.toNat ≤ d.quoteVault.old.splAmount.toNat ∧ 0 < d.total ∧
     (d.config.before.minBatch.toNat ≤ d.total ∨ d.over) ∧ 0 < d.pot ∧
@@ -128,6 +133,12 @@ def NothingElseChanges : Prop := ∀ d : Call, d.ok →
   d.config.OnlyDataChanges ∧ IsRecord d.config.new d.pid Rec.Reward.size Rec.Reward.marker ∧
   d.epoch.OnlyDataChanges ∧ d.OnlyChanges [d.config.key, d.epoch.key] ∧ d.calls = []
 
-def Promises : Prop := OnlyIf ∧ Works ∧ SellsOnlyWhatIsThere ∧ OpensTheNextEpoch ∧ NothingElseChanges
+/-- 6. A pot is sold without a reserve price only if `Call.over` holds. The premise holds of every
+    reward that `InitReward` set up: its rate never falls to 0. -/
+def NoReserveOnlyWhenOver : Prop := ∀ d : Call, d.ok → 0 < d.config.before.rate.toNat → d.epoch.after.virtBids = 0 →
+  d.over
+
+def Promises : Prop :=
+  OnlyIf ∧ Works ∧ SellsOnlyWhatIsThere ∧ OpensTheNextEpoch ∧ NothingElseChanges ∧ NoReserveOnlyWhenOver
 
 end Percolator.Reward.Audit.StartEpoch

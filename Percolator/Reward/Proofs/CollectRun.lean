@@ -81,6 +81,20 @@ theorem bounded (now : UInt64) : (collect now).toUpdateN.Bounded := by
          decide
        · cases seen
          cases alive)
+    | (rename_i seen _ _ _ _ alive
+       split at seen
+       · next whole =>
+         rw [whole.2]
+         decide
+       · cases seen
+         cases alive)
+    | (rename_i seen _ _ _ _ _ _ alive
+       split at seen
+       · next whole =>
+         rw [whole.2]
+         decide
+       · cases seen
+         cases alive)
     | skip
 
 theorem claim_sized : Handler.WellSized collectCall := by

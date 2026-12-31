@@ -177,6 +177,62 @@ fn only_money_that_is_there_is_sold() {
     assert_eq!(read_u64(&r.w.svm, &r.epoch.pubkey(), 48), held, "the pot is what the vault holds");
 }
 
+/// A small pot is sold without a reserve price only when the market is over: here it is gone.
+#[test]
+fn a_small_last_pot_of_a_market_that_is_gone() {
+    let mut r = Reward::new();
+    r.step(0);
+    r.step(5);
+    let mut vault = r.w.svm.get_account(&r.quote).unwrap();
+    vault.data[64..72].copy_from_slice(&999u64.to_le_bytes());
+    r.w.svm.set_account(r.quote, vault).unwrap();
+    r.send(1).expect_err("the market is live");
+    r.w.svm.set_account(r.mkt, Account::default()).unwrap();
+    r.w.svm.expire_blockhash();
+    r.step(1);
+    let epoch = r.epoch.pubkey();
+    assert_eq!((read_u64(&r.w.svm, &epoch, 48), read_u64(&r.w.svm, &epoch, 56)), (999, 0));
+}
+
+/// The price dies and the market is resolved. As long as Ann has not claimed her gain, more can come from the market,
+/// and a small pot waits. Her claim sends the buffer, which has no key, to the reward. After that the market is over.
+#[test]
+fn a_small_pot_waits_for_the_last_gain() {
+    let mut r = Reward::new();
+    let (mkt, traders) = (r.mkt, r.w.portfolios.clone());
+    r.step(0);
+    r.step(5);
+    r.w.donate(DEPOSIT_BUFFER, mkt, 5 * U);
+    r.w.prices_without_keeper(&[(mkt, 103 * U)]);
+    r.w.wait(MAX_STALENESS + 1);
+    r.w.send(r.w.market_ix(START_WIND_DOWN, mkt), &[]).unwrap();
+    for pfl in &traders {
+        r.w.refresh(*pfl);
+        r.w.send(r.w.clear_ix(mkt, *pfl), &[]).unwrap();
+    }
+    r.w.send(r.w.market_ix(RESOLVE, mkt), &[]).unwrap();
+    let left = |r: &Reward| ["status", "totalPosPnl", "rewardAccrued", "buffer"].map(|f| r.w.of_market(mkt, f));
+    assert_eq!(left(&r), [RESOLVED, 3 * U, 0, 5 * U]);
+    let small = |r: &mut Reward| {
+        let mut vault = r.w.svm.get_account(&r.quote).unwrap();
+        vault.data[64..72].copy_from_slice(&999u64.to_le_bytes());
+        r.w.svm.set_account(r.quote, vault).unwrap();
+    };
+    small(&mut r);
+    let mut wrong = vec![];
+    case(&mut wrong, "RESOLVED.a-gain-is-left", r.send(1), Some(408));
+    assert!(wrong.is_empty(), "{wrong:?}");
+    r.w.send(r.w.claim_ix(mkt, traders[0]), &[]).unwrap();
+    assert_eq!(left(&r), [RESOLVED, 0, 5 * U, 0]);
+    r.send(1).expect_err("the buffer is not collected yet");
+    r.step(5);
+    assert_eq!(token_amount(&r.w.svm, &r.quote), 999 + 5 * U);
+    small(&mut r);
+    r.step(1);
+    let epoch = r.epoch.pubkey();
+    assert_eq!((read_u64(&r.w.svm, &epoch, 48), read_u64(&r.w.svm, &epoch, 56)), (999, 0));
+}
+
 /// What bidders have not claimed yet is not sold again: the next pot is the rest, and the claim is paid in full.
 #[test]
 fn a_claim_that_is_owed_is_not_in_the_next_pot() {

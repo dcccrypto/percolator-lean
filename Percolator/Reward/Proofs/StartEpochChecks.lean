@@ -157,6 +157,7 @@ structure Checked (x : Query.Inputs (Fin 6)) (a : StartRead) : Prop where
   token : x.key Start.token = splTokenProgId
   over : a.over = true ↔ ¬ Live Start.config Start.market Start.authority x ∨
     (byteArrayRead (x.acct Start.market).data Percolator.Rec.Market.statusOff.toNat = STATUS_RESOLVED ∧
+      byteArrayReadU64 (x.acct Start.market).data Percolator.Rec.Market.totalPosPnlOff.toNat = 0 ∧
       byteArrayReadU64 (x.acct Start.market).data Percolator.Rec.Market.rewardAccruedOff.toNat = 0)
   held : a.held = byteArrayReadU64 (x.acct Start.quoteVault).data 64
   pending : a.pending = rewPending (x.acct Start.config).data

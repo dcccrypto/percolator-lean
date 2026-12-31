@@ -20,7 +20,8 @@ ROWS = [  # name, file, old, new, test, row in its output (or the test itself), 
  ("rc_token", C, "  check (LeanSVM.Verify.DslArith.pubkeyEq4 (← readKey token) splTokenProgId) PErr.invalidTokenProg\n", "", GUARDS, "COLLECT.token", "Custom(120)"),
  ("rc_dex_changes", C, "BoundEntries.cons dex false false", "BoundEntries.cons dex true false", "row_c_fees_with_a_read_only_dex", "", "Ok"),
  ("rm_recipient", M, "id == mine && recipient)", "id == mine && (recipient || true))", OTHER, "OTHER.collect", "Ok"),
- ("rm_over", M, "over := !live || (resolved && accrued == 0)", "over := resolved && accrued == 0", OTHER, "OTHER.the-last-pot", "Ok"),
+ ("rm_over", M, "over := !live || (status == STATUS_RESOLVED", "over := (status == STATUS_RESOLVED", OTHER, "OTHER.the-last-pot", "Ok"),
+ ("rm_gains", M, " && gains == 0 && accrued == 0", " && accrued == 0", "a_small_pot_waits_for_the_last_gain", "RESOLVED.a-gain-is-left", "Custom(408)"),
  ("in_dex_changes", D, ".cons dex false false", ".cons dex true false", "row_d_deposit_with_a_read_only_dex", "", "Ok"),
 ]
 SVM = os.path.abspath(".lake/packages/lean-svm/.lake/build")

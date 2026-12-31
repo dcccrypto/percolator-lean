@@ -21,9 +21,10 @@ open Percolator.Reward.Audit.Collect
 open Percolator.Reward.Proofs.Market (Live market_value)
 open Percolator.Reward.Proofs.Scalar (ofNat_eq_iff)
 
-/-- Nothing more will come from the market. `Collect` computes it with the rest of the market and does not use it. -/
+/-- `MarketRead.over`. `Collect` computes it with the rest of the market and does not use it. -/
 def overOf (d : Call) : Prop := ¬ d.live ∨
   (byteArrayRead d.marketData Percolator.Rec.Market.statusOff.toNat = STATUS_RESOLVED ∧
+    byteArrayReadU64 d.marketData Percolator.Rec.Market.totalPosPnlOff.toNat = 0 ∧
     byteArrayReadU64 d.marketData Percolator.Rec.Market.rewardAccruedOff.toNat = 0)
 
 instance (d : Call) : Decidable (overOf d) := by
