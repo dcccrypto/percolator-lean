@@ -2132,7 +2132,7 @@ def stateErr (r : UInt64) : UInt64 := if r == 1 then RErr.badSource else if r ==
   SolanaM.require ((← loadU64 mData MktOff.liqFeeBps) <= USER_MAX_LIQ_FEE) RErr.userTerms
 
 /-- And what a price far from the mark may take from it. Under the least margin at the mark op 22 closes a seat at the source's price, however far off that is, and at most at what the seat has left
-    (`PoolOrders.isUnder`, `underNear`). That is less than the least margin, so this is the bound: with one of 97 % a seat lost half of its position to one price 50 % off (council of 31 Dec, N1). -/
+    (`PoolOrders.isUnder`, `underNear`; from a day after the end of a locked pool on at most 1 % from the mark, `duePx`). That is less than the least margin, so this is the bound: with one of 97 % a seat lost half of its position to one price 50 % off (council of 31 Dec, N1). -/
 @[noinline] def checkUserMm (mData : Ptr) : SolanaM Unit := do
   SolanaM.require ((← loadU64 mData MktOff.mmBps) <= USER_MAX_MM_BPS) RErr.userTerms
 
