@@ -24,7 +24,7 @@ M = [  # name, [(old, new)], suite, row that must fail, what a missing guard all
  ("os_mark_b", gone(P + "((← word risk RiskController.LockOff.markB) == LOCK_B) OErr.locked\n"), END, "FALSE.ask.a-pool-the-second-half", "the same"),
  ("os_clock", gone(P + "(← keyEqConst (.account clock) CLOCK) OErr.wrongClock\n"), END, "FALSE.another-clock", "a clock of the creator's own"),
  ("os_end", gone(P + "(last <= (← word clock 32)) OErr.locked\n"), END, "NOTICE.not-at-once", "the stake leaves on the day of the notice"),
- ("os_long", gone(P + "((← word risk RiskController.CfgOff.rcLong) == 0) OErr.holders\n"), END, "NOTICE.not-while-somebody-holds-a-position", "the stake leaves over the heads of the longs"),
+ ("os_long", gone(P + "((← word risk RiskController.CfgOff.rcLong) == 0) OErr.holders\n"), END, "FALSE.ask.a-pool-with-a-long-open", "the stake leaves over the heads of the longs"),
  ("os_short", gone(P + "((← word risk RiskController.CfgOff.rcShort) == 0) OErr.holders\n"), END, "NOTICE.not-while-the-other-side-holds", "the same for the shorts"),
  ("os_resolved_only", [("(Query.pure ()) (poolEnd lock mkt risk clock)", "(Query.pure ()) (check false OErr.locked)")], END, "HELD.the-stake-comes-out-all-the-same", "the rule of #126: a stranger holds the stake"),
  ("os_ask_free", [("    free lock mkt risk clock\n    return { shares := ← Receipt.q.shares receipt }", "    return { shares := ← Receipt.q.shares receipt }")], END, "NOTICE.not-before-one", "he asks on the first day"),
@@ -32,7 +32,7 @@ M = [  # name, [(old, new)], suite, row that must fail, what a missing guard all
  ("os_users_only", gone("    check ((← Percolator.Rec.Market.q.maxMoveBps mkt) == USER_MOVE_BPS) OErr.notUsers\n"), OWN, "OS7.not-on-a-market-without-a-notice", "a stake goes into a market that has no notice"),
  ("os_controller", [("controller := ← readKey controller }", "controller := ← readKey mkt }")], END, "NOTICE.then-he-asks", "the record names another program, and the notice never counts"),
 ]
-REAL = [("FALSE.another-clock", "1409"), ("FALSE.", "1400"), ("NOTICE.not-while", "1408"), ("NOTICE.not-", "1400"), ("NOTICE.then", "lands"), ("HELD.", "all of it"), ("OS2.", "1400"), ("OS4.", "1402"), ("OS7.no-lock", "1411"), ("OS7.not-another-dex", "1402"), ("OS7.", "1410")]  # what the real program answers in the named row
+REAL = [("FALSE.ask.a-pool-with-a", "1408"), ("FALSE.another-clock", "1409"), ("FALSE.", "1400"), ("NOTICE.not-while", "1408"), ("NOTICE.not-", "1400"), ("NOTICE.then", "lands"), ("HELD.", "all of it"), ("OS2.", "1400"), ("OS4.", "1402"), ("OS7.no-lock", "1411"), ("OS7.not-another-dex", "1402"), ("OS7.", "1410")]  # what the real program answers in the named row
 S = os.environ.get("S", ""); here = os.getcwd()
 def one(name, subs, suite, row, allows):
     src = open(F).read(); new = src
