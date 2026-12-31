@@ -5,7 +5,7 @@
 set -euo pipefail
 export PATH=/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin
 HERE=$(cd "$(dirname "$0")" && pwd); L=${LT:-$HOME/leanmig/lanes/live-test-1225}; O=$L/frozen/orders; D=$L/svc/run; U=gui/$(id -u); J=${JOB:-com.percolator.livetest-shim}; PORT=${RELAY_PORT:-24870}; F=${NEWFILE:-$HERE/shim-slim.mjs}
-OLD=shim.mjs OLDSUM=0e3c4e65a80b82cc701dadad86f1bdf59e6161c41b5e6dd0d89f9e74b89e7af9 NEW=shim-slim.mjs NEWSUM=${NEWSUM:-b3b7d53c1f5c758d06270486630344aae6b36d630bdd633c4144cfacdbb06521} COUNCIL=${COUNCIL:-$HOME/audit2/council}
+OLD=shim.mjs OLDSUM=0e3c4e65a80b82cc701dadad86f1bdf59e6161c41b5e6dd0d89f9e74b89e7af9 NEW=shim-slim.mjs NEWSUM=${NEWSUM:-57f665d54d7749320840a74b1ed131149805abd2ab70a76e9f2c1018b6e2b467} COUNCIL=${COUNCIL:-$HOME/audit2/council}
 say() { echo "$(date -u +%H:%M:%SZ) $*"; }; die() { say "STOP: $*"; exit 1; }; sha() { shasum -a 256 "$1" | cut -c1-64; }
 pid() { { launchctl print "$U/$J" 2>/dev/null || true; } | awk '$1=="pid"{print $3; exit}'; }; runs() { local p; p=$(pid); [ -z "$p" ] || ps -o command= -p "$p" | grep -oE '[^ /]+\.mjs' | tail -1; }
 well() { python3 -I - "$PORT" "$1" <<'P'
