@@ -78,7 +78,11 @@ def USER_MIN_IM_BPS   : UInt64 := 2_000
 def USER_MIN_MM_BPS   : UInt64 := 1_000
 def USER_MIN_STALE    : UInt64 := 1_500
 def USER_MAX_STALE    : UInt64 := 9_000
-def USER_MAX_FUND_8H  : UInt64 := 100
+def USER_MAX_FUND_8H  : UInt64 := 5     -- per 10,000 of a position in 8 hours
+def USER_MAX_FADE     : UInt64 := 3_600 -- slots
+def USER_MAX_MIN_MM   : UInt64 := 1_000 -- collateral atoms ($0.001)
+def USER_MAX_LIQ_FEE  : UInt64 := 100   -- bps of the position
+def USER_MAX_MM_BPS   : UInt64 := 1_000 -- bps of the position; with `USER_MIN_MM_BPS`: exactly this
 def USER_SOURCE_AGE   : UInt64 := 150  -- slots
 def USER_CONF_BPS     : UInt64 := 200
 
@@ -93,7 +97,7 @@ def userRelayU (mode : UInt8) (alphaBps maxDevBps maxSourceAge maxConfBps multBp
   mode == 1 && alphaBps == 0 && maxDevBps == 0 && maxSourceAge == USER_SOURCE_AGE && maxConfBps == USER_CONF_BPS && multBps <= 20_000
 
 theorem userTermsU_iff (mv im mm ms f : UInt64) : userTermsU mv im mm ms f = true ↔
-    mv = 90 ∧ 2000 ≤ im.toNat ∧ 1000 ≤ mm.toNat ∧ 1500 ≤ ms.toNat ∧ ms.toNat ≤ 9000 ∧ ((f >>> 32) &&& 0xFFFF).toNat ≤ 100 := by
+    mv = 90 ∧ 2000 ≤ im.toNat ∧ 1000 ≤ mm.toNat ∧ 1500 ≤ ms.toNat ∧ ms.toNat ≤ 9000 ∧ ((f >>> 32) &&& 0xFFFF).toNat ≤ 5 := by
   simp only [userTermsU, USER_MOVE_BPS, USER_MIN_IM_BPS, USER_MIN_MM_BPS, USER_MIN_STALE, USER_MAX_STALE, USER_MAX_FUND_8H, Bool.and_eq_true,
     beq_iff_eq, decide_eq_true_eq, ge_iff_le, UInt64.le_iff_toNat_le, and_assoc]
   exact Iff.rfl
@@ -2112,11 +2116,39 @@ def stateErr (r : UInt64) : UInt64 := if r == 1 then RErr.badSource else if r ==
   requireKeyEq (cData + CfgOff.sourceFeedId) (root + RootOff.pushSet) RErr.notRegistered
   SolanaM.require (!(← keyIsZero (root + RootOff.control))) RErr.notRegistered
 
+/-- What the pool of a user's market can lose while the price stands still. Funding has no base rate, so only trades set it, it fades, and it has a low limit: with a base rate
+    or a premium that stays, whoever holds the side that is paid takes money from the pool for ever, and the pool's loss book does not count it. And a position's least margin is small: a pool with less than
+    that could not take over the last seats (`PoolOrders.carries`), and its money would stay in. Core never changes these terms. -/
+@[noinline] def checkUserFunding (mData : Ptr) : SolanaM Unit := do
+  SolanaM.require ((← loadU64 mData MktOff.minMm) <= USER_MAX_MIN_MM) RErr.userTerms
+  let f ← loadU64 mData MktOff.fundingCfg
+  if f == 0 then return ()
+  let fade := f >>> 48
+  SolanaM.require ((f &&& 0xFFFF) == 0 && fade >= 1 && fade <= USER_MAX_FADE) RErr.userTerms
+
+/-- What op 22 may take from a seat that is under its margin, for the pool. Core's own bound is the least margin: with one of 97 % a fee of 88 % passed, and a seat that had lost 2.4 % of its position
+    kept a tenth of its money (council of 30 Dec, F2). -/
+@[noinline] def checkUserLiqFee (mData : Ptr) : SolanaM Unit := do
+  SolanaM.require ((← loadU64 mData MktOff.liqFeeBps) <= USER_MAX_LIQ_FEE) RErr.userTerms
+
+/-- And what a price far from the mark may take from it. Under the least margin at the mark op 22 closes a seat at the source's price, however far off that is, and at most at what the seat has left
+    (`PoolOrders.isUnder`, `underNear`). That is less than the least margin, so this is the bound: with one of 97 % a seat lost half of its position to one price 50 % off (council of 31 Dec, N1). -/
+@[noinline] def checkUserMm (mData : Ptr) : SolanaM Unit := do
+  SolanaM.require ((← loadU64 mData MktOff.mmBps) <= USER_MAX_MM_BPS) RErr.userTerms
+
+/-- The terms of a user's market. `InitRelay` asks for them, and so does the RiskController when it makes the pool (`userPool`): then no pool is born locked on a market whose relay
+    is of an older version of this program and took other terms. -/
+@[noinline] def checkUserTerms (mData : Ptr) : SolanaM Unit := do
+  SolanaM.require (userTermsU (← loadU64 mData MktOff.maxMoveBps) (← loadU64 mData MktOff.imBps) (← loadU64 mData MktOff.mmBps)
+    (← loadU64 mData MktOff.maxStaleness) (← loadU64 mData MktOff.fundingCfg)) RErr.userTerms
+  checkUserLiqFee mData
+  checkUserMm mData
+  checkUserFunding mData
+
 /-- `InitRelay`: the market has the user terms, and its open-interest limit at the price of now is inside the feed's `capUsd`. Neither the
     market's limit nor the feed's cap can be raised by the market's creator. -/
 @[noinline] def checkUserMarket (mData fd : Ptr) (lim : UInt64) : SolanaM Unit := do
-  SolanaM.require (userTermsU (← loadU64 mData MktOff.maxMoveBps) (← loadU64 mData MktOff.imBps) (← loadU64 mData MktOff.mmBps)
-    (← loadU64 mData MktOff.maxStaleness) (← loadU64 mData MktOff.fundingCfg)) RErr.userTerms
+  checkUserTerms mData
   let most ← mulDiv64Ceil (← loadU64 mData MktOff.maxOi) lim POS_SCALE
   SolanaM.require (most <= (← loadU64 fd PushFeed.FeedOff.capUsd)) RErr.oiCap
 

@@ -43,7 +43,8 @@
   4 SetDials  `[rcfg(W), riskAuth(S), mkt, lp?]`, data `[4, 0 x7, lambda @8, kink @16, utilMax @24, thr0..2 @32, lev1..3 @56, padBps @80
               (optional)]`; raising the stress band needs `lp` and the LP lock (1035); lowering it waits for open records (1036)
   5 LpWithdraw `[rcfg, percProg, dex, lp(W), rcPda, lpAuth(S), destTok(W), mint, vaultPda(W), tokProg, mkt]`,
-              data `[5, 0 x7, amount @8]`. An LP with a position needs a Core Refresh before it in the same transaction.
+              data `[5, 0 x7, amount @8]`. An LP with a position needs a Core Refresh before it in the same transaction. A locked pool: 1056
+              until its end, whatever the market says
   6 SyncRec   `[rcfg(W), takerRec(W), takerPfl, mkt]` (anybody): cuts a record to the live position
   7 InitRec   `[rcfg, payer(S,W), takerPfl, takerRec(W), systemProgram]` (anybody): makes a record before the first fill
   8 PrepareCfg `[rcfg(W), mkt, creator, systemProgram]` (anybody): one step towards an empty `rcfg` of this program at its PDA: Allocate,
@@ -53,6 +54,7 @@
               checks the mark against the market's public source (Pyth or PushFeed) and leaves a ticket for this slot in the cfg; the next
               Trade or Crank uses the ticket up.
   10 .. 14    removed (12 to 14 were InitReceiver, Split and Drain)
+  24 Notice   `[rcfg(W), creator(S)]`, data `[24]`: the pool of a user's market ends in 7 days (Companions/PoolLock.lean)
   26 MakeDex  `[dex(W), payer(S,W), percProg, mint, vault(W), token program, System program]` (anybody): one step towards the closed dex
 -/
 import LeanSVM
@@ -62,6 +64,7 @@ import Companions.PushFeed
 import Companions.CoreCompat
 import Companions.OldKernels
 import Companions.PdaAccounts
+import Companions.PoolLock
 
 namespace Companions.RiskController
 
@@ -811,6 +814,9 @@ def reportFresh (cData : Ptr) (now : UInt64) : SolanaM Bool := do
   if rs == 0 || now < rs then return false
   return now - rs <= (← loadU64 cData CfgOff.reportTtl)
 
+/-- The cap of the attested tier, whose byte is also the one of `LOCK_BIT` (`PoolLockVerify.cap_kept`). -/
+def capOfByte (b : UInt8) : UInt64 := b.toUInt64 &&& 3
+
 /-- Live target ceiling (x100) from capital C, mark price and stress. -/
 def liveTarget (cData mData : Ptr) (c now : UInt64) : SolanaM UInt64 := do
   let lam ← loadU64 cData CfgOff.lambdaBps
@@ -822,7 +828,7 @@ def liveTarget (cData mData : Ptr) (c now : UInt64) : SolanaM UInt64 := do
   let bookTier := tierOf bookDepth t0 t1 t2
   let fresh ← reportFresh cData now
   let vm ← loadU8 cData CfgOff.venueMode
-  let attMax := (← loadU8 cData CfgOff.attMaxTier).toUInt64
+  let attMax := capOfByte (← loadU8 cData CfgOff.attMaxTier)
   let attTier := tierOf (← loadU64 cData CfgOff.repDepth) t0 t1 t2
   let venueTier : UInt64 :=
     if vm == 0 then 3 else if fresh then (if attTier < attMax then attTier else attMax) else 0
@@ -1210,10 +1216,21 @@ theorem initAuthOk_refuses (a b c d e : Bool) (h : c = false ∨ d = false ∨ e
 
 /-! ### Handlers -/
 
-/-- The report key; the pool of a user's market gets none, whatever was asked for: its loss book stands in the report's words. -/
+/-- The report key; the pool of a user's market gets none, whatever was asked for: its loss book stands in the report's words, and its lock where the key would be. A key
+    that looks like a lock is refused. -/
 @[noinline] def initReportKey (mData cData key : Ptr) : SolanaM Unit := do
+  SolanaM.require ((← lockMark key) == 0) RErr.badParams
   if (← loadU64 mData MktOff.maxMoveBps) == USER_MOVE_BPS then return ()
   pubkeyCopy (cData + CfgOff.riskKey) key
+
+/-- What only the pool of a user's market must have. A closed dex: no ordinary wallet may stand on the other side. And one owner: the wallet that makes the pool, which is the one that can give notice
+    (`handleNotice`), is also the one that takes the money out. With two, a lost first key locks the money of the second for ever, and the first can end the second's market.
+    And the terms that the relay asks for (982, its number): whichever of the two programs is upgraded first, a pool with other terms is never made, so it never shows a lock. -/
+@[noinline] def userPool (mData : Ptr) (dex payer : AccountView) (lpAuth : Ptr) : SolanaM Unit := do
+  if (← loadU64 mData MktOff.maxMoveBps) != USER_MOVE_BPS then return ()
+  FeedRelay.checkUserTerms mData
+  SolanaM.require (← dexClosed dex) RErr.bindMismatch
+  requireKeyEq lpAuth (AccountView.keyPtr payer) RErr.unauthorized
 
 /-- Op 0 `InitRisk`. Data (232 bytes):
     `[0, bump, venueMode, attMaxTier, 0 u32, lambda@8, kink@16, utilMax@24, spread@32, lLaunch@40, thr0@48, thr1@56, thr2@64, lev1@72,
@@ -1289,8 +1306,7 @@ def handleInit (input : Ptr) : SolanaM Unit := do
   SolanaM.require (!(← OldKernels.pubkeyIsZero (ix.ptr + 160))) RErr.badParams
   -- LP portfolio: Core Op 5 with owner = rcPda
   requireFunded lpPfl
-  -- a pool of a user's market only in a closed dex: no ordinary wallet may stand on the other side
-  if (← loadU64 mData MktOff.maxMoveBps) == USER_MOVE_BPS then SolanaM.require (← dexClosed dex) RErr.bindMismatch
+  userPool mData dex payer (ix.ptr + 160)
   cpiInitPortfolio percProg dex lpPfl rcPda (AccountView.keyPtr rcfg) progId bump
   let fData := AccountView.dataPtr lpPfl
   SolanaM.require ((← loadU32 fData 0) == MAGIC_PORTFOLIO) RErr.birthMismatch
@@ -1334,6 +1350,7 @@ def handleInit (input : Ptr) : SolanaM Unit := do
   storeU64 cData CfgOff.lastTarget launch
   storeU64 cData CfgOff.padBps pad
   log64 EVT_INIT now lTier launch lam
+  initLock mData cData
 
 /-! ### Coverage records
   Creation never needs more than one CPI per instruction (lean-svm TraceSpillSafe): `Trade` creates a fresh record
@@ -1626,7 +1643,7 @@ def gated (opening unc : UInt64) : Bool := opening != 0 || unc != 0
   SolanaM.require (← lpCovers cData mData lpData mid laL laM rcL' rcS') RErr.lpLock
   log64 EVT_FILL wa n0 rcL' rcS'
 
-/-- After the fill: update the record; a pure covered exit is done then. Any other fill passes the gates above. -/
+/-- After the fill: update the record; a pure covered exit is done then. Any other fill passes the gates above, and its opening part the pool's end (`openEnded`). -/
 @[noinline] def postFillGate (cData mData lpData takerData sim : Ptr) : SolanaM Unit := do
   pfgLp mData lpData sim
   pfgRec cData takerData sim
@@ -1636,6 +1653,7 @@ def gated (opening unc : UInt64) : Bool := opening != 0 || unc != 0
   if ((← loadU64 sim Sim.opening) ||| (← loadU64 sim Sim.unc)) == 0 then
     log64 EVT_FILL 0 (← loadU64 sim Sim.cov) rcL' rcS'
     return ()
+  openEnded cData (← loadU64 sim Sim.opening) -- from a locked pool's end on nothing opens; right after `pfgRec`, so that nothing stands between the two
   let mid ← loadU64 sim Sim.mid
   let mark ← loadU64 mData MktOff.markPrice
   let c ← freshEquity mData lpData mid
@@ -1992,6 +2010,7 @@ def handleReport (input : Ptr) : SolanaM Unit := do
   checkCfg rcfg progId
   SolanaM.require (← AccountView.isWritable rcfg) Err.invalidAccountData
   let cData := AccountView.dataPtr rcfg
+  SolanaM.require ((← bornLocked cData) == 0) RErr.unauthorized -- a locked pool has no report key
   SolanaM.require (!(← OldKernels.pubkeyIsZero (cData + CfgOff.riskKey))) RErr.unauthorized
   requireKeyEq (AccountView.keyPtr key) (cData + CfgOff.riskKey) RErr.unauthorized
   SolanaM.require (← AccountView.isSigner key) Err.missingRequiredSignature
@@ -2078,7 +2097,7 @@ def handleSetDials (input : Ptr) : SolanaM Unit := do
 /-- Op 5 `LpWithdraw` (the LP authority): Core Op 7 from the LP. Refused with 1036 while holders have records on an ACTIVE market
     (`lpWdUnlocked`, docs/risk-spec-2.11.md "The LP lock while records are open"); after it `W ≤ N` and the LP lock must hold (1029).
     P2P positions never enter W, and a stale record is cleared by anybody with `SyncRec`. If `mkt` is at the cfg's market key but is no
-    longer the bound market, `lpWithdrawClosed` runs instead. -/
+    longer the bound market, `lpWithdrawClosed` runs instead. Before both: `lockGate` (1056). -/
 def handleLpWithdraw (input : Ptr) : SolanaM Unit := do
   let (n, rcfg, ix, progId) ← parseIxOnly input
   SolanaM.require (n >= 11 && ix.len >= 16) Err.invalidInstructionData
@@ -2097,6 +2116,7 @@ def handleLpWithdraw (input : Ptr) : SolanaM Unit := do
   requireNonDup vaultPda; requireNonDup tokProg; requireNonDup mkt
   checkCfg rcfg progId
   let cData := AccountView.dataPtr rcfg
+  lockGate cData -- first of all, for both ways out of the pool below
   requireKeyEq (AccountView.keyPtr percProg) (cData + CfgOff.percProg) RErr.progMismatch
   requireKeyEq (AccountView.keyPtr dex) (cData + CfgOff.dex) RErr.bindMismatch
   let closed ← boundMktClosed mkt cData
@@ -2228,6 +2248,22 @@ def handlePrepareCfg (input : Ptr) : SolanaM Unit := do
   requireNonDup rcfg; requireNonDup mkt; requireNonDup creator; requireNonDup sysProg
   stepToEmpty sysProg rcfg TAG_CFG (AccountView.keyPtr mkt) (AccountView.keyPtr creator) progId CfgOff.size RErr.badPda
 
+/-- Op 24 `Notice` `[rcfg(W), creator(S)]`: the pool ends `NOTICE_SECS` from now. Once, and for good. The pool stands at the address of its market and its creator, so the program knows
+    who that is. It asks for no market: it works in every state, also when the market has ended or is deleted. -/
+def handleNotice (input : Ptr) : SolanaM Unit := do
+  let (n, rcfg, _, progId) ← parseIxOnly input
+  SolanaM.require (n >= 2) Err.invalidInstructionData
+  let creator ← AccountView.nextCursor rcfg
+  requireNonDup rcfg; requireNonDup creator
+  checkCfg rcfg progId
+  SolanaM.require (← AccountView.isWritable rcfg) Err.invalidAccountData
+  SolanaM.require (← AccountView.isSigner creator) Err.missingRequiredSignature
+  let cData := AccountView.dataPtr rcfg
+  let _ ← canonBump TAG_CFG (cData + CfgOff.market) (AccountView.keyPtr creator) progId (AccountView.keyPtr rcfg) RErr.unauthorized
+  let (_, ts) ← FeedRelay.getClock
+  setEnd cData ts
+  log64 EVT_NOTICE (← loadU64 cData LockOff.end_) 0 0 0
+
 /-- Core Op 0 `InitDex` `[dex(W,S), payer(W,S), mint, vault(W), token program, System program]`, data `[0, 3]`: a closed dex, and its mint may
     have a freeze authority, as USDC has. The dex signs here, the payer signed the outer transaction. -/
 @[noinline] def cpiInitDex (percProg dex payer mint vault tokProg sysProg : AccountView) (bump : UInt64) : SolanaM Unit := do
@@ -2293,6 +2329,7 @@ def dispatch (input : Ptr) : SolanaM Unit := do
   else if op == 7 then handleInitRec input
   else if op == 8 then handlePrepareCfg input
   else if op == 9 then handleFeedCheck input
+  else if op == 24 then handleNotice input
   else if op == 26 then handleMakeDex input
   else SolanaM.fail PErr.invalidInstruction
 

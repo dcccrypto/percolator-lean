@@ -109,11 +109,19 @@ export const SOURCE_SWITCHBOARD = 3;
 /** A feed of our PushFeed program: tokens without a Pyth feed ("user markets"). Not in the root's list; the root names the program and the pusher set (`setPush`). */
 export const SOURCE_PUSH = 4;
 /** What a relay with `SOURCE_PUSH` asks of its market (Lean `userTermsU`) and of its own numbers. `maxMoveBps` is also the marker by which the RiskController knows such a market. */
-export const USER_MARKET = { maxMoveBps: 90n, minImBps: 2000n, minMmBps: 1000n, minStaleness: 1500n, maxStaleness: 9000n, maxFund8hBps: 100n,
+export const USER_MARKET = { maxMoveBps: 90n, minImBps: 2000n, minMmBps: 1000n, minStaleness: 1500n, maxStaleness: 9000n, maxFund8hBps: 5n, /** slots */ maxFade: 3600n, maxMinMm: 1000n, /** since the first update: what a trader who is closed can lose (docs/creator-lock.md, rule 7) */ maxLiqFeeBps: 100n, maxMmBps: 1000n,
   relay: { sourceType: SOURCE_PUSH, mode: 1, maxSourceAge: 150n, maxConfBps: 200n, ewmaAlphaBps: 0n, ewmaMaxDevBps: 0n } } as const;
-export const userTermsOk = (t: { maxMoveBps: bigint; imBps: bigint; mmBps: bigint; maxStaleness: bigint; fundingCfg: bigint }): boolean =>
-  t.maxMoveBps === USER_MARKET.maxMoveBps && t.imBps >= USER_MARKET.minImBps && t.mmBps >= USER_MARKET.minMmBps && t.maxStaleness >= USER_MARKET.minStaleness &&
-  t.maxStaleness <= USER_MARKET.maxStaleness && ((t.fundingCfg >> 32n) & 0xffffn) <= USER_MARKET.maxFund8hBps;
+type Terms = { maxMoveBps: bigint; imBps: bigint; mmBps: bigint; liqFeeBps: bigint; maxStaleness: bigint; fundingCfg: bigint; minMm: bigint };
+/** would `InitRelay` and `InitRisk` take a market of a user with these terms? */
+export const userTermsOk = (t: Terms): boolean =>
+  t.maxMoveBps === USER_MARKET.maxMoveBps && t.liqFeeBps <= USER_MARKET.maxLiqFeeBps && t.mmBps <= USER_MARKET.maxMmBps && t.imBps >= USER_MARKET.minImBps && t.mmBps >= USER_MARKET.minMmBps && t.maxStaleness >= USER_MARKET.minStaleness &&
+  t.maxStaleness <= USER_MARKET.maxStaleness && ((t.fundingCfg >> 32n) & 0xffffn) <= USER_MARKET.maxFund8hBps && t.minMm <= USER_MARKET.maxMinMm &&
+  // no funding, or one that only trades set (no base rate) and that fades
+  (t.fundingCfg === 0n || ((t.fundingCfg & 0xffffn) === 0n && t.fundingCfg >> 48n >= 1n && t.fundingCfg >> 48n <= USER_MARKET.maxFade));
+/** Terms of a user's market that drain its pool or a trader who is closed. The programs take none any more, but one that was made by hand before the first update runs on (docs/update-1.md, "After step 5"): nobody
+ *  should sign an opening there. Funding that does not fade, with no base rate and at most 5, is left out on purpose: it can take money from a pool, but slowly (at most 0.15 % a day of what the pool holds), and 92 markets of 30 Dec have it. */
+export const termsDrain = (t: Terms): boolean => t.maxMoveBps === USER_MARKET.maxMoveBps && (t.liqFeeBps > USER_MARKET.maxLiqFeeBps || t.mmBps > USER_MARKET.maxMmBps || t.minMm > USER_MARKET.maxMinMm ||
+  (t.fundingCfg & 0xffffn) !== 0n || ((t.fundingCfg >> 32n) & 0xffffn) > USER_MARKET.maxFund8hBps);
 /** The largest `maxOi` (contract atoms) that a market may have at the feed's limited price and cap. */
 export const userMaxOi = (capUsd: bigint, limPrice: bigint): bigint => (limPrice === 0n ? 0n : (capUsd * 1_000_000n) / limPrice);
 /** The source type that RegisterSource, Push and the launcher's Activate accept. */

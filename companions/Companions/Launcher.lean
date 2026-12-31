@@ -1862,11 +1862,14 @@ def handleLaunchMarket (input : Ptr) : SolanaM Unit := do
   storeU64 cData CfgOff.marketCount cnt
   log64 EVT_LAUNCH marketId protocolBps tradeFeeBps cnt
 
-/-- The smallest pool that the fees go to, in shares: $0.02 at the first deposit. The first deposit locks `DEAD_INS_SHARES`, which nobody holds and
-    which stay when everybody has left; their part of what is paid in belongs to nobody for good. From here on that is at most a twentieth.
-    Not more than 20 times: whoever is first in with $0.001 and gives the buffer `D` makes every later share dearer, and a later deposit of 19 `D`
-    must still get the pool over this line. With 1,000 times, a gift of $1.01 held off a deposit of $1,000. -/
-def MIN_POOL_SHARES : UInt64 := 20 * InsuranceModule.DEAD_INS_SHARES
+/-- The smallest pool that the fees go to, in shares. The first deposit locks `DEAD_INS_SHARES`, which nobody holds and which stay when everybody has
+    left; their part of what is paid in belongs to nobody for good. From here on the others have at least as many (without a gift before the first stake:
+    that locks more, row BE8).
+    Not more than twice: whoever is first in can give the buffer `D`, so that every later share is dear, and leave again with their part of `D`.
+    With 20 times that cost them a twentieth of `D` and cut the stakers who stayed, up to 0.95 `D` together, off from the fees, which then went to the
+    creator (row BE7 of `e2e/litesvm/bufferend.ts`). With twice, it costs at least as much as one stake is worth, and nearly as much as a few. Against
+    hundreds of stakes of one share each it can cost next to nothing, if he lends enough (rows MANY of `buffer-model.ts`); one more share ends it. -/
+def MIN_POOL_SHARES : UInt64 := 2 * InsuranceModule.DEAD_INS_SHARES
 
 /-- 1 if the account is the buffer pool of this market: of our InsuranceModule, for our Core, dex and coin, and for the market of this number.
     Its address says only the market's key, and a key can be used again: on another dex with a worthless coin first, then here. -/
@@ -1917,7 +1920,8 @@ def MIN_POOL_SHARES : UInt64 := 20 * InsuranceModule.DEAD_INS_SHARES
   requireKeyEq (AccountView.keyPtr lp) (AccountView.dataPtr rcfg + RcfgOff.lpPfl) LErr.badRiskCfg
   return lp
 
-/-- Op 2 (`Distribute`). The buffer's part goes to the buffer while the market is open and its pool has `MIN_POOL_SHARES`. Else, and with no
+/-- Op 2 (`Distribute`). The buffer's part goes to the buffer while its pool has `MIN_POOL_SHARES`, also after the market is resolved: anybody
+    resolves a market, so the status must not decide who gets the fees (Core takes money into the buffer then, if it has a key). Else, and with no
     pool for the liquidity's part: `splitProtocol`, `splitLiquidity`, `splitCreator`. A record without a liquidity part needs 13 accounts. -/
 def handleDistribute (input : Ptr) : SolanaM Unit := do
   let (n, cfg, _, progId) ← parseIxOnly input
@@ -1962,9 +1966,8 @@ def handleDistribute (input : Ptr) : SolanaM Unit := do
   let bb ← loadU64 rData RecOff.bufferBps
   let lb ← loadU64 rData RecOff.liquidityBps
   SolanaM.require (pb <= BPS_DEN && bb <= BPS_DEN - pb && lb <= BPS_DEN - pb - bb) LErr.badParams
-  let st ← loadU8 mData MktOff.status
   let held ← bufHeld bufPool mkt cData mData
-  let bufOk := held != 0 && (st == STATUS_ACTIVE || st == STATUS_WINDDOWN)
+  let bufOk := held != 0
   let lp ← if lb == 0 then pure mkt else lpOf n bufPool mkt cData rData
   let pAmt := splitProtocol a pb bb lb bufOk
   let bAmt := planBuffer a bb bufOk

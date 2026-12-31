@@ -49,14 +49,17 @@ export class UserWorld extends LauncherWorld {
   }
   rent(n: number) { return Number(this.svm.minimumBalanceForRentExemption(BigInt(n))); }
   /** the whole creator path: launch, relay, buffer pool, first price, the creator's own pool with `money` in it */
-  userMarket(feed: PublicKey, money: bigint, terms: Partial<LC.LaunchParams> = {}, dials: Partial<rc.Dials> = {}): User {
-    const l = this.launched(feed, terms), C = l.creator, m = l.market.publicKey;
+  // relayed: terms that the market has when the pool is made, as if an older relay had taken them
+  userMarket(feed: PublicKey, money: bigint, terms: Partial<LC.LaunchParams> = {}, dials: Partial<rc.Dials> = {}, relayed: Record<string, bigint> = {}): User {
+    // terms that InitRelay and InitRisk refuse today: the market gets them after both, as one from before the rule has them
+    const f = terms.fundingCfg ?? 0n, was = { ...(f && !(f >> 48n >= 1n && f >> 48n <= 3600n && (f & 0xffffn) === 0n && ((f >> 32n) & 0xffffn) <= 5n) ? { fundingCfg: f } : {}), ...((terms.minMm ?? 0n) > 1000n ? { minMm: terms.minMm! } : {}) };
+    const l = this.launched(feed, { ...terms, ...("fundingCfg" in was ? { fundingCfg: 0n } : {}), ...("minMm" in was ? { minMm: 1000n } : {}) }), C = l.creator, m = l.market.publicKey;
     this.must([this.oracleIx(l, this.relayOpts()), this.poolIx(l)], [l.oracleCfg]); this.wait(1); this.must(this.crankIx(this.relayOf(l)));
     const rcfg = rc.deriveRiskCfg(this.rc, m, C.publicKey)[0], [rcPda, bump] = rc.deriveRcPda(this.rc, rcfg), lp = Keypair.generate();
     // a pool of the older program stands in an open dex; the program of today makes none there for a market of a user, so the market is one for that moment
-    const old = (this.oldPools || this.openPools) && !this.closed, step = this.of(m, "maxMoveBps"); if (old) this.setMarket(m, { maxMoveBps: 50n });
+    this.setMarket(m, relayed); const old = (this.oldPools || this.openPools) && !this.closed, step = this.of(m, "maxMoveBps"); if (old) this.setMarket(m, { maxMoveBps: 50n });
     this.must([...rc.prepareCfgIxs(this.rc, { market: m, creator: C.publicKey, payer: C.publicKey, lamports: this.rent(rc.RC_CFG_SIZE) }), core.createProgramAccount({ payer: C.publicKey, account: lp.publicKey, programId: this.core, space: PORTFOLIO_SIZE, lamports: this.rent(PORTFOLIO_SIZE) }),
-      rc.initRisk(this.rc, { cfg: rcfg, payer: C.publicKey, percolator: this.core, dex: this.dex, market: m, lpPortfolio: lp.publicKey, rcPda, bump, dials: this.dials(C.publicKey, dials), launcherRecord: l.record.publicKey })], [C, lp]); if (old) this.setMarket(m, { maxMoveBps: step });
+      rc.initRisk(this.rc, { cfg: rcfg, payer: C.publicKey, percolator: this.core, dex: this.dex, market: m, lpPortfolio: lp.publicKey, rcPda, bump, dials: this.dials(C.publicKey, dials), launcherRecord: l.record.publicKey })], [C, lp]); if (old) this.setMarket(m, { maxMoveBps: step }); this.setMarket(m, was);
     this.pools.set(m.toBase58(), { cfg: rcfg, lpPortfolio: lp.publicKey }); this.portfolios.push(lp.publicKey); this.must(this.payIx(6, lp.publicKey, C.publicKey, this.token(C.publicKey, money), money), [C]);
     return { l, feed, rcfg, rcPda, lp: lp.publicKey, id: core.parseMarket(this.data(m)).marketId };
   }
