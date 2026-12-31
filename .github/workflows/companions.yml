@@ -248,7 +248,7 @@ jobs:
         if: ${{ !cancelled() && matrix.part == 'programs' }}
         working-directory: companions
         run: |
-          CORE_SO=$GITHUB_WORKSPACE/$PIN/build/percolator.so e2e/rw/run.sh opengate opengate-fuzz usermarket > /tmp/um.log 2>&1 && r=0 || r=$?; grep -E "^FAIL|^NUM|ok / " /tmp/um.log | cut -c1-400 | tail -40; exit $r
+          CORE_SO=$GITHUB_WORKSPACE/$PIN/build/percolator.so e2e/rw/run.sh opengate opengate-fuzz usermarket low-mark > /tmp/um.log 2>&1 && r=0 || r=$?; grep -E "^FAIL|^NUM|ok / " /tmp/um.log | cut -c1-400 | tail -40; exit $r
       - name: Priced orders against pools (mainnet feature set), with a random test against a second model
         if: ${{ !cancelled() && (matrix.part == 'orders' || matrix.part == 'waits' || startsWith(matrix.part, 'servers') || matrix.part == 'random') }}
         working-directory: companions
