@@ -35,4 +35,21 @@ part("STOP", () => {
   for (let i = 0; i < 4; i++) for (const k of [...l.map((s) => s.pfl), c.p.lp]) W.send([W.refreshOf(k), core.clearDeadLeg(W.core, { market: c.m, portfolio: k })]); for (const s of l) W.send(rc.syncRec(W.rc, { cfg: c.p.rcfg, takerPortfolio: s.pfl, market: c.m }));
   const o = c.lpOut(); check("STOP.the-pool-is-paid-out", !!o?.ok, `${code(o)}, left ${usd(c.F(c.p.lp)!.capital)}`);
 });
+/** The price runs by `x` bps while nobody posts; then the robots come back (`honest`: with their own limit of 10 % in 150 slots, 3 % after a pause; else the whole way at once). `how`: what happens at the first post. */
+const run = (x: bigint, honest: boolean, how: "waits" | "loser" | "all" | "own" | "own-real") => {
+  const c = new Case({ pool: 10_000n * U, stakes: [500n * U] }), W = c.W, up = x > 0n, q = 20n * U, lose = c.sit("lose", 8_000n * U, up ? -q : q), win = c.sit("win", 8_000n * U, up ? q : -q);
+  const r0 = W.send(rc.notice(W.rc, { cfg: c.p.rcfg, creator: c.C.publicKey }), [c.C]); if (!r0.ok) throw new Error(`notice ${r0.code}`); W.step(c.p, P0, 2); swap(c); W.days(10.1); W.step(c.p, P0, 2);
+  const pool0 = eq(c, c.p.lp), e0 = eq(c, lose.pfl), w0 = eq(c, win.pfl), real = (P0 * (10_000n + x)) / 10_000n; let src = P0, at = W.slot as bigint, first = "", s1 = 0n, m1 = 0n;
+  const post = (n: bigint) => { W.wait(n); const age = W.slot - at, room = honest ? (src * (age < 45n ? age : 45n)) / 1_500n : P0 * 10n; src = abs(real - src) <= room ? real : src + (real > src ? room : -room); W.all(c.p.src.key, src); at = W.slot; };
+  post(4_400n); m1 = W.markOf(c.p) as bigint; s1 = src;
+  const did = how === "loser" ? W.under(c.p, [lose]) : how === "all" ? W.under(c.p, [lose, win]) : how === "own" ? W.exit(lose, src) : how === "own-real" ? W.exit(lose, real) : null; if (did) first = `${code(did)}, loser ${size(c, lose) === 0n ? "out" : "still in"}`;
+  const c1 = W.send(W.priceIxs(c.p.l)); let n = 0; for (; n < 400 && abs((W.markOf(c.p) as bigint) - real) * 1_000n > real; n++) { post(8n); W.send(W.priceIxs(c.p.l)); }
+  for (let i = 0; i < 6 && recs(c) !== 0n; i++) { post(8n); W.send([W.refreshOf(c.p.lp)]); for (const s of [lose, win]) if (size(c, s) !== 0n) { W.send(W.refreshOf(s.pfl)); W.under(c.p, [s]); } }
+  for (let i = 0; i < 3; i++) for (const k of [lose.pfl, win.pfl, c.p.lp]) eq(c, k);
+  return { pool: eq(c, c.p.lp) - pool0, lose: eq(c, lose.pfl) - e0, win: eq(c, win.pfl) - w0, open: recs(c), first, d: Number(((s1 - m1) * 10_000n) / m1) / 100, n, crank: code(c1), mark: W.markOf(c.p) as bigint, kept: W.conserved() };
+};
+for (const x of [500n, 1_000n, 2_500n, 5_000n]) part(`RUN${x}`, () => {
+  for (const s of [-1n, 1n]) for (const honest of [true, false]) { const b = run(s * x, honest, "waits"), way = honest ? "robots' own limit" : "the whole way at once"; check(`RUN.${s * x}.${honest ? "limit" : "jump"}.waits`, b.open === 0n && b.kept, `${way}: source ${b.d} % from the mark at the first post; pool ${usd(b.pool)}, loser ${usd(b.lose)}, winner ${usd(b.win)}, mark there after ${b.n} posts`);
+    for (const how of ["loser", "all", "own", "own-real"] as const) { const r = run(s * x, honest, how), l = b.pool - r.pool; check(`RUN.${s * x}.${honest ? "limit" : "jump"}.${how}`, r.kept, `${r.first}; pool ${usd(r.pool)}, that is ${usd(l)} less (${(Number(l) / 2e7).toFixed(2)} % of $2,000), loser ${usd(r.lose)}, winner ${usd(r.win)}${r.open ? `, ${r.open} still open` : ""}`); } }
+});
 finish("end-other");

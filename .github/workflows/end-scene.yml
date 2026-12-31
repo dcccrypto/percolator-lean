@@ -14,50 +14,7 @@ env:
   CORE_REV: 39e23e76ab5791ab434e624874b5980b65c0cad0
   PIN: src/percolator-lean-a653dcf
 jobs:
-  build:
-    runs-on: ubuntu-latest
-    timeout-minutes: 120
-    steps:
-      - uses: actions/checkout@v4
-      - name: Core source
-        run: git init -q "$PIN"; git -C "$PIN" fetch -q --depth 1 https://github.com/dcccrypto/percolator-lean "$CORE_REV"; git -C "$PIN" checkout -q FETCH_HEAD
-      - run: sudo fallocate -l 20G /mnt/sw && sudo chmod 600 /mnt/sw && sudo mkswap /mnt/sw && sudo swapon /mnt/sw
-      - run: curl -sSfL --retry 8 --retry-all-errors -o /tmp/elan-init.sh https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh && sh /tmp/elan-init.sh -y --default-toolchain none && echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
-      - uses: actions/cache@v4
-        with:
-          path: src/percolator-lean-a653dcf/.lake
-          key: endscene-39e23e76-v1
-      - name: The compiler, then the controller
-        run: |
-          set -o pipefail
-          (cd "$PIN" && lake build lean-svm:lean-svm 2>&1 | tail -3); cd companions; lake build Companions.PoolOrders 2>&1 | tail -20
-          P=$GITHUB_WORKSPACE/$PIN; S=$P/.lake/packages/lean-svm/.lake/build; mkdir -p new
-          LEAN_PATH=$S/lib/lean:$P/.lake/build/lib/lean:.lake/build/lib/lean "$S/bin/lean-svm" build Companions.PoolOrders Companions.PoolOrders.entrypoint -o new/risk_controller.so | tail -5; sha256sum new/*.so; ls -l new
-      - uses: actions/upload-artifact@v4
-        with: { name: new-controller, path: companions/new/risk_controller.so, if-no-files-found: error }
-  first:
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with: { node-version: 22 }
-      - run: npm ci --ignore-scripts --no-audit --no-fund
-        working-directory: companions
-      - uses: actions/download-artifact@v4
-        with: { pattern: '*elf*', path: elfs, merge-multiple: true, run-id: '${{ env.ELF_RUN }}', github-token: '${{ github.token }}' }
-      - name: Files
-        run: |
-          git init -q "$PIN"; git -C "$PIN" fetch -q --depth 1 https://github.com/dcccrypto/percolator-lean "$CORE_REV"; git -C "$PIN" checkout -q FETCH_HEAD
-          mkdir -p "$PIN/build" companions/build; cp elfs/*.so "$PIN/build/"; cp elfs/*.so companions/build/
-          (cd elfs && grep risk_controller ../companions/ci/rw-elfs.sha256 | sha256sum -c -)
-      - name: Scene
-        working-directory: companions
-        run: |
-          export VERBOSE=1 CORE_SO=$GITHUB_WORKSPACE/elfs/percolator.so RISK_SO=$GITHUB_WORKSPACE/elfs/risk_controller.so NEW_RC=$GITHUB_WORKSPACE/new; r=0
-          for p in STOP; do (PARTS=$p e2e/rw/run.sh end-other > /tmp/$p.log 2>&1; echo "exit $?" >> /tmp/$p.log) & done; wait; cat /tmp/STOP.log | cut -c1-700; ! grep -qE '^FAIL|^exit [1-9]' /tmp/STOP.log
   scene:
-    needs: build
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -69,7 +26,7 @@ jobs:
       - uses: actions/download-artifact@v4
         with: { pattern: '*elf*', path: elfs, merge-multiple: true, run-id: '${{ env.ELF_RUN }}', github-token: '${{ github.token }}' }
       - uses: actions/download-artifact@v4
-        with: { name: new-controller, path: new }
+        with: { name: new-controller, path: new, run-id: '52969545940', github-token: '${{ github.token }}' }
       - name: Files
         run: |
           git init -q "$PIN"; git -C "$PIN" fetch -q --depth 1 https://github.com/dcccrypto/percolator-lean "$CORE_REV"; git -C "$PIN" checkout -q FETCH_HEAD
@@ -79,4 +36,4 @@ jobs:
         working-directory: companions
         run: |
           export VERBOSE=1 CORE_SO=$GITHUB_WORKSPACE/elfs/percolator.so RISK_SO=$GITHUB_WORKSPACE/elfs/risk_controller.so NEW_RC=$GITHUB_WORKSPACE/new; r=0
-          for p in OTHER EARLY BENT; do (PARTS=$p e2e/rw/run.sh end-other > /tmp/$p.log 2>&1; echo "exit $?" >> /tmp/$p.log) & done; wait; cat /tmp/{OTHER,EARLY,BENT}.log | cut -c1-700; ! grep -qE '^FAIL|^exit [1-9]' /tmp/{OTHER,EARLY,BENT}.log
+          for p in RUN500 RUN1000 RUN2500 RUN5000; do (PARTS=$p e2e/rw/run.sh end-other > /tmp/$p.log 2>&1; echo "exit $?" >> /tmp/$p.log) & done; wait; cat /tmp/RUN*.log | cut -c1-700; ! grep -h -qE '^FAIL|^exit [1-9]' /tmp/RUN*.log
