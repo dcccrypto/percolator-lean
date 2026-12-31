@@ -10,7 +10,7 @@ permissions:
 env:
   CORE_REV: 39e23e76ab5791ab434e624874b5980b65c0cad0
   PIN: src/percolator-lean-a653dcf
-  KEEPER_REV: db1d70774d01ddbcf33d2c477bcaaafd33347c5a
+  KEEPER_REV: 7de82db55422a91ff541e5f32c148ee0199c79af
   ELF_RUN: '52987013682'   # companions on e385a155
 jobs:
   joined:
