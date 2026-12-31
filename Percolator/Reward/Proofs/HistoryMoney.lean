@@ -49,7 +49,7 @@ theorem record_rest (bump q t : UInt8) (core dex market quoteMint quoteVault tar
   rw [bumpAt, mintAt, activeAt, pendingAt]
   unfold Audit.InitReward.record
   simp only [List.append_assoc]
-  refine ⟨rfl, ?_, zero _ _ fun i small => ?_, zero _ _ fun i small => ?_, zero _ _ fun i small => ?_⟩
+  refine ⟨rfl, ?_, zero _ _ fun i small => ?_, zero _ _ fun i small => ?_⟩
   · simp (discharger := simp only [l32, l8, lpk, Nat.reduceSub, Nat.reduceLeDiff]) only
       [readPubkey_skip, l32, l8, lpk, Nat.reduceSub, readPubkey_head]
   all_goals

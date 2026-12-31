@@ -34,7 +34,7 @@ theorem deposit_bounded : (deposit 0).toUpdateN.Bounded := by
   simp only [deposit, List.forall_mem_cons] at sat
   have hP := UInt64.le_iff_toNat_le.mp (sat.1.minSize (by decide))
   have hR := UInt64.le_iff_toNat_le.mp (sat.2.1.minSize (by decide))
-  have hM := UInt64.le_iff_toNat_le.mp (sat.2.2.2.2.1.minSize (by decide))
+  have hM := UInt64.le_iff_toNat_le.mp (sat.2.2.2.1.minSize (by decide))
   have hC (k : UInt8) := Nat.le_trans (poolCashOff_le k) hM
   change depositRead.bounded x
   svm_query_bounds [depositRead, DslPubkeyQuery.keyEqConst, DslPubkeyQuery.readKey]
