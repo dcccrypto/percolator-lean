@@ -11,7 +11,7 @@ Statements only; the proofs are in `Companions.OpeningStakeVerify`. The words ar
 
 The last one, `StakeStays`, is the rule: a receipt that a lock owns stays byte for byte, in any history of any programs, for as long as
 nobody calls this program with the creator's signature while the stake is free. `StakeFree` says when that is: the market is RESOLVED, or
-the creator's notice for his pool has run out and the RiskController counts no position against the pool.
+the creator's notice for his pool has run out, the RiskController counts no position against the pool and Core none in the market.
 
 What these sentences do not say:
 * The receipt is not the money. Losses are taken from the buffer, and the receipt is then worth less.
@@ -21,6 +21,10 @@ What these sentences do not say:
   RiskController (`PoolLockVerify`: `notice_ok`, `only_closes_after_the_end`).
 * `StakeFree` asks for a pool of this market, not for the only one. A market of our Launcher has one: its record names one creator
   (`docs/opening-stake.md`, "Limits").
+* `StakeStays` begins on a chain that the InsuranceModule of this source has reached (`Reached`): at its address nothing stood before it. Where it
+  replaced an older version in place, as the first update does (`docs/update-1.md`, step 2), that is an assumption about the accounts of the older one.
+* `Together` knows which signatures this program passes to the InsuranceModule that the lock names. It does not cover a module of the maker's own that
+  passes the lock's signature on to the real one. A page answers 0 for a lock with such a module (`lockedStake`).
 * RESOLVED is what Core writes into the market. That Core does so only when all positions are closed is a promise of Core.
 * This program, the InsuranceModule and the RiskController are what is deployed. Who holds an upgrade key can replace them.
 -/
@@ -72,10 +76,10 @@ def PoolOver (a : ChainAcct) (now : UInt64) : Prop :=
   byteArrayReadU64 a.data RiskController.LockOff.end_.toNat ≠ NEVER ∧ byteArrayReadU64 a.data RiskController.LockOff.end_.toNat ≤ now ∧
   byteArrayReadU64 a.data RiskController.CfgOff.rcLong.toNat = 0 ∧ byteArrayReadU64 a.data RiskController.CfgOff.rcShort.toNat = 0
 
-/-- **When the stake is free:** Core says RESOLVED, or the pool's end has come and nobody holds a position against it. -/
+/-- **When the stake is free:** Core says RESOLVED, or the pool's end has come, nobody holds a position against it, and Core counts no open position in the market. -/
 def StakeFree (c : Chain) (r : Record) : Prop :=
   MarketThere c r ∧ ((Market.readBytes (c.acctOrEmpty r.market).data).status = STATUS_RESOLVED ∨
-    ∃ risk, IsPoolOf (c.acctOrEmpty risk) r ∧ PoolOver (c.acctOrEmpty risk) (timeOf c))
+    (Market.readBytes (c.acctOrEmpty r.market).data).activeLegs = 0 ∧ ∃ risk, IsPoolOf (c.acctOrEmpty risk) r ∧ PoolOver (c.acctOrEmpty risk) (timeOf c))
 
 /-- No funding, or: at most 5 per 10,000 in 8 hours, no base rate, and it fades within 3,600 slots. -/
 def CalmFunding (f : UInt64) : Prop :=

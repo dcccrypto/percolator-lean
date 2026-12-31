@@ -1,5 +1,5 @@
 /** The opening stake (docs/opening-stake.md) in a market of a user, with the creator's pool, its notice and people who trade against it, on the real programs. How the stake becomes free, and who
- *  cannot hold it or take it early. Rows marked RED fail on the program of #126, which knew RESOLVED only: OLD=1 with OPENING_STAKE_SO = its file sends that program its own accounts. */
+ *  cannot hold it or take it early. Rows marked RED fail on the program of #126, for it knew RESOLVED only and no notice frees its stake: OLD=1 with OPENING_STAKE_SO = its file sends that program its own accounts. */
 import path from "node:path";
 import { Keypair, PublicKey, SYSVAR_CLOCK_PUBKEY, TransactionInstruction } from "@solana/web3.js";
 // @ts-ignore a directory chosen by run.sh
@@ -8,6 +8,7 @@ import { check, finish, OURS_DIR, packFunding } from "@litesvm/world.js";
 import { OrderWorld } from "@litesvm/orderworld.js";
 import { Case, U, core, rc, usd, type Seat } from "./empty-kit.js";
 import * as OS from "../../client/opening-stake.js";
+import { PflOff } from "../../core2/constants.js";
 
 const OLD = process.env.OLD === "1", SO = process.env.OPENING_STAKE_SO ?? path.join(OURS_DIR, "opening_stake.so"), E = OS.OSERR, P0 = 100n * U, STAKE = 200n * U, DELAY = 1500, WEEK = 604_800n;
 const part = (name: string, f: () => void) => { try { f(); } catch (e: any) { check(`${name}.runs-to-the-end`, false, String(e?.message ?? e).slice(0, 400)); } };
@@ -58,7 +59,19 @@ part("RESOLVED", () => { // the price dies, no notice: as in #126. The pool stay
 });
 part("DOWN", () => { // notice, the end comes, then the price dies with a position open: the wind-down does not take the way out
   const m = market(), { c, W } = m, a = c.sit("a", 900n * U, 5n * U); m.say(); W.days(7); c.dead(); check("DOWN.winding-down", c.M().status === 1); no("DOWN.somebody-holds", m.ask(), OLD ? E.locked : E.holders);
-  W.send([W.refreshOf(a.pfl), core.clearDeadLeg(W.core, { market: c.m, portfolio: a.pfl })]); W.send(rc.syncRec(W.rc, { cfg: c.p.rcfg, takerPortfolio: a.pfl, market: c.m })); check("DOWN.nobody-holds", m.recs() === 0n); yes("DOWN.asks [RED]", m.ask()); W.wait(DELAY); yes("DOWN.takes [RED]", m.take()); check("DOWN.all-of-it [RED]", m.got() >= STAKE - 1_000n, usd(m.got()));
+  W.send([W.refreshOf(a.pfl), core.clearDeadLeg(W.core, { market: c.m, portfolio: a.pfl })]); W.send(rc.syncRec(W.rc, { cfg: c.p.rcfg, takerPortfolio: a.pfl, market: c.m })); check("DOWN.nobody-holds", m.recs() === 0n);
+  if (!OLD) { no("DOWN.not-while-the-pool-s-own-side-is-open", m.ask(), E.holders); check("DOWN.the-client-sees-it", m.free() === "positions"); } yes("DOWN.anybody-closes-it", W.send([W.refreshOf(c.p.lp), core.clearDeadLeg(W.core, { market: c.m, portfolio: c.p.lp })])); check("DOWN.no-position-in-core", c.M().activeLegs === 0n); yes("DOWN.asks [RED]", m.ask()); W.wait(DELAY); yes("DOWN.takes [RED]", m.take()); check("DOWN.all-of-it [RED]", m.got() >= STAKE - 1_000n, usd(m.got()));
+});
+if (!OLD) part("OWES", () => { // in the wind-down the pool owes more than it has, and nobody has booked that yet. The buffer pays it, and the creator's stake with it: it does not leave before (council r1, F1)
+  const m = market(), { c, W } = m, a = c.sit("a", 900n * U, 5n * U); m.say(); W.days(7); for (let i = 0; i < 400 && W.markOf(c.p) < 120n * U; i++) W.step(c.p, 120n * U); c.dead(); check("OWES.winding-down", c.M().status === 1 && W.markOf(c.p) === 120n * U, usd(W.markOf(c.p)));
+  W.patch(c.p.lp, (d: Buffer) => d.writeBigUInt64LE(40n * U, PflOff.capital)); // of the 100 that it owes; the rest is taken away by hand, for no pool of this suite has lost so much
+  W.send([W.refreshOf(a.pfl), core.clearDeadLeg(W.core, { market: c.m, portfolio: a.pfl })]); W.send(rc.syncRec(W.rc, { cfg: c.p.rcfg, takerPortfolio: a.pfl, market: c.m })); check("OWES.the-winner-is-closed", m.recs() === 0n && c.M().activeLegs === 1n, `${c.M().activeLegs} open`);
+  const was = W.of(c.m, "buffer") as bigint; no("OWES.not-while-the-pool-owes", m.ask(), E.holders); yes("OWES.anybody-books-it", W.send(core.liquidatePortfolio(W.core, { dex: W.dex, portfolio: c.p.lp, markets: [c.m] }))); W.send([W.refreshOf(c.p.lp), core.clearDeadLeg(W.core, { market: c.m, portfolio: c.p.lp })]);
+  const paid = was - (W.of(c.m, "buffer") as bigint); check("OWES.the-buffer-pays", paid > 50n * U && c.M().activeLegs === 0n, `${usd(paid)}, ${c.M().activeLegs} open`); yes("OWES.then-he-asks", m.ask()); W.wait(DELAY); yes("OWES.takes", m.take()); check("OWES.less-his-part-of-the-loss", m.got() < STAKE - 10n * U && m.got() > STAKE - 40n * U, usd(m.got()));
+});
+if (!OLD) part("DELAY", () => { // a stranger with a healthy position can delay the creator while the price is on the move, and not longer
+  const m = market(), { c, W } = m, a = c.sit("a", 900n * U, 5n * U), far = (P0 * 103n) / 100n; m.say(); toEnd(m); W.wait(1); W.all(c.p.src.key, far); W.under(c.p, [a]); check("DELAY.op-22-leaves-it-3-percent-away", m.recs() !== 0n); no("DELAY.he-waits", m.ask(), E.holders);
+  for (let i = 0; i < 60 && W.markOf(c.p) !== far; i++) W.step(c.p, far); yes("DELAY.then-anybody-closes-it", W.under(c.p, [a])); check("DELAY.nobody-holds", m.recs() === 0n && c.M().activeLegs === 0n); yes("DELAY.he-asks", m.ask());
 });
 part("LOSS", () => { // a loss between the request and the payment: he gets what is left, and nothing of it stays behind a request that is worth nothing
   const m = market(), { c, W } = m; m.say(); toEnd(m); yes("LOSS.asks [RED]", m.ask()); W.setMarket(c.m, { buffer: 1_400n }); W.wait(DELAY); // 1,400 atoms for 700,000,000 shares: one share is worth nothing, all of his 400

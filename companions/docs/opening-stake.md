@@ -13,7 +13,8 @@ leave it.
 
 The opening stake is free
 1. when the market is **RESOLVED**: trading has ended and every position is closed; or
-2. when the **creator's notice** for his pool has run out (7 days, `creator-lock.md`) and nobody holds a position against the pool.
+2. when the **creator's notice** for his pool has run out (7 days, `creator-lock.md`), nobody holds a position against the pool, and no
+   position at all is open in the market (Core's own count, `activeLegs`).
 
 Then its creator asks, waits as long as every staker does, and gets what is left of it. Losses are paid from it as before. What he deposits
 later has a receipt of its own and is not locked.
@@ -27,7 +28,12 @@ long as he pays for that. Passing the price on is not enough any more.
 market of the same token say, anybody can pass it on to the first one for cents a day. The creator has given notice, closed every seat and
 taken his pool, and the stake stays in for as long as a stranger likes (`opening-stake-end.ts`, HELD: red on the program of #126).
 "Nobody holds a position against the pool" is the question that the pool itself asks before it pays its creator (op 5, 1036). The pool of a user's market
-stands in a closed dex, where nobody trades without the pool (`closed-dex.md`), so from then on the stake has nobody left to protect.
+stands in a closed dex, where nobody trades without the pool (`closed-dex.md`).
+
+**Why Core's count as well.** When the price dies after the notice, the traders' positions can be cleared first and the pool's own stays open, with a loss
+that nobody has booked. If the pool owes more than it has, the buffer pays the winners, and the stake is part of the buffer. So the stake waits until the
+pool's side is closed too, which anybody can do (Core ops 10 and 12, or 13). It is the count that Core itself asks for before it writes RESOLVED. After that
+nobody has a position left that the stake could pay for (`opening-stake-end.ts`, DOWN and OWES).
 
 **Only a market whose terms allow a pool with a notice** takes a stake, or a stranger could hold it as above: a user's (`maxMoveBps` 90) in a closed dex,
 on terms on which the RiskController makes a pool (1410 for any other), and one that is made after its lock's record: `Open` is refused when the market is there (1411). So no market from before
@@ -44,7 +50,7 @@ deleted. So an address can have the same number twice, in two dexes. The record 
 | | the pool (`creator-lock.md`) | the opening stake |
 |---|---|---|
 | the market runs, no notice | locked | locked |
-| the notice has run out, nobody holds a position against the pool | free | free |
+| the notice has run out, nobody holds a position against the pool | free | free, once no position is open in Core |
 | the price died, RESOLVED, no notice | locked until 7 days after a notice | free: nobody has a position that it could protect |
 
 A creator can kill the price of his own token and end the market in under an hour. Then the stake is free early, and the pool is not.
@@ -68,31 +74,37 @@ the RiskController.
 There is no instruction that changes or removes a lock, and no key that can. A launch sends `Open` and an SPL Token `Approve` of exactly the
 stake with the transaction that makes the empty accounts.
 
-**Room.** The transaction that makes the market has 1,210 of 1,232 bytes with `Lock` in it (1,144 with today's deposit), and 52,000 units. A wallet
+**Room.** The transaction that makes the market has 1,210 of 1,232 bytes with `Lock` in it (1,144 with today's deposit), and 28,000 to 53,000 units, by how
+many tries its addresses take. A wallet
 that adds instructions of its own does not fit into 22 bytes. Then `Lock` goes into a transaction of its own right after: the market's has 310
-bytes free, that one 558. If it never comes, the market runs without a stake and `lockedStake` answers 0. (`openingstake.ts`, OS1 and OS8.)
+bytes free, that one 558. Give `minShares` some room there: a stranger's small deposit just before it moves the number, and the call is refused (510) until it is sent
+again; it costs him about $0.001 each time, and no money is lost. If it never comes, the market runs without a stake and `lockedStake` answers 0. (`openingstake.ts`, OS1 and OS8.)
 
 | code | |
 |---|---|
 | 1400 | the stake is locked |
 | 1402, 1403, 1404, 1407 | another number or dex, pool, program or receipt than the record's. Another creator or market address: `InvalidSeeds`, before 1401 |
 | 1405 | `Lock`: it holds a stake already. A lock that holds none answers 1404 to `Ask` and `Take`, before 1406 |
-| 1408 | the notice has run out, but somebody holds a position against the pool |
+| 1408 | the notice has run out, but somebody holds a position against the pool, or one is still open in Core |
 | 1409 | the last account is not the chain's clock |
 | 1410 | `Lock`: not a market of a user, in an open dex, or on terms on which no pool can be made |
 | 1411 | `Open`: the market is there already |
 
 ## What is proved
 
-For any sequence of instructions of any programs, on the source that the certified ELF is built from:
+On the source that the certified ELF is built from, for every order of instructions, of other programs too:
 
 * `LockStaysForever`: once a lock holds a stake, no byte of it changes.
 * `StakeStays`: a receipt that a lock owns stays byte for byte, unless this program is called with the signature of the recorded creator while the
-  stake is free (`StakeFree`, the two cases above). It uses the InsuranceModule's own `MyReceiptStaysMine`.
+  stake is free (`StakeFree`, the two cases above). It uses the InsuranceModule's own `MyReceiptStaysMine`, and with it two
+  conditions: the InsuranceModule of our source was the first program at its address, and the lock names that one.
 * `OpenIsEmpty`, `LocksOnce`, `AsksOnlyWhenFree`, `TakesOnlyWhenFree`: what each instruction needs, writes and calls.
 
 Not proved, and said here so that nobody reads more into it:
 
+* `StakeStays` where the InsuranceModule replaced an older one in place, as step 2 of the update does (`update-1.md`). There it holds if the accounts
+  that the older one left are such as this source could have left.
+* `StakeStays` for a lock that names another module, of the maker's own, which passes the lock's signature on. `lockedStake` answers 0 for it.
 * That a call which is allowed also succeeds. The tests show it on the real programs.
 * That the deposit which `Lock` makes gives the receipt to the lock. `LocksOnce` proves what is asked for; that the InsuranceModule does it is its
   own promise, and the test reads it.

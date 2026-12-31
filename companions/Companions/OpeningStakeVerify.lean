@@ -109,12 +109,14 @@ theorem open_bounded (now : UInt64) : (openLock now).toUpdateN.Bounded := by
 
 /-- The reads of `poolEnd` are inside the two accounts: their sizes are asked first. -/
 theorem poolEnd_bounded {n : Nat} {l : Nat} (x : Query.Inputs (Fin n)) (lock mkt risk clock : Fin n)
-    (lockSize : UInt64.ofNat (x.acct lock).data.size = Record.size) :
+    (lockSize : UInt64.ofNat (x.acct lock).data.size = Record.size)
+    (mktSize : Market.size.toNat ≤ (UInt64.ofNat (x.acct mkt).data.size).toNat) :
     (poolEnd lock mkt risk clock : Query (Fin n) l Unit).bounded x := by
   have own : Record.size.toNat ≤ (UInt64.ofNat (x.acct lock).data.size).toNat := by rw [lockSize]; exact Nat.le_refl _
-  svm_query_bounds [poolEnd, Record.q.controller, Record.q.core, Record.q.dex, Record.q.marketId, keyEqConst]
+  svm_query_bounds [poolEnd, Record.q.controller, Record.q.core, Record.q.dex, Record.q.marketId, Market.q.activeLegs, keyEqConst]
   all_goals first
     | (refine Nat.le_trans ?_ own; decide)
+    | (refine Nat.le_trans ?_ mktSize; decide)
     | (rename_i h; simp_all; decide)
     | (simp_all [Query.Fits, AccountRegion.fits]; try decide)
 
@@ -126,7 +128,7 @@ theorem free_bounded {n : Nat} {l : Nat} (x : Query.Inputs (Fin n)) (lock mkt ri
   change if _ then True else _
   split
   · trivial
-  · exact poolEnd_bounded x lock mkt risk clock lockSize
+  · exact poolEnd_bounded x lock mkt risk clock lockSize mktSize
 
 theorem ask_bounded (now : UInt64) : (ask now).toUpdateN.Bounded := by
   refine (ask now).bounded (by dsl_each decide) (fun x long sat _ => ?_)
@@ -219,17 +221,17 @@ theorem eval_readKey {ι : Type} {l : Nat} (x : Query.Inputs ι) (i : ι) : (rea
 def FreeRead {n : Nat} (x : Query.Inputs (Fin n)) (lock mkt risk clock : Fin n) : Prop :=
   let r := Record.readBytes (x.acct lock).data
   (Market.readBytes (x.acct mkt).data).status = STATUS_RESOLVED ∨
-    (IsPoolOf (x.acct risk) { r with market := x.key mkt } ∧ x.key clock = CLOCK ∧
+    ((Market.readBytes (x.acct mkt).data).activeLegs = 0 ∧ IsPoolOf (x.acct risk) { r with market := x.key mkt } ∧ x.key clock = CLOCK ∧
       PoolOver (x.acct risk) (byteArrayReadU64 (x.acct clock).data 32))
 
 theorem poolEnd_ok {n : Nat} {l : Nat} (x : Query.Inputs (Fin n)) (lock mkt risk clock : Fin n)
     (ok : (poolEnd lock mkt risk clock : Query (Fin n) l Unit).eval x = .ok ()) :
-    IsPoolOf (x.acct risk) { Record.readBytes (x.acct lock).data with market := x.key mkt } ∧ x.key clock = CLOCK ∧
+    (Market.readBytes (x.acct mkt).data).activeLegs = 0 ∧ IsPoolOf (x.acct risk) { Record.readBytes (x.acct lock).data with market := x.key mkt } ∧ x.key clock = CLOCK ∧
       PoolOver (x.acct risk) (byteArrayReadU64 (x.acct clock).data 32) := by
   simp only [poolEnd] at ok
-  query_ok [Record.q.controller, Record.q.core, Record.q.dex, Record.eval_q.marketId, Query.size, keyEqConst] at ok
-  obtain ⟨owner, size, magic, core, dex, market, id, bit, a, b, clock_, -, never, come, long, short⟩ := ok
-  exact ⟨⟨owner, size, magic, core, dex, market, id, bit, a, b⟩, clock_, never, come, long, short⟩
+  query_ok [Record.q.controller, Record.q.core, Record.q.dex, Record.eval_q.marketId, Market.eval_q.activeLegs, Query.size, keyEqConst] at ok
+  obtain ⟨owner, size, magic, core, dex, market, id, bit, a, b, clock_, -, never, come, long, short, legs⟩ := ok
+  exact ⟨legs, ⟨owner, size, magic, core, dex, market, id, bit, a, b⟩, clock_, never, come, long, short⟩
 
 theorem free_ok {n : Nat} {l : Nat} (x : Query.Inputs (Fin n)) (lock mkt risk clock : Fin n)
     (ok : (free lock mkt risk clock : Query (Fin n) l Unit).eval x = .ok ()) : FreeRead x lock mkt risk clock := by
@@ -341,8 +343,8 @@ theorem stake_free {op : UInt8} {n : Nat} {d : Attempt dispatch op n} {lock mkt 
   unfold StakeFree MarketThere
   rw [market]
   refine ⟨⟨core, mark, id, dex⟩, read.imp (fun resolved => resolved) ?_⟩
-  rintro ⟨pool, clock_, over⟩
-  refine ⟨d.key risk, ?_, ?_⟩
+  rintro ⟨legs, pool, clock_, over⟩
+  refine ⟨legs, d.key risk, ?_, ?_⟩
   · unfold IsPoolOf at pool ⊢
     rw [market]
     exact pool
