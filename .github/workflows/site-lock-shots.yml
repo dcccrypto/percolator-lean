@@ -1,0 +1,40 @@
+# Pictures of the site's branch site/opening-stake-lock, with devnet's data and a view-only address. Not to be merged.
+name: site-lock-shots
+on:
+  push:
+    branches: ['site-lock-shots']
+permissions:
+  contents: read
+concurrency:
+  group: site-lock-shots
+  cancel-in-progress: true
+jobs:
+  shots:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        what: [after, before]
+    steps:
+      - uses: actions/checkout@v4
+        with: { path: lean }
+      - uses: actions/checkout@v4
+        with: { repository: dcccrypto/percolator-launch, ref: "${{ matrix.what == 'after' && 'site/opening-stake-lock' || 'longtail/ux-1226' }}", path: site }
+      - run: npm install -g pnpm@9
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: pnpm install --frozen-lockfile
+        working-directory: site
+      - run: npm init -y > /dev/null && npm i --no-audit --no-fund playwright@1.56.1 && npx playwright install --with-deps chromium-headless-shell
+        working-directory: lean/shots
+      - run: |
+          D=$(cat ../../lean/shots/deployment.txt)
+          { echo NEXT_PUBLIC_PERCOLATOR_ENGINE=lean; echo NEXT_PUBLIC_LEAN_CLUSTER=devnet; echo NEXT_PUBLIC_DEFAULT_NETWORK=devnet; echo "NEXT_PUBLIC_LEAN_DEPLOYMENT='$D'"
+            echo NEXT_PUBLIC_LEAN_ORDER_SERVERS=wss://devnet-price-1.percolator.trade,wss://devnet-price-2.percolator.trade,wss://devnet-price-3.percolator.trade; } > .env.local
+          (pnpm exec next dev -p 3491 > /tmp/dev.log 2>&1 &); for i in $(seq 60); do curl -sf -o /dev/null http://localhost:3491/stake && break; sleep 2; done; curl -s -o /dev/null -w '%{http_code}\n' "http://localhost:3491/create"
+          node ../../lean/shots/shot.mjs /tmp/shots http://localhost:3491 "$(cat ../../lean/shots/wallet.txt)" ../../lean/shots/jobs.json; tail -30 /tmp/dev.log | cut -c1-300
+        working-directory: site/app
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "shots-${{ matrix.what }}", path: /tmp/shots }
