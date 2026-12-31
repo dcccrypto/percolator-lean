@@ -1,6 +1,6 @@
 /**
  * Which call goes to the node next. The relay has CAP calls a second for everything, and this is the one place that gives them out.
- * Order: a fill's first post (closes before openings, and within each the seat that has had the fewest in the last ten seconds, so that nobody fills the line for the others), then reads and questions (one in four at least, while any wait), then a fill that the node has lost, then repeats, and those only while RESERVE calls are left for first posts.
+ * Order: a fill's first post (closes before openings, and within each the seat that has had the fewest in the last ten seconds, so that nobody fills the line for the others); then in turns a fill that the node has lost, or another try of an order, and reads and questions; then repeats, and those only while RESERVE calls are left for first posts. Reads get one in four at least, while any wait.
  * A fill is repeated from AGAIN ms after its post, each EVERY ms, until it is known as confirmed or the servers have stopped handing it over. No word of it counts as "not confirmed".
  * The relay believes nobody: a fill is kept under all its bytes, not under its name (its first signature), so nobody's broken copy stands for the whole one, and what carries a wrong signature is not kept at all.
  * No clock and no socket in here: `now` comes from outside, and `next()` says what to send.
@@ -33,13 +33,19 @@ export class Posts {
     this.names.set(id.sig, [...(this.names.get(id.sig) ?? []), id.raw]);
     this.fills.set(id.raw, { sig: id.sig, raw: id.raw, by: id.by, order: id.order, seat: id.seat, close: id.close, /** another fill of this order is here: it goes after every order's first */ second: !!before, born: before ? before.born : t, came: t, slot: this.slot, wanted: t, sent: 0, last: 0, over: false, lost: false, known: false }); return id.sig;
   }
-  /** a read or a question; resolves when it may go, and throws after `most` ms. `first`: a close waits for it */
+  /** a read or a question; resolves when it may go, and throws after `most` ms. `first`: 1 when a close waits for it, 2 for the one question that is asked for all fills */
   read(most = 5000, first = false) { return new Promise((ok, no) => this.reads.push({ at: this.now(), most, first, ok, no })); }
-  /** Those that a close waits for, then the newest: when more is asked than may go, who asked long ago has given up (a server waits 0.7 s), and a queue would answer nobody in time */
-  oneRead() { const k = this.reads.findLastIndex((x) => x.first); return this.reads.splice(k < 0 ? this.reads.length - 1 : k, 1)[0]; }
+  /** The question for all, those that a close waits for, then the newest: when more is asked than may go, who asked long ago has given up (a server waits 0.7 s), and a queue would answer nobody in time */
+  oneRead() { let k = 0; this.reads.forEach((x, i) => { if (+x.first >= +this.reads[k].first) k = i; }); return this.reads.splice(k, 1)[0]; }
   named(sig) { return (this.names.get(sig) ?? []).map((k) => this.fills.get(k)); }
   /** what the chain says of a fill: confirmed, or refused in a confirmed block */
-  confirmed(sig, err) { const v = this.named(sig).filter((x) => !x.over); if (!v.length) return; for (const x of v) x.over = true; this.n[err ? "refused" : "confirmed"]++; }
+  confirmed(sig, err) { const v = this.named(sig).filter((x) => !x.over); if (!v.length) return; for (const x of v) x.over = true; if (err) v.forEach((x) => this.refused(x)); this.n[err ? "refused" : "confirmed"]++; }
+  /** The chain has refused a fill, so the order's number is free: what its trader signs next with it is no second try of the old one, and waits behind nobody's first post for it */
+  refused({ order, by }) {
+    const mine = (y) => y.by.some((k) => by.includes(k)), all = this.orders.get(order); if (!all) return; const old = all.find(mine), rest = all.filter((y) => y !== old); if (!old) return;
+    const next = [...this.fills.values()].filter((x) => x.order === order && !x.over && mine(x)).sort((a, b) => a.came - b.came)[0]; if (next && !next.sent) { next.second = false; next.born = next.came; } if (next) rest.push({ by: old.by, born: next.born, at: this.now() });
+    if (rest.length) this.orders.set(order, rest); else this.orders.delete(order);
+  }
   /** the node was asked: it knows the fill, or it does not (then it has lost it, or never had it) */
   status(sig, s) { if (s && (s.confirmationStatus === "confirmed" || s.confirmationStatus === "finalized")) return this.confirmed(sig, s.err); for (const x of this.named(sig)) if (x.sent) this.word(x, s); }
   word(x, s) { x.known = !!s; if (s) x.lost = x.missing = false; else if (this.now() - x.last > 800) x.lost = x.missing = true; /* stays so over the next posts, until the node knows it: they may fall into the same dropped blocks, and at 0.24 s a slot there is no time to ask first */ }
@@ -72,7 +78,7 @@ export class Posts {
       if (x.lost && t - x.last >= (x.failed === undefined && this.room <= RESERVE ? EVERY : SOON)) { if (!lost || (x.close && !lost.close) || (x.close === lost.close && x.last < lost.at)) { lost = x; lost.at = x.last; } continue; }
       if (t - (x.sent === 1 ? x.sentAt : x.last) >= (x.sent === 1 ? AGAIN : EVERY) && (!again || x.sent < again.sent || (x.sent === again.sent && x.last < again.last))) again = x;
     }
-    if (this.reads.length && (!first || this.turn % 4 === 3)) { this.turn++; this.oneRead().ok(); return { read: true }; }
+    if (this.reads.length && (first ? this.turn % 4 === 3 : !lost || this.turn % 2 === 1)) { this.turn++; this.oneRead().ok(); return { read: true }; }
     const go = (x, why) => { this.turn++; x.sent++; x.last = t; x.sentAt ??= t; x.lost = !!x.missing; x.failed = undefined; this.n[why]++; return { fill: x, why }; };
     if (first) { if (first.seat) for (const k of first.by) this.seats.set(first.seat + k, [...(this.seats.get(first.seat + k) ?? []), t]); return go(first, "first"); } if (lost) return go(lost, "lost"); if (again && this.room > RESERVE) return go(again, "again");
   }
