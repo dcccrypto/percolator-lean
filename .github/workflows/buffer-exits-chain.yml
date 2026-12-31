@@ -16,7 +16,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [sdk, sdk-before, site, site-before, site-types, site-lock, site-wide, site-wide-base]
+        part: [site-wide, site-wide-base]
     env:
       SDK_BASE: 2488dcc040113d17b0e4f66124d4593c21a31d80
       SITE_BASE: '809246953'
@@ -82,5 +82,8 @@ jobs:
         run: |
           if [ "${{ matrix.part }}" = site-wide-base ]; then git checkout -q "$SITE_BASE"; fi
           cd app; F=$(grep -rlE "planBuffer|readBuffers|planPayoutFirst|planClaim|creatorFeeAccount" __tests__ | grep -E "\.test\.tsx?$" | grep -v "buffer-exits")
-          echo "$F"; r=0; pnpm exec vitest run $F > /tmp/wide.log 2>&1 || r=$?
-          sed 's/\x1b\[[0-9;]*m//g' /tmp/wide.log > /tmp/plain.log; grep -E "^ *(×|✗| FAIL )|Test Files|^ +Tests " /tmp/plain.log | sort -u | head -200 || true; exit $r
+          echo "$F"; r=0; pnpm exec vitest run $F --reporter=default --reporter=json --outputFile.json=/tmp/wide.json > /tmp/wide.log 2>&1 || r=$?
+          sed 's/\x1b\[[0-9;]*m//g' /tmp/wide.log > /tmp/plain.log; grep -E "^ *(×|✗| FAIL )|Test Files|^ +Tests " /tmp/plain.log | sort -u | head -200 || true
+          echo "== reasons"
+          node -e 'const r=require("/tmp/wide.json");for(const f of r.testResults){const n=f.name.split("/__tests__/")[1];if(f.status==="failed"&&!f.assertionResults.some(a=>a.status==="failed"))console.log("WHY "+n+" :: (file) "+String(f.message).split("\n")[0]);for(const a of f.assertionResults)if(a.status==="failed")console.log("WHY "+n+" > "+a.fullName+" :: "+String(a.failureMessages[0]||"").split("\n").slice(0,3).join(" | ").replace(/\u001b\[[0-9;]*m/g,"").replace(/[1-9A-HJ-NP-Za-km-z]{32,44}/g,"K").replace(/\/home\/[^ )]+/g,"P").slice(0,400))}' | sort
+          exit $r
