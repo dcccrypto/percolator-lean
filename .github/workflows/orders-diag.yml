@@ -14,8 +14,8 @@ jobs:
       fail-fast: false
       max-parallel: 10
       matrix:
-        case: [all-0d134f80, all-db2877d5, head-old-relay, head-new, all-0d134f80-whole-part]
-        try: [1, 2]
+        case: [head-new]
+        try: [1, 2, 3]
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     name: ${{ matrix.case }} ${{ matrix.try }}
