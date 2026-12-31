@@ -45,9 +45,9 @@ export class Posts {
     const t = this.now(), v = [...this.fills.values()].filter((x) => x.order === order && this.alive(x, t) && x.by.some((k) => by.includes(k))).sort((a, b) => a.came - b.came); if (!order || !v.length || v.some((x) => x.sent)) return;
     v[0].second = false; v[0].born = v[0].came;
   }
-  /** the node was asked: it knows the fill, or it does not (then it has lost it, or never had it) */
-  status(sig, s) { if (s && (s.confirmationStatus === "confirmed" || s.confirmationStatus === "finalized")) return this.confirmed(sig, s.err); for (const x of this.named(sig)) if (x.sent) this.word(x, s); }
-  word(x, s) { x.known = !!s; if (s) x.lost = x.missing = false; else if (this.now() - x.last > 800) x.lost = x.missing = true; /* stays so over the next posts, until the node knows it: they may fall into the same dropped blocks, and at 0.24 s a slot there is no time to ask first */ }
+  /** the node was asked, at the time `at`: it knows the fill, or it does not (then it has lost it, or never had it) */
+  status(sig, s, at = this.now()) { if (s && (s.confirmationStatus === "confirmed" || s.confirmationStatus === "finalized")) return this.confirmed(sig, s.err); for (const x of this.named(sig)) if (x.sent) this.word(x, s, at); }
+  word(x, s, at) { x.known = !!s; if (s) x.lost = x.missing = false; else if (at - x.last > 800) x.lost = x.missing = true; /* (a slow node's "no" may be older than the post) stays so over the next posts, until the node knows it: they may fall into the same dropped blocks, and at 0.24 s a slot there is no time to ask first */ }
   /** the post did not reach the node: it goes again soon */
   failed(raw) { const x = this.fills.get(raw); if (!x || x.over) return; x.fails = (x.fails ?? 0) + 1; if (x.fails <= 3) { x.lost = true; x.failed = this.now(); } }
   alive(x, t) { return !x.over && t - x.wanted < WANTED && !(this.slot && x.slot && this.slot > x.slot + LIFE); }
