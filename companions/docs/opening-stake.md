@@ -61,6 +61,10 @@ the RiskController.
 There is no instruction that changes or removes a lock, and no key that can. A launch sends `Open` and an SPL Token `Approve` of exactly the
 stake with the transaction that makes the empty accounts.
 
+**Room.** The transaction that makes the market has 1,210 of 1,232 bytes with `Lock` in it (1,144 with today's deposit), and 52,000 units. A wallet
+that adds instructions of its own does not fit into 22 bytes. Then `Lock` goes into a transaction of its own right after: the market's has 310
+bytes free, that one 558. If it never comes, the market runs without a stake and `lockedStake` answers 0. (`openingstake.ts`, OS1 and OS8.)
+
 | code | |
 |---|---|
 | 1400 | the stake is locked |
