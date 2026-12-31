@@ -29,7 +29,7 @@ set_option autoImplicit false
 namespace Companions.OpeningStake.Audit
 open LeanSVM LeanSVM.Verify Companions.OpeningStake Percolator
 open Percolator.InsuranceModule.Rec (Pool Receipt)
-open Percolator.Rec (Market)
+open Percolator.Rec (Market Dex)
 open Percolator.Insurance.Audit (IsReceipt receiptAt)
 open Companions.RiskController (CfgOff LockOff LOCK_BIT LOCK_A LOCK_B NEVER MAGIC_RCFG USER_MOVE_BPS)
 
@@ -44,19 +44,25 @@ def IsLock (c : Chain) (pid k : Pubkey) : Prop :=
 
 def lockAt (c : Chain) (k : Pubkey) : Record := Record.readBytes (c.acctOrEmpty k).data
 
-/-- The market that the lock names is there and is the same market as when the stake was locked. -/
+/-- Core's marker of a market stands in the account. -/
+def IsMarked (a : ChainAcct) : Prop := 4 ≤ UInt64.ofNat a.data.size ∧ byteArrayReadU32 a.data 0 = Market.marker
+
+/-- The market that the lock names is there and is the same market as when the stake was locked: the same number of the same DEX. Core gives a
+    number once in a DEX. -/
 def MarketThere (c : Chain) (r : Record) : Prop :=
   let a := c.acctOrEmpty r.market
-  a.owner = r.core ∧ byteArrayReadU32 a.data 0 = Market.marker ∧ (Market.readBytes a.data).marketId = r.marketId
+  a.owner = r.core ∧ byteArrayReadU32 a.data 0 = Market.marker ∧ (Market.readBytes a.data).marketId = r.marketId ∧
+  (Market.readBytes a.data).dex = r.dex
 
 /-- The chain's time in seconds, as the clock's account says it. -/
 def timeOf (c : Chain) : UInt64 := byteArrayReadU64 (c.acctOrEmpty CLOCK).data 32
 
-/-- `a` is the RiskController's account of the pool of the market that the lock names: made by the recorded program, for this Core, market and
-    number, and born locked. -/
+/-- `a` is the RiskController's account of the pool of the market that the lock names: made by the recorded program, for this Core, DEX,
+    market and number, and born locked. -/
 def IsPoolOf (a : ChainAcct) (r : Record) : Prop :=
   a.owner = r.controller ∧ UInt64.ofNat a.data.size = CfgOff.size ∧ byteArrayReadU32 a.data CfgOff.magic.toNat = MAGIC_RCFG ∧
-  byteArrayReadPubkey a.data CfgOff.percProg.toNat = r.core ∧ byteArrayReadPubkey a.data CfgOff.market.toNat = r.market ∧
+  byteArrayReadPubkey a.data CfgOff.percProg.toNat = r.core ∧ byteArrayReadPubkey a.data CfgOff.dex.toNat = r.dex ∧
+  byteArrayReadPubkey a.data CfgOff.market.toNat = r.market ∧
   byteArrayReadU64 a.data CfgOff.marketId.toNat = r.marketId ∧ LOCK_BIT ≤ byteArrayRead a.data CfgOff.attMaxTier.toNat ∧
   byteArrayReadU64 a.data LockOff.markA.toNat = LOCK_A ∧ byteArrayReadU64 a.data LockOff.markB.toNat = LOCK_B
 
@@ -72,23 +78,25 @@ def StakeFree (c : Chain) (r : Record) : Prop :=
 
 /-! ### One call -/
 
-/-- 1. `Open`: the creator signs, and the new record names him, the market and the RiskController, and holds no stake. -/
+/-- 1. `Open`: the creator signs, the market is not there yet, and the new record names him, the market and the RiskController, and holds no
+    stake. -/
 def OpenIsEmpty : Prop := OpenCall.ExactlyThisManyAccounts ∧ ∀ d : OpenCall, d.ok →
-  d.creator.signed ∧ Unused d.lock ∧ d.lock.committed.owner = d.pid ∧
+  d.creator.signed ∧ ¬ IsMarked d.mkt.old ∧ Unused d.lock ∧ d.lock.committed.owner = d.pid ∧
   let r := Record.readBytes d.lock.committed.data
   r.market = d.mkt.key ∧ r.creator = d.creator.key ∧ r.controller = d.controller.key ∧ r.amount = 0
 
-/-- 2. `Lock`: only the creator, only once, only on a market of a user, only into the pool that the market itself names as its buffer. The
+/-- 2. `Lock`: only the creator, only once, only on a market of a user in a closed DEX, only into the pool that the market itself names as its buffer. The
     record then holds what was locked, and the one call that is made is a deposit whose owner is the lock. -/
 def LocksOnce : Prop := LockCall.ExactlyThisManyAccounts ∧ ∀ d : LockCall, d.ok →
   let amount := byteArrayReadU64 d.ix 1
   (d.creator.signed ∧ d.lock.before.creator = d.creator.key ∧ d.lock.before.market = d.mkt.key ∧ d.lock.before.amount = 0 ∧ amount ≠ 0) ∧
   (d.pool.old.owner = d.insurance.key ∧ d.pool.before.poolKind = 1 ∧ d.pool.before.market = d.mkt.key ∧
-    d.mkt.old.owner = d.core.key ∧ d.mkt.before.bufferAuth = d.pool.key ∧ d.mkt.before.maxMoveBps = USER_MOVE_BPS) ∧
+    d.mkt.old.owner = d.core.key ∧ d.mkt.before.bufferAuth = d.pool.key ∧ d.mkt.before.maxMoveBps = USER_MOVE_BPS ∧
+    d.mkt.before.dex = d.dex.key ∧ (Dex.readBytes d.dex.old.data).closed ≠ 0) ∧
   IsLock d.after d.pid d.lock.key ∧
   d.lock.after = { d.lock.before with
     pool := d.pool.key, receipt := d.receipt.key, insurance := d.insurance.key, core := d.core.key
-    marketId := d.mkt.before.marketId, amount := amount, lockedAt := d.c.slot } ∧
+    marketId := d.mkt.before.marketId, amount := amount, lockedAt := d.c.slot, dex := d.dex.key } ∧
   ∃ one, d.calls = [one] ∧ one.Is d.insurance.key
     [(d.pool.key, true, false), (d.receipt.key, true, true), (d.lock.key, false, true), (d.dex.key, true, false),
       (d.mkt.key, true, false), (d.src.key, true, false), (d.mint.key, false, false), (d.vault.key, true, false),

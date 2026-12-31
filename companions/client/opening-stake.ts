@@ -10,8 +10,8 @@ import { TOKEN_PROGRAM_ID } from "@solana/spl-token";
 import { deriveRiskCfg, lockEnded } from "./risk.js";
 
 export const OS_IX = { Open: 0, Lock: 1, Ask: 2, Take: 3 } as const;
-export const OS_RECORD_SIZE = 256, OS_MAGIC = 0x534f4c50; // "PLOS"
-export const OSERR = { locked: 1400, wrongCreator: 1401, wrongMarket: 1402, wrongPool: 1403, wrongProgram: 1404, usedBefore: 1405, notUsed: 1406, wrongReceipt: 1407, /** the notice has run out, but somebody holds a position against the pool */ holders: 1408, wrongClock: 1409, /** the market is not a user's */ notUsers: 1410 } as const;
+export const OS_RECORD_SIZE = 288, OS_MAGIC = 0x534f4c50; // "PLOS"
+export const OSERR = { locked: 1400, wrongCreator: 1401, wrongMarket: 1402, wrongPool: 1403, wrongProgram: 1404, usedBefore: 1405, notUsed: 1406, wrongReceipt: 1407, /** the notice has run out, but somebody holds a position against the pool */ holders: 1408, wrongClock: 1409, /** the market is not a user's in a closed dex */ notUsers: 1410, /** `openLock` after the market was made */ tooLate: 1411 } as const;
 
 const r = (pubkey: PublicKey): AccountMeta => ({ pubkey, isSigner: false, isWritable: false });
 const w = (pubkey: PublicKey): AccountMeta => ({ pubkey, isSigner: false, isWritable: true });
@@ -23,7 +23,7 @@ const data = (op: number, ...n: bigint[]) => { const b = Buffer.alloc(1 + 8 * n.
 export const deriveLock = (program: PublicKey, market: PublicKey, creator: PublicKey): [PublicKey, number] =>
   PublicKey.findProgramAddressSync([Buffer.from("opst"), market.toBuffer(), creator.toBuffer()], program);
 
-/** The market need not exist yet. The creator pays the rent. `controller`: the RiskController's program, whose notice will free the stake. */
+/** Before `LaunchMarket`, in the transaction that makes the empty accounts: refused with 1411 when the market is there. The creator pays the rent. `controller`: the RiskController's program, whose notice will free the stake. */
 export function openLock(program: PublicKey, a: { market: PublicKey; creator: PublicKey; controller: PublicKey }): TransactionInstruction {
   return new TransactionInstruction({ programId: program, data: data(OS_IX.Open), keys: [w(deriveLock(program, a.market, a.creator)[0]), sw(a.creator), r(a.market), r(a.controller), r(SystemProgram.programId)] });
 }
@@ -52,21 +52,22 @@ export function takeStake(program: PublicKey, a: LockAccounts & { destToken: Pub
     w(a.destToken), r(a.mint), w(a.vault), r(TOKEN_PROGRAM_ID), r(a.percolator), r(a.insuranceModule), ...freedBy(a)] });
 }
 
-export interface Lock { market: PublicKey; creator: PublicKey; pool: PublicKey; receipt: PublicKey; insuranceModule: PublicKey; percolator: PublicKey; marketId: bigint; amount: bigint; lockedAt: bigint; controller: PublicKey }
+export interface Lock { market: PublicKey; creator: PublicKey; pool: PublicKey; receipt: PublicKey; insuranceModule: PublicKey; percolator: PublicKey; marketId: bigint; amount: bigint; lockedAt: bigint; controller: PublicKey; dex: PublicKey }
 export function parseLock(b: Buffer): Lock {
   if (b.length !== OS_RECORD_SIZE || b.readUInt32LE(0) !== OS_MAGIC) throw new Error("not a lock");
   const key = (at: number) => new PublicKey(b.subarray(at, at + 32));
-  return { market: key(8), creator: key(40), pool: key(72), receipt: key(104), insuranceModule: key(136), percolator: key(168), marketId: b.readBigUInt64LE(200), amount: b.readBigUInt64LE(208), lockedAt: b.readBigUInt64LE(216), controller: key(224) };
+  return { market: key(8), creator: key(40), pool: key(72), receipt: key(104), insuranceModule: key(136), percolator: key(168), marketId: b.readBigUInt64LE(200), amount: b.readBigUInt64LE(208), lockedAt: b.readBigUInt64LE(216), controller: key(224), dex: key(256) };
 }
 type Acct = { owner: PublicKey; data: Buffer } | null;
 /**
- * What the creator of this market has locked, in USDC atoms as deposited; 0n when there is no lock that counts. The program stores which InsuranceModule,
+ * What the creator of this market has locked, in USDC atoms as deposited; 0n when there is no lock that counts, or when he has taken all of it. `receiptAccount`: the receipt that the lock names. The program stores which InsuranceModule,
  * Core and RiskController a lock used, but cannot know which ones are right, so this is the place where they are compared. Ask it for markets of our Launcher only: elsewhere a market can have a second pool. Losses may have made the stake smaller since.
  */
-export function lockedStake(program: PublicKey, a: { market: PublicKey; creator: PublicKey; percolator: PublicKey; insuranceModule: PublicKey; controller: PublicKey; marketAccount: Acct; lockAccount: Acct }): bigint {
-  const m = a.marketAccount, l = a.lockAccount; if (!m || !l || !m.owner.equals(a.percolator) || !l.owner.equals(program) || l.data.length !== OS_RECORD_SIZE || l.data.readUInt32LE(0) !== OS_MAGIC) return 0n;
+export function lockedStake(program: PublicKey, a: { market: PublicKey; creator: PublicKey; percolator: PublicKey; insuranceModule: PublicKey; controller: PublicKey; marketAccount: Acct; lockAccount: Acct; receiptAccount: Acct }): bigint {
+  const m = a.marketAccount, l = a.lockAccount, t = a.receiptAccount; if (!m || !l || !t || !m.owner.equals(a.percolator) || !l.owner.equals(program) || l.data.length !== OS_RECORD_SIZE || l.data.readUInt32LE(0) !== OS_MAGIC) return 0n;
   const x = parseLock(l.data), bufferAuth = new PublicKey(m.data.subarray(144, 176));
-  return x.market.equals(a.market) && x.creator.equals(a.creator) && x.percolator.equals(a.percolator) && x.insuranceModule.equals(a.insuranceModule) && x.controller.equals(a.controller) && x.pool.equals(bufferAuth) && x.marketId === m.data.readBigUInt64LE(8) ? x.amount : 0n;
+  if (!t.owner.equals(a.insuranceModule) || t.data.readBigUInt64LE(8) === 0n) return 0n; // taken out
+  return x.market.equals(a.market) && x.creator.equals(a.creator) && x.percolator.equals(a.percolator) && x.insuranceModule.equals(a.insuranceModule) && x.controller.equals(a.controller) && x.pool.equals(bufferAuth) && x.dex.equals(new PublicKey(m.data.subarray(16, 48))) && x.marketId === m.data.readBigUInt64LE(8) ? x.amount : 0n;
 }
 /**
  * May the creator ask for the stake now, and if not, what is missing? `now`: the chain's clock in seconds. `riskAccount`: the pool of the market's creator.

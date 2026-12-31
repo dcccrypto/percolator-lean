@@ -22,7 +22,10 @@ the receipt in `Ask` and `Take` only, for the creator only, and only when the st
 
 Why the notice: a market is RESOLVED only after its price has stopped. While the token's price is still posted, for another market of the
 same token say, anybody can pass it on to this one for cents a day. RESOLVED alone would let a stranger hold the stake for as long. The notice is the RiskController's (`Companions.PoolLock`): the same one that frees the
-creator's pool, 7 days ahead, once. So one notice frees both. Only a market of a user has such a pool, and `Lock` takes no other market.
+creator's pool, 7 days ahead, once. So one notice frees both. Only the pool of a user's market has one, in a closed DEX, and only if it was
+made after the RiskController's update. So `Lock` takes no other market, and `Open` comes before the market is made.
+
+A market is its address, its DEX and its number: a DEX counts its own markets, so an address can have the same number twice, in two DEXes.
 
 What it does not change: losses are taken from the buffer as before, so the creator gets back what is left. What the creator deposits
 later has a receipt of its own and is not locked. Neither the Core nor the InsuranceModule nor the Launcher knows this program.
@@ -63,8 +66,10 @@ namespace OErr
   /-- The notice has run out, but somebody still holds a position against the pool. Anybody can close it (RiskController, op 22). -/
   def holders      : UInt64 := 1408
   def wrongClock   : UInt64 := 1409
-  /-- `Lock` on a market that is not a user's: its pool has no notice, so the stake could stay in for ever. -/
+  /-- `Lock` on a market that is not a user's, or not in a closed DEX: its pool has no notice, so the stake could stay in for ever. -/
   def notUsers     : UInt64 := 1410
+  /-- `Open` when the market is there already: its pool may be older than the notice. -/
+  def tooLate      : UInt64 := 1411
 end OErr
 
 /-- One lock. `pool` to `lockedAt` are zero until `Lock`. Nothing changes after it. -/
@@ -82,6 +87,7 @@ svm_struct Record marker "PLOS" error Percolator.PErr.invalidMagic where
   | amount    : u64    @ 208
   | lockedAt  : u64    @ 216
   | controller : pubkey @ 224
+  | dex        : pubkey @ 256
 
 /-! ### Op 0: Open -/
 
@@ -103,17 +109,21 @@ def nobody : Pubkey := ⟨0, 0, 0, 0⟩
   size := Record.size
   contents := fun v _ _ bump => Record.init
     { bump, reserved := 0, reserved2 := 0, market := v.market, creator := v.creator, pool := nobody, receipt := nobody, insurance := nobody, core := nobody
-      marketId := 0, amount := 0, lockedAt := 0, controller := v.controller }
+      marketId := 0, amount := 0, lockedAt := 0, controller := v.controller, dex := nobody }
+
+/-- The market is not there yet: the account is empty, or it is made and Core has written nothing into it. -/
+@[inline] def notYet {n : Nat} {l : Nat} (mkt : Fin n) : Query (Fin n) l Unit := do
+  branch (4 <= (← size mkt)) (do check ((← tag mkt 0) != Percolator.Rec.Market.marker) OErr.tooLate) (Query.pure ())
 
 open Open in
-/-- Op 0 (`Open`): make the record. The market need not exist yet, so this can go ahead of the launch. `controller` is the
-    RiskController's program: its notice will free the stake.
+/-- Op 0 (`Open`): make the record, ahead of the launch. `controller` is the RiskController's program: its notice will free the stake.
     Accounts: `lock (W), creator (W, S), mkt, controller, sys`. Ix data: `[0]`. -/
 @[inline] def openLock (_ : UInt64) : VerifiedHandlerN 0 (Fin Open.count) 1 OpenView Unit where
   targets := nofun
   specs := [(lock, { writable := true }), (creator, { signer := true, writable := true })]
   errAlias := PErr.aliasedAccounts
   read := do
+    notYet mkt
     let ixLen ← Query.ixLen
     return { ixLen, market := ← readKey mkt, creator := ← readKey creator, controller := ← readKey controller }
   compute := fun v _ => Scalar.require (v.ixLen == 1) Err.invalidInstructionData
@@ -136,6 +146,7 @@ structure LockView where
   receipt : Pubkey
   insurance : Pubkey
   core : Pubkey
+  dex : Pubkey
 
 /-- The address that signs: the lock's own, with the bump that `Open` stored. -/
 @[inline] def lockSigns : PdaCheck (Fin Lock.count) where
@@ -166,7 +177,7 @@ open Lock in
     (pool, { writable := true, owner := .account insurance, minSize := Pool.size, tag := some (0, Pool.marker),
              errTag := PErr.invalidMagic }),
     (receipt, { writable := true, signer := true, owner := .account insurance }),
-    (dex, { writable := true }),
+    (dex, { writable := true, minSize := Percolator.Rec.Dex.size }),
     (mkt, { writable := true, owner := .account core, minSize := Percolator.Rec.Market.size,
             tag := some (0, Percolator.Rec.Market.marker), errTag := PErr.invalidMagic }),
     (src, { writable := true }), (vault, { writable := true })]
@@ -177,6 +188,8 @@ open Lock in
     check (← same (Record.q.market lock) (.account mkt)) OErr.wrongMarket
     check ((← Record.q.amount lock) == 0) OErr.usedBefore
     check ((← Percolator.Rec.Market.q.maxMoveBps mkt) == USER_MOVE_BPS) OErr.notUsers
+    check (← same (Percolator.Rec.Market.q.dex mkt) (.account dex)) OErr.wrongMarket
+    check ((← Percolator.Rec.Dex.q.closed dex) != 0) OErr.notUsers
     -- the market's own buffer pool: the one that alone can take money out of this market's buffer
     check ((← Pool.q.poolKind pool) == 1) OErr.wrongPool
     check (← same (Pool.q.market pool) (.account mkt)) OErr.wrongPool
@@ -185,10 +198,10 @@ open Lock in
     let amount ← arg 1
     check (amount > 0) PErr.invalidParams
     return { amount, least := ← arg 9, marketId := ← Percolator.Rec.Market.q.marketId mkt, pool := ← readKey pool
-             receipt := ← readKey receipt, insurance := ← readKey insurance, core := ← readKey core }
+             receipt := ← readKey receipt, insurance := ← readKey insurance, core := ← readKey core, dex := ← readKey dex }
   compute := fun _ _ => return ()
   fields := fun _ a slot _ => Record.set
-    [.pool a.pool, .receipt a.receipt, .insurance a.insurance, .core a.core, .marketId a.marketId, .amount a.amount, .lockedAt slot]
+    [.pool a.pool, .receipt a.receipt, .insurance a.insurance, .core a.core, .marketId a.marketId, .amount a.amount, .lockedAt slot, .dex a.dex]
   event := fun a slot _ => ⟨EVT_LOCK, a.amount, a.marketId, slot, 0⟩
 
 def lockEntry (input : Ptr) : SolanaM Unit :=
@@ -208,6 +221,7 @@ def CLOCK : Pubkey := ⟨0xc974c71817d5a706, 0xb65e1d6998635628, 0x5c6d4b9ba3b85
   check ((← size risk) == CfgOff.size) OErr.locked
   check ((← tag risk CfgOff.magic) == MAGIC_RCFG) OErr.locked
   check (← same (.field risk CfgOff.percProg) (Record.q.core lock)) OErr.locked
+  check (← same (.field risk CfgOff.dex) (Record.q.dex lock)) OErr.locked
   check (← same (.field risk CfgOff.market) (.account mkt)) OErr.locked
   check ((← word risk CfgOff.marketId) == (← Record.q.marketId lock)) OErr.locked
   check (LOCK_BIT <= (← byte risk CfgOff.attMaxTier)) OErr.locked
@@ -263,6 +277,7 @@ open Ask in
     check (← same (.owner mkt) (Record.q.core lock)) OErr.wrongProgram
     check (← same (Record.q.insurance lock) (.account insurance)) OErr.wrongProgram
     check ((← Percolator.Rec.Market.q.marketId mkt) == (← Record.q.marketId lock)) OErr.wrongMarket
+    check (← same (Percolator.Rec.Market.q.dex mkt) (Record.q.dex lock)) OErr.wrongMarket
     check ((← Record.q.amount lock) != 0) OErr.notUsed
     check (← same (Record.q.pool lock) (.account pool)) OErr.wrongPool
     check (← same (Record.q.receipt lock) (.account receipt)) OErr.wrongReceipt
@@ -321,6 +336,7 @@ open Take in
     check (← same (.owner mkt) (Record.q.core lock)) OErr.wrongProgram
     check (← same (Record.q.insurance lock) (.account insurance)) OErr.wrongProgram
     check ((← Percolator.Rec.Market.q.marketId mkt) == (← Record.q.marketId lock)) OErr.wrongMarket
+    check (← same (Percolator.Rec.Market.q.dex mkt) (Record.q.dex lock)) OErr.wrongMarket
     check ((← Record.q.amount lock) != 0) OErr.notUsed
     check (← same (Record.q.pool lock) (.account pool)) OErr.wrongPool
     check (← same (Record.q.receipt lock) (.account receipt)) OErr.wrongReceipt
