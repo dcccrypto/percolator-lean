@@ -1,0 +1,135 @@
+import LeanSVM.Verify.PromiseSyntax
+import LeanSVM.Verify.PromiseHistory
+import Percolator.Insurance.Audit.InsuranceHistory
+import Companions.OpeningStake
+
+/-!
+# What OpeningStake promises
+
+Statements only; the proofs are in `Companions.OpeningStakeVerify`. The words are those of `LeanSVM.Verify.PromiseWords` and
+`PromiseHistory`: `d.ok` is a successful call, `before` and `after` are what a record says, `d.calls` are the calls that it made.
+
+The last one, `StakeStays`, is the rule: a receipt that a lock owns stays byte for byte, in any history of any programs, for as long as
+nobody calls this program with the creator's signature while the market is RESOLVED.
+
+What these sentences do not say:
+* The receipt is not the money. Losses are taken from the buffer, and the receipt is then worth less.
+* A lock names the InsuranceModule and the Core that were passed to `Lock`. Whether they are the right ones is for the reader to compare.
+* RESOLVED is what Core writes into the market. That Core does so only when all positions are closed is a promise of Core.
+* This program and the InsuranceModule are what is deployed. Who holds an upgrade key can replace them.
+-/
+set_option autoImplicit false
+
+namespace Companions.OpeningStake.Audit
+open LeanSVM LeanSVM.Verify Companions.OpeningStake Percolator
+open Percolator.InsuranceModule.Rec (Pool Receipt)
+open Percolator.Rec (Market)
+open Percolator.Insurance.Audit (IsReceipt receiptAt)
+
+svm_call OpenCall accounts OpeningStake.Open entry OpeningStake.dispatch opcode 0 records lock : Record
+svm_call LockCall accounts OpeningStake.Lock entry OpeningStake.dispatch opcode 1 records lock : Record, pool : Pool, mkt : Market
+svm_call AskCall accounts OpeningStake.Ask entry OpeningStake.dispatch opcode 2 records lock : Record
+svm_call TakeCall accounts OpeningStake.Take entry OpeningStake.dispatch opcode 3 records lock : Record
+
+/-- The account `k` is a lock that holds a stake. -/
+def IsLock (c : Chain) (pid k : Pubkey) : Prop :=
+  IsRecord (c.acctOrEmpty k) pid Record.size Record.marker ∧ (Record.readBytes (c.acctOrEmpty k).data).amount ≠ 0
+
+def lockAt (c : Chain) (k : Pubkey) : Record := Record.readBytes (c.acctOrEmpty k).data
+
+/-- The market that the lock names is there, is the same market as when the stake was locked, and Core says RESOLVED. -/
+def MarketEnded (c : Chain) (r : Record) : Prop :=
+  let a := c.acctOrEmpty r.market
+  a.owner = r.core ∧ byteArrayReadU32 a.data 0 = Market.marker ∧ (Market.readBytes a.data).marketId = r.marketId ∧
+  (Market.readBytes a.data).status = STATUS_RESOLVED
+
+/-! ### One call -/
+
+/-- 1. `Open`: the creator signs, and the new record names him and the market and holds no stake. -/
+def OpenIsEmpty : Prop := OpenCall.ExactlyThisManyAccounts ∧ ∀ d : OpenCall, d.ok →
+  d.creator.signed ∧ Unused d.lock ∧ d.lock.committed.owner = d.pid ∧
+  let r := Record.readBytes d.lock.committed.data
+  r.market = d.mkt.key ∧ r.creator = d.creator.key ∧ r.amount = 0
+
+/-- 2. `Lock`: only the creator, only once, only into the pool that the market itself names as its buffer. The record then holds what was
+    locked, and the one call that is made is a deposit whose owner is the lock. -/
+def LocksOnce : Prop := LockCall.ExactlyThisManyAccounts ∧ ∀ d : LockCall, d.ok →
+  let amount := byteArrayReadU64 d.ix 1
+  (d.creator.signed ∧ d.lock.before.creator = d.creator.key ∧ d.lock.before.market = d.mkt.key ∧ d.lock.before.amount = 0 ∧ amount ≠ 0) ∧
+  (d.pool.old.owner = d.insurance.key ∧ d.pool.before.poolKind = 1 ∧ d.pool.before.market = d.mkt.key ∧
+    d.mkt.old.owner = d.core.key ∧ d.mkt.before.bufferAuth = d.pool.key) ∧
+  IsLock d.after d.pid d.lock.key ∧
+  d.lock.after = { d.lock.before with
+    pool := d.pool.key, receipt := d.receipt.key, insurance := d.insurance.key, core := d.core.key
+    marketId := d.mkt.before.marketId, amount := amount, lockedAt := d.c.slot } ∧
+  ∃ one, d.calls = [one] ∧ one.Is d.insurance.key
+    [(d.pool.key, true, false), (d.receipt.key, true, true), (d.lock.key, false, true), (d.dex.key, true, false),
+      (d.mkt.key, true, false), (d.src.key, true, false), (d.mint.key, false, false), (d.vault.key, true, false),
+      (d.token.key, false, false), (d.core.key, false, false)]
+    (1 :: u64ToLeBytes amount ++ u64ToLeBytes (byteArrayReadU64 d.ix 9))
+
+/-- 3. `Ask`: only the creator, only for the recorded market, pool and receipt, and only when the market is RESOLVED. It makes one call:
+    the request, to the recorded InsuranceModule. -/
+def AsksOnlyAtTheEnd : Prop := AskCall.ExactlyThisManyAccounts ∧ ∀ d : AskCall, d.ok →
+  IsLock d.c d.pid d.lock.key ∧ d.creator.signed ∧ d.lock.before.creator = d.creator.key ∧ d.lock.before.market = d.mkt.key ∧
+  d.lock.before.pool = d.pool.key ∧ d.lock.before.receipt = d.receipt.key ∧ MarketEnded d.c d.lock.before ∧
+  ∃ one, d.calls = [one] ∧ one.Is d.lock.before.insurance
+    [(d.pool.key, false, false), (d.receipt.key, true, false), (d.lock.key, false, true), (d.mkt.key, false, false)]
+    (4 :: u64ToLeBytes (byteArrayReadU64 d.ix 1))
+
+/-- 4. `Take`: the same, with the payment to the token account that the creator passed. -/
+def TakesOnlyAtTheEnd : Prop := TakeCall.ExactlyThisManyAccounts ∧ ∀ d : TakeCall, d.ok →
+  IsLock d.c d.pid d.lock.key ∧ d.creator.signed ∧ d.lock.before.creator = d.creator.key ∧ d.lock.before.market = d.mkt.key ∧
+  d.lock.before.pool = d.pool.key ∧ d.lock.before.receipt = d.receipt.key ∧ MarketEnded d.c d.lock.before ∧
+  ∃ one, d.calls = [one] ∧ one.Is d.lock.before.insurance
+    [(d.pool.key, true, false), (d.receipt.key, true, false), (d.lock.key, false, true), (d.dex.key, false, false),
+      (d.mkt.key, true, false), (d.dest.key, true, false), (d.mint.key, false, false), (d.vault.key, true, false),
+      (d.token.key, false, false), (d.core.key, false, false)]
+    (8 :: u64ToLeBytes (byteArrayReadU64 d.ix 1) ++ u64ToLeBytes (byteArrayReadU64 d.ix 9))
+
+/-! ### Any history -/
+
+/-- 5. A lock is for ever: once it holds a stake, no instruction of any program changes a byte of it or takes SOL from it. So nobody can
+    make it name another creator, market or receipt. -/
+def LockStaysForever : Prop := ∀ (dep : Deployment) (c c' : Chain) (history : List TxEntry) (k : Pubkey),
+  dep.entrypoint = dispatch → dep.progId ≠ systemProgId → HistoryPath (EntryStep dep) c history c' → IsLock c dep.progId k →
+  let old := c.acctOrEmpty k
+  let new := c'.acctOrEmpty k
+  IsLock c' dep.progId k ∧ new = { old with lamports := new.lamports } ∧ old.lamports ≤ new.lamports
+
+/-- A history that both programs are part of: `os` is this program, `ins` the InsuranceModule. Each instruction is one step and is seen
+    by both. `ran` lists the calls of this program, each with the chain that it started from and its signers.
+
+    The Solana rule that this states: the address `lock` belongs to this program, so it signs a call of the InsuranceModule only when this
+    program made that call and passed it as a signer. It has no private key and signs no transaction. -/
+inductive Together (os ins : Deployment) (lock : Pubkey) : Chain → List (Chain × List Pubkey) → Chain → Prop where
+  | nil (c : Chain) : Together os ins lock c [] c
+  /-- an instruction of the InsuranceModule or of any other program, that this program did not call -/
+  | away {c c' c'' p e ran} (seen : EntryStep os c (.other p) c') (step : EntryStep ins c e c')
+      (unsigned : ∀ accounts signers data calls, e = .ours accounts signers data calls → lock ∉ signers)
+      (rest : Together os ins lock c' ran c'') : Together os ins lock c ran c''
+  /-- an instruction of this program, with the calls of the InsuranceModule inside it: who signs those signed this one, or was passed as a
+      signer by this program -/
+  | run {c c' c'' accounts signers data calls inside ran} (step : EntryStep os c (.ours accounts signers data calls) c')
+      (unsigned : lock ∉ signers) (inner : HistoryPath (EntryStep ins) c inside c')
+      (passed : ∀ accounts' signers' data' calls', .ours accounts' signers' data' calls' ∈ inside → ∀ k ∈ signers',
+        k ∈ signers ∨ ∃ call ∈ calls, call.programIs ins.progId ∧ ∃ writable, call.hasAccount k writable true)
+      (rest : Together os ins lock c' ran c'') : Together os ins lock c ((c, signers) :: ran) c''
+  | reap {c c'' ran} (rest : Together os ins lock (reapZeroLamportAccounts c) ran c'') : Together os ins lock c ran c''
+  | time {c c' c'' ran} (slot : c.slot.toNat ≤ c'.slot.toNat) (accts : c'.accts = c.accts) (rest : Together os ins lock c' ran c'') :
+      Together os ins lock c ran c''
+
+/-- 6. **The opening stake stays.** A receipt that a lock owns is there at the end of the history, byte for byte: no shares taken, no
+    withdrawal asked for. The only exception is a call of this program that the recorded creator signed while the recorded market was
+    RESOLVED. So before that moment nobody can take the stake out, not even the creator. -/
+def StakeStays : Prop := ∀ (os ins : Deployment) (c c' : Chain) (ran : List (Chain × List Pubkey)) (lock receipt : Pubkey),
+  os.entrypoint = dispatch → os.progId ≠ systemProgId → Reached Percolator.InsuranceModule.dispatch ins c → Together os ins lock c ran c' →
+  IsLock c os.progId lock → IsReceipt c ins.progId receipt → (receiptAt c receipt).owner = lock →
+  (∀ at_ signers, (at_, signers) ∈ ran → ¬ (MarketEnded at_ (lockAt c lock) ∧ (lockAt c lock).creator ∈ signers)) →
+  let old := c.acctOrEmpty receipt
+  let new := c'.acctOrEmpty receipt
+  IsReceipt c' ins.progId receipt ∧ new = { old with lamports := new.lamports } ∧ old.lamports ≤ new.lamports
+
+def Promises : Prop :=
+  OpenIsEmpty ∧ LocksOnce ∧ AsksOnlyAtTheEnd ∧ TakesOnlyAtTheEnd ∧ LockStaysForever ∧ StakeStays
+end Companions.OpeningStake.Audit

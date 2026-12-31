@@ -1,0 +1,66 @@
+/**
+ * OpeningStake: the first money in a market's buffer pool stays there until the market is RESOLVED (Companions/OpeningStake.lean, docs/opening-stake.md).
+ *
+ * In a launch: `openLock` and `approveLock` go into the transaction that makes the empty accounts, `lockStake` takes the place of the deposit
+ * in the transaction that makes the market.
+ */
+import { PublicKey, SystemProgram, TransactionInstruction, type AccountMeta } from "@solana/web3.js";
+import { TOKEN_PROGRAM_ID } from "@solana/spl-token";
+
+export const OS_IX = { Open: 0, Lock: 1, Ask: 2, Take: 3 } as const;
+export const OS_RECORD_SIZE = 224, OS_MAGIC = 0x534f4c50; // "PLOS"
+export const OSERR = { locked: 1400, wrongCreator: 1401, wrongMarket: 1402, wrongPool: 1403, wrongProgram: 1404, usedBefore: 1405, notUsed: 1406, wrongReceipt: 1407 } as const;
+
+const r = (pubkey: PublicKey): AccountMeta => ({ pubkey, isSigner: false, isWritable: false });
+const w = (pubkey: PublicKey): AccountMeta => ({ pubkey, isSigner: false, isWritable: true });
+const s = (pubkey: PublicKey): AccountMeta => ({ pubkey, isSigner: true, isWritable: false });
+const sw = (pubkey: PublicKey): AccountMeta => ({ pubkey, isSigner: true, isWritable: true });
+const data = (op: number, ...n: bigint[]) => { const b = Buffer.alloc(1 + 8 * n.length); b[0] = op; n.forEach((x, i) => b.writeBigUInt64LE(x, 1 + 8 * i)); return b; };
+
+/** The one lock of this market and creator: it owns the receipt. */
+export const deriveLock = (program: PublicKey, market: PublicKey, creator: PublicKey): [PublicKey, number] =>
+  PublicKey.findProgramAddressSync([Buffer.from("opst"), market.toBuffer(), creator.toBuffer()], program);
+
+/** The market need not exist yet. The creator pays the rent. */
+export function openLock(program: PublicKey, a: { market: PublicKey; creator: PublicKey }): TransactionInstruction {
+  return new TransactionInstruction({ programId: program, data: data(OS_IX.Open), keys: [w(deriveLock(program, a.market, a.creator)[0]), sw(a.creator), r(a.market), r(SystemProgram.programId)] });
+}
+/** SPL Token Approve: the lock may move exactly the stake out of the creator's token account, and does so in `lockStake` only. */
+export function approveLock(program: PublicKey, a: { market: PublicKey; creator: PublicKey; sourceToken: PublicKey; amount: bigint }): TransactionInstruction {
+  return new TransactionInstruction({ programId: TOKEN_PROGRAM_ID, data: data(4, a.amount), keys: [w(a.sourceToken), r(deriveLock(program, a.market, a.creator)[0]), s(a.creator)] });
+}
+
+export interface LockAccounts { market: PublicKey; creator: PublicKey; pool: PublicKey; receipt: PublicKey; dex: PublicKey; mint: PublicKey; vault: PublicKey; percolator: PublicKey; insuranceModule: PublicKey }
+/** `receipt` is an empty account of the InsuranceModule and signs. `minShares`: the fewest shares accepted; it has to be named. */
+export function lockStake(program: PublicKey, a: LockAccounts & { sourceToken: PublicKey; amount: bigint; minShares: bigint }): TransactionInstruction {
+  if (typeof a.minShares !== "bigint") throw new Error("lockStake: name minShares, the fewest shares accepted (0n = any)");
+  return new TransactionInstruction({ programId: program, data: data(OS_IX.Lock, a.amount, a.minShares), keys: [w(deriveLock(program, a.market, a.creator)[0]), s(a.creator), w(a.pool), sw(a.receipt), w(a.dex), w(a.market),
+    w(a.sourceToken), r(a.mint), w(a.vault), r(TOKEN_PROGRAM_ID), r(a.percolator), r(a.insuranceModule)] });
+}
+/** Starts the waiting time of the pool. Refused with 1400 until the market is RESOLVED. */
+export function askStake(program: PublicKey, a: Pick<LockAccounts, "market" | "creator" | "pool" | "receipt" | "insuranceModule"> & { shares: bigint }): TransactionInstruction {
+  return new TransactionInstruction({ programId: program, data: data(OS_IX.Ask, a.shares), keys: [r(deriveLock(program, a.market, a.creator)[0]), s(a.creator), r(a.pool), w(a.receipt), r(a.market), r(a.insuranceModule)] });
+}
+/** After the waiting time. `minPayout`: the least money accepted, at least 1. */
+export function takeStake(program: PublicKey, a: LockAccounts & { destToken: PublicKey; shares: bigint; minPayout: bigint }): TransactionInstruction {
+  if (typeof a.minPayout !== "bigint" || a.minPayout < 1n) throw new RangeError(`takeStake: minPayout must be at least 1, got ${a.minPayout}`);
+  return new TransactionInstruction({ programId: program, data: data(OS_IX.Take, a.shares, a.minPayout), keys: [r(deriveLock(program, a.market, a.creator)[0]), s(a.creator), w(a.pool), w(a.receipt), r(a.dex), w(a.market),
+    w(a.destToken), r(a.mint), w(a.vault), r(TOKEN_PROGRAM_ID), r(a.percolator), r(a.insuranceModule)] });
+}
+
+export interface Lock { market: PublicKey; creator: PublicKey; pool: PublicKey; receipt: PublicKey; insuranceModule: PublicKey; percolator: PublicKey; marketId: bigint; amount: bigint; lockedAt: bigint }
+export function parseLock(b: Buffer): Lock {
+  if (b.length !== OS_RECORD_SIZE || b.readUInt32LE(0) !== OS_MAGIC) throw new Error("not a lock");
+  const key = (at: number) => new PublicKey(b.subarray(at, at + 32));
+  return { market: key(8), creator: key(40), pool: key(72), receipt: key(104), insuranceModule: key(136), percolator: key(168), marketId: b.readBigUInt64LE(200), amount: b.readBigUInt64LE(208), lockedAt: b.readBigUInt64LE(216) };
+}
+type Acct = { owner: PublicKey; data: Buffer } | null;
+/**
+ * What the creator of this market has locked, in USDC atoms as deposited; 0n when there is no lock that counts. The program stores which InsuranceModule and
+ * which Core a lock used, but cannot know which ones are right, so this is the place where they are compared. Losses may have made the stake smaller since.
+ */
+export function lockedStake(program: PublicKey, a: { market: PublicKey; creator: PublicKey; percolator: PublicKey; insuranceModule: PublicKey; marketAccount: Acct; lockAccount: Acct }): bigint {
+  const m = a.marketAccount, l = a.lockAccount; if (!m || !l || !m.owner.equals(a.percolator) || !l.owner.equals(program) || l.data.length !== OS_RECORD_SIZE || l.data.readUInt32LE(0) !== OS_MAGIC) return 0n;
+  const x = parseLock(l.data), bufferAuth = new PublicKey(m.data.subarray(144, 176));
+  return x.market.equals(a.market) && x.creator.equals(a.creator) && x.percolator.equals(a.percolator) && x.insuranceModule.equals(a.insuranceModule) && x.pool.equals(bufferAuth) && x.marketId === m.data.readBigUInt64LE(8) ? x.amount : 0n;
+}

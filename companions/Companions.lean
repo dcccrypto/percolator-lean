@@ -22,3 +22,6 @@ import Companions.LongTailVault
 import Companions.BufferTranche
 import Companions.BufferTrancheVerify
 import Companions.BufferTrancheRefine
+import Companions.OpeningStake
+import Companions.OpeningStakePromises
+import Companions.OpeningStakeVerify
