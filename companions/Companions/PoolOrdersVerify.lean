@@ -816,9 +816,11 @@ theorem limitOf_opening {rl root out : Ptr} {source : AccountView} {cap exitQ : 
   unfold limitOf at h
   rw [if_neg (by simpa using hq)] at h
   unfold openLimit at h
-  obtain ⟨⟨⟩, s1, h1, h⟩ := (bind_ok_iff ..).mp h
+  obtain ⟨⟨⟩, s1, h1, h'⟩ := (bind_ok_iff ..).mp h
+  clear h
   obtain rfl := ((requireKeyEq_ok_iff ..).mp h1).2
-  replace h := SvmPeel.bind_loadU8_ok h
+  have h := SvmPeel.bind_loadU8_ok h'
+  clear h'
   split at h <;> rename_i c
   · obtain ⟨⟨⟩, s2, -, h⟩ := (bind_ok_iff ..).mp h
     exact ⟨s2, by rw [if_pos (by simpa using c)]; exact h⟩

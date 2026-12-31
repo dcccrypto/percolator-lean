@@ -26,6 +26,7 @@ part("REST", () => {
     while (age() < most) { W.wait(35); W.all(p.src.key, P); }
     const a = age(); yes(`REST.${most}.opens`, buy()); yes(`REST.${most}.closes`, out()); check(`REST.${most}.the-mark-is-that-old`, a >= most && a < LIFE + 1n, `${a} slots`); W.all(p.src.key, P);
   }
+  { const o = buy({ qty: U / 2n }), c = W.fast(s, { buys: false, qty: U / 2n, ro: true }, { px: P }); console.log(`NUM units: opening ${o.cu}, close ${c.cu}`); }
   check("REST.four-are-open", W.size(p, s) === 4n * U, `${W.size(p, s)}`);
 });
 
