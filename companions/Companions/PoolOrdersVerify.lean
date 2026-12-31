@@ -799,9 +799,12 @@ theorem forceOver_ok {sd : Ptr} {now : UInt64} {s t : SvmState} (h : forceOver s
   · rename_i c
     rw [(bpure h).2] at hf
     exact absurd hf (by simpa using c)
-  obtain ⟨r, s1, h1, h⟩ := (bind_ok_iff ..).mp h
+  obtain ⟨r, s1, h1, g⟩ := (bind_ok_iff ..).mp h
+  clear h
   obtain ⟨e1, i⟩ := stillForced_ok h1
   subst e1
+  have h := g
+  clear g
   split at h
   · rename_i c
     rw [(bpure h).2]
@@ -809,14 +812,16 @@ theorem forceOver_ok {sd : Ptr} {now : UInt64} {s t : SvmState} (h : forceOver s
   replace h := SvmPeel.bind_loadU64_ok h
   split at h
   · exact absurd hf (free _ _ h)
-  obtain ⟨o, s2, -, h⟩ := (bind_ok_iff ..).mp h
-  split at h
-  · exact absurd hf (free _ _ h)
-  unfold ownAlone at h
-  obtain ⟨o2, s3, -, h⟩ := (bind_ok_iff ..).mp h
-  replace h := SvmPeel.bind_storeU64_ok h
-  replace h := SvmPeel.bind_storeU8_ok h
-  have e := (storeU8_ok_iff ..).mp h
+  obtain ⟨o, s2, -, g⟩ := (bind_ok_iff ..).mp h
+  clear h
+  split at g
+  · exact absurd hf (free _ _ g)
+  unfold ownAlone at g
+  obtain ⟨o2, s3, -, k⟩ := (bind_ok_iff ..).mp g
+  clear g
+  replace k := SvmPeel.bind_storeU64_ok k
+  replace k := SvmPeel.bind_storeU8_ok k
+  have e := (storeU8_ok_iff ..).mp k
   rw [show t = _ from e] at hf
   rw [MemBytes.readU8_writeU8_self] at hf
   exact absurd hf (by decide)
