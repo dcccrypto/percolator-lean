@@ -10,7 +10,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   shots:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     strategy:
       fail-fast: false
@@ -38,31 +38,3 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: "shots-${{ matrix.what }}", path: /tmp/shots }
-  base:
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    permissions: { contents: read, actions: read }
-    steps:
-      - uses: actions/checkout@v4
-        with: { path: lean }
-      - uses: actions/checkout@v4
-        with: { repository: dcccrypto/percolator-launch, ref: longtail/ux-1226, path: site, fetch-depth: 40 }
-      - uses: actions/checkout@v4
-        with: { repository: dcccrypto/percolator-sdk, ref: rw/core-rewrite, path: sdk }
-      - uses: actions/download-artifact@v4
-        with: { name: core-elfs, path: elf/core, run-id: 52934165589, github-token: '${{ github.token }}' }
-      - uses: actions/download-artifact@v4
-        with: { pattern: elf-*, path: elf/addons, merge-multiple: true, run-id: 52934165589, github-token: '${{ github.token }}' }
-      - run: npm install -g pnpm@9
-      - uses: actions/setup-node@v4
-        with: { node-version: 22 }
-      - run: pnpm install --frozen-lockfile
-        working-directory: site
-      - run: pnpm install --frozen-lockfile
-        working-directory: sdk/lean
-      - run: |
-          cp lean/companions/e2e/opening-stake-kit/opening_stake.so elf/; sha256sum elf/core/*.so elf/addons/*.so elf/*.so; git -C site log --oneline -1
-          [ -d sdk/lean/node_modules ] || exit 0
-          { echo "LEAN_SDK=$PWD/sdk/lean"; echo "LEAN_ELF_DIR=$PWD/elf/core"; echo "LEAN_ADDON_ELF_DIR=$PWD/elf/addons"; echo "LEAN_ORDERS_ELF_DIR=$PWD/elf/addons"; echo "LEAN_LOCK_ELF=$PWD/elf/opening_stake.so"; } >> "$GITHUB_ENV"
-      - run: pnpm exec vitest run __tests__/audit-wave/fa-1-end-market-creator.it.test.ts __tests__/audit-wave/fa-1-creator-and-buffer.it.test.ts __tests__/audit-wave/aw9-money.test.ts __tests__/audit-wave/fa-6 __tests__/engine/addons/token-launch-local.it.test.ts
-        working-directory: site/app
