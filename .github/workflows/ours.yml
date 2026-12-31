@@ -1,0 +1,45 @@
+name: ours
+on:
+  push:
+    branches: [awaitproof/ours]
+concurrency: { group: awaitproof-ours, cancel-in-progress: true }
+permissions: { contents: read }
+env:
+  RULES: rules/companions/orders-server
+  STRIKE: robots/src/lean/price/strike.ts
+jobs:
+  proof:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { repository: 0x-SquidSol/awaitproof, ref: e90b1dbd048eedd0d754ccb063328193460af6c0, path: awaitproof, persist-credentials: false }
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { ref: cf988c76898a9fbf12e209280b883e3e802e02f6, path: rules, persist-credentials: false }
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { repository: dcccrypto/percolator-oracle-keeper, ref: 19e953430d5f4c46f5bcab99daad39ab327c839b, path: robots, persist-credentials: false }
+      - run: |
+          cp -R awaitproof/.github/actions/setup ./setup-action && sed -i 's#working-directory: tool#working-directory: awaitproof/tool#' setup-action/action.yml
+      - uses: ./setup-action
+      - name: The rules, translated
+        working-directory: proof
+        run: node gen.ts ../awaitproof ../$RULES/rules.ts ../$STRIKE Ours
+      - name: The claims
+        working-directory: proof
+        run: |
+          lake build 2>&1 | tee build.log; test "${PIPESTATUS[0]}" = 0
+          grep -c "depends on axioms\|does not depend" build.log
+          ! grep -E "sorryAx|declaration uses|Lean.ofReduceBool" build.log
+      - name: The same machine against the real class
+        run: |
+          (cd rules/companions && npm ci --ignore-scripts --no-audit --no-fund)
+          for seed in 1 2 3; do rules/companions/node_modules/.bin/tsx proof/trace.ts $RULES $seed 1500 > trace$seed.txt; (cd proof && lake exe replay ../trace$seed.txt); done
+      - name: Each planted change makes the proof fail
+        working-directory: proof
+        run: |
+          for m in after live before start since kept strike seen; do
+            rm -f Ours/Number* Ours/Strike* Ours/Words*; node gen.ts ../awaitproof ../$RULES/rules.ts ../$STRIKE Ours $m > /dev/null
+            if lake build Ours > $m.log 2>&1; then echo "$m: still proved"; exit 1; fi
+            echo "$m: $(grep -E '^error: .*(Proof|Rest).lean' $m.log | head -3 | cut -c1-160 | tr '\n' ' ')"; grep -qE '^error: .*(Proof|Rest).lean' $m.log
+          done

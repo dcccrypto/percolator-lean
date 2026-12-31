@@ -1,0 +1,13 @@
+name = "ours"
+defaultTargets = ["Ours", "replay"]
+
+[[require]]
+name = "awaitproof"
+path = "../awaitproof/lean"
+
+[[lean_lib]]
+name = "Ours"
+
+[[lean_exe]]
+name = "replay"
+root = "Replay"
