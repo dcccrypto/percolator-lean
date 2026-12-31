@@ -198,6 +198,8 @@ export class Spoilt {
  * Refused openings cost the servers' keys, and whoever sends them pays a quarter of that. So a market has so many a day (`day`), at most `most` at once; what is on its way holds one until it is known what became of it. There is no debt: when they are
  * used up, the next one comes after 86400 / `day` seconds. One seat may use `EACH` of them a day by its own doing. A seat that has earned it (five fills, and ten for each refusal) does not wait for the others'.
  */
+/** Was a refused opening the seat's own doing, for its allowance of the day? Not when the number is used because a fill of the same order has gone through: both servers send, and the second one is refused */
+export const ownRefusal = (code: number, filled: boolean): boolean => { const w = REFUSED[code]?.whose; return w === "seat" || (w === "look" && !(filled && code === 1045)); };
 export class Budget {
   private left: number; private at: number; private by = new Map<string, { good: number; bad: number; at: number }>(); /** orders that are on their way */ private out = new Map<string, number>();
   constructor(private day: number, private most: number, now: number, had?: { left: number; at: number }) { const ok_ = !!had && Number.isFinite(had.left) && had.left >= 0 && Number.isFinite(had.at) && had.at <= now; this.left = ok_ ? Math.min(most, had!.left) : most; this.at = ok_ ? had!.at : now; }
