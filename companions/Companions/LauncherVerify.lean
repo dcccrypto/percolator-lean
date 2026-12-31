@@ -430,7 +430,8 @@ instance (a b c : AccountView) (p : Ptr) : SvmPeel.PureOp (checkDestTok a b c p)
 
 /-- `bufHeld` only reads. -/
 theorem bufHeld_reads {pool mkt : AccountView} {cData mData : Ptr} {r : UInt64} {s t : SvmState} (h : bufHeld pool mkt cData mData s = .ok r t) : t = s := by
-  have p : SvmPeel.PureOp (bufHeld pool mkt cData mData) := by unfold bufHeld bufOurs; infer_instance
+  have o : SvmPeel.PureOp (bufOurs pool mkt cData mData) := by unfold bufOurs; dsimp only; infer_instance
+  have p : SvmPeel.PureOp (bufHeld pool mkt cData mData) := by unfold bufHeld; infer_instance
   exact p.pureM _ _ _ h
 
 /-- An `if` without an `else` that ran, as one step of its own. -/
@@ -504,7 +505,7 @@ theorem distribute_pays_the_buffer {input : Ptr} {s t : SvmState} (h : handleDis
     replace h0 := SvmPeel.bind_rawLoadU64_ok h0
     cases h0
     rfl
-  dsimp only at h
+  try dsimp only at h
   subst er
   obtain ⟨-, h⟩ := SvmPeel.bind_require_ok h
   obtain ⟨mrec, c1, h⟩ := SvmPeel.bind_pureM_ok h
@@ -525,7 +526,7 @@ theorem distribute_pays_the_buffer {input : Ptr} {s t : SvmState} (h : handleDis
   obtain ⟨held, s1, hh, h⟩ := (bind_ok_iff _ _ _ _ _).mp h
   have es := bufHeld_reads hh
   subst es
-  dsimp only at h
+  try dsimp only at h
   generalize ea : s1.readU64 (AccountView.dataPtr mkt + MktOff.rewardAccrued) = a at h
   generalize ep : s1.readU64 (AccountView.dataPtr mrec + RecOff.protocolBps) = pb at h
   generalize eb : s1.readU64 (AccountView.dataPtr mrec + RecOff.bufferBps) = bb at h

@@ -486,7 +486,7 @@ def Next (s : SvmState) (a b : AccountView) : Prop := AccountView.nextCursor a s
 
 /-- What InitRisk writes into the pool's account before it takes the report key. The text of `handleInit`. -/
 def initHead (percProg dex mkt lpPfl : AccountView) (ix : LeanSVM.ByteSlice) (cData : Ptr) (bump vm am : UInt8) : SolanaM Unit := do
-  zeroWords cData 0 (CfgOff.size >>> 3)
+  CPI.zeroWords cData 0 (CfgOff.size >>> 3)
   storeU32 cData CfgOff.magic MAGIC_RCFG
   storeU8  cData CfgOff.bump bump
   storeU8  cData CfgOff.venueMode vm
@@ -561,7 +561,7 @@ theorem born_locked {input : Ptr} {s t : SvmState} (h : handleInit input s = .ok
   unfold handleInit at h
   obtain ⟨⟨n, rcfg, ix, progId⟩, h0, h⟩ := SvmPeel.bind_pureM_ok h
   have er : rcfg = Input.firstAccount input := (parse_ok h0).2
-  dsimp only at h
+  try dsimp only at h
   subst er
   obtain ⟨-, h⟩ := SvmPeel.bind_require_ok h
   obtain ⟨payer, c1, h⟩ := SvmPeel.bind_pureM_ok h
@@ -577,7 +577,7 @@ theorem born_locked {input : Ptr} {s t : SvmState} (h : handleInit input s = .ok
     | dsimp only at h
   obtain ⟨⟨⟩, u1, r1, h⟩ := (bind_ok_iff ..).mp h
   obtain ⟨b0, u2, r2, h⟩ := (bind_ok_iff ..).mp h
-  dsimp only at h
+  try dsimp only at h
   obtain ⟨bump, -, h⟩ := SvmPeel.bind_pureM_ok h
   repeat first
     | with_reducible obtain ⟨_, -, h⟩ := SvmPeel.bind_pureM_ok h
@@ -608,7 +608,7 @@ theorem born_locked {input : Ptr} {s t : SvmState} (h : handleInit input s = .ok
     · exact yes q
     · rw [no q] at user; exact absurd user q
   clear r1 r2 r3 r4 r5 r6 one
-  dsimp only at h
+  try dsimp only at h
   generalize hk : initReportKey = keyF at h ⊢
   iterate 12 with_reducible (have h2 := (bind_ok_iff ..).mp h; clear h; obtain ⟨⟨⟩, _, _, h⟩ := h2)
   trace_state
