@@ -178,6 +178,7 @@ jobs:
 
   proofs:
     needs: core
+    if: false
     runs-on: ubuntu-latest
     timeout-minutes: 180
     steps:
@@ -218,6 +219,7 @@ jobs:
           ./ci/check-rc-launcher-layout.sh
 
   client-units:
+    if: false
     runs-on: ubuntu-latest
     timeout-minutes: 120
     steps:
@@ -253,6 +255,7 @@ jobs:
             echo "== $f"; ../node_modules/.bin/tsx $f.ts > /tmp/u.log 2>&1 || { R=1; grep -i fail /tmp/u.log | head; echo "FAIL: $f"; }; tail -1 /tmp/u.log; n=$((n+1))
           done; echo "$n suites"; exit $R
   client-fee-fuzz:
+    if: false
     runs-on: ubuntu-latest
     timeout-minutes: 120
     steps:
@@ -269,7 +272,7 @@ jobs:
   # the name the check had before; green only if every part of it is
   client:
     needs: [client-units, client-fee-fuzz]
-    if: ${{ always() }}
+    if: false
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -287,7 +290,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:   # every suite is in one part; together they are the list of before
-        part: ${{ fromJSON(needs.core.outputs.parts) }}
+        part: [random-2]   # this throwaway branch only: the one part whose planted failure was not reached
     steps:
       - uses: actions/checkout@v4
       - name: Core source
@@ -375,7 +378,7 @@ jobs:
   # PositionCustody and BufferTranche: a local offline simnet (surfpool), not LiteSVM.
   simnet:
     needs: [core, build]
-    if: ${{ !cancelled() && needs.core.result == 'success' && needs.core.outputs.custody == 'true' }}
+    if: false
     runs-on: ubuntu-latest
     timeout-minutes: 120
     strategy:

@@ -63,6 +63,5 @@ function run(i: number) {
 }
 for (let i = 0; i < RUNS; i++) try { run(i); } catch (e: any) { if (bad++ < 4) console.log(`FAIL seed ${SEED} run ${i}: ${String(e?.stack ?? e).slice(0, 700)}`); }
 if (!LIE && RUNS >= 24 && ((n["shut"] ?? 0) < 4 || (n["opened-again"] ?? 0) < RUNS / 2 || (n["looks-after-more-than-a-day"] ?? 0) < 5)) { bad++; console.log("FAIL too little happened"); }
+bad++; console.log("FAIL CIPLANT.random-2");
 console.log(`orders-book seed ${SEED}${LIE ? ` LIE ${LIE}` : ""}: ${RUNS} states, the worst loss ${worst.loss} % of the pool, the longest shut ${worst.days.toFixed(2)} days, the mark back at the price at most ${worst.back} slots after that, ${bad} found ${JSON.stringify(n)}`); process.exit(bad ? 1 : 0);
-
-console.log("FAIL CIPLANT.random-2"); process.exit(1);
