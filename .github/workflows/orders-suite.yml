@@ -14,9 +14,9 @@ jobs:
     timeout-minutes: 45
     strategy:
       fail-fast: false
-      max-parallel: 6
+      max-parallel: 18
       matrix:
-        part: ['file35','file35new','mut:done-at-processed','mut:dead-line-not-asked','mut:old-read-says-nothing-filled','mut:early-news-is-thrown-away','mut:closed-seat-costs-nothing','mut:one-wrong-word-is-enough','mut:judged-after-one-word','mut:a-refusal-is-judged-twice','mut:another-portfolio-is-nothing']
+        part: ['via:0/10','via:1/10','via:2/10','via:3/10','via:4/10','via:5/10','via:6/10','via:7/10','via:8/10','via:9/10','viatoday','judged','direct','relaytest','mut:done-at-processed','mut:dead-line-not-asked','mut:old-read-says-nothing-filled','mut:closed-seat-costs-nothing','mut:closed-seat-is-kept','mut:judged-after-one-word','mut:a-refusal-is-judged-twice','mut:another-portfolio-is-nothing','mut:one-wrong-word-is-enough','mut:early-news-is-thrown-away','mut:last-word-from-the-cache']
     steps:
       - uses: actions/checkout@v4
         with: { fetch-depth: 0 }
@@ -31,13 +31,15 @@ jobs:
           set -e; (cd elfs && grep -E 'risk_controller|long_tail_vault|feed_relay' ../companions/ci/rw-elfs.sha256 | sha256sum -c && grep percolator.so ../companions/ci/rw-core-elfs.sha256 | sed 's#build/##' | sha256sum -c)
           S=src/percolator-lean-a653dcf; git init -q $S && git -C $S fetch -q --depth 1 https://github.com/dcccrypto/percolator-lean 1dad92c45ed619ce894e63ff5b96c180ad720ea4 && git -C $S checkout -q FETCH_HEAD && mkdir -p $S/build companions/build && cp elfs/*.so $S/build/ && cp elfs/*.so companions/build/
           git archive 6015f0436 companions/orders-server | tar x -C /tmp && cp -r /tmp/companions/orders-server companions/orders-server-35
+          mkdir companions/orders-relay-today && git show 6015f0436:companions/orders-relay/relay.mjs > companions/orders-relay-today/relay.mjs; rm -rf /tmp/companions; for k in server relay; do git archive 1499f38b2 companions/orders-$k | tar x -C /tmp && cp -r /tmp/companions/orders-$k companions/orders-$k-judged; done
       - name: Suite
         working-directory: companions
         env: { PART_: '${{ matrix.part }}' }
         run: |
           export CORE_SO=$PWD/build/percolator.so RISK_SO=$PWD/build/risk_controller.so LTV_SO=$PWD/build/long_tail_vault.so RELAY_SO=$PWD/build/feed_relay.so
-          case $PART_ in three) export THREE=1;; file35) export ONLY=sure,dropped,hello SERVER=orders-server-35/server.ts;; mut:*) O=$(python3 -I e2e/rw/server-mutants.py ${PART_#mut:}); export ONLY=$O SERVER=orders-server-mut/server.ts;; new) export ONLY=stale-once,shut-moved,part-close;; file35new) export ONLY=shut-moved,shut-again,stale-once SERVER=orders-server-35/server.ts;; *) export PART=$PART_;; esac
-          e2e/rw/run.sh orders-servers > /tmp/suite.log 2>&1 && r=0 || r=$?; grep -E '^FAIL|^NUM|ok / |rror' /tmp/suite.log | cut -c1-900 | tail -60; tail -3 /tmp/suite.log | cut -c1-600; case $PART_ in file35*) ;; mut:*) [ $r != 0 ] && ! grep -q "crash:" /tmp/suite.log && echo "MUTANT CAUGHT" || { echo "MUTANT LIVES"; exit 1; };; *) exit $r;; esac
+          if [ $PART_ = relaytest ]; then node --test --test-timeout=60000 orders-relay/*.test.mjs > /tmp/suite.log 2>&1 && r=0 || r=$?; for k in judged today; do echo "== relay $k"; RELAY=orders-relay-$k/relay.mjs node --test --test-timeout=60000 orders-relay/relay.test.mjs 2>&1 || true; done >> /tmp/suite.log; grep -E '^(not ok|# (pass|fail)|==|✖|ℹ (pass|fail))' /tmp/suite.log; exit $r; fi
+          case $PART_ in via:*) export RELAY=orders-relay/relay.mjs PART=${PART_#via:};; viatoday) export RELAY=orders-relay-today/relay.mjs ONLY=fork,dropped,sure,last-word,closed-costs,shut-moved,stale-once;; judged) export RELAY=orders-relay-judged/relay.mjs SERVER=orders-server-judged/server.ts ONLY=fork,dropped,broken-copy,closed-costs;; direct) export ONLY=fork,closed-costs,shut,shut-later,shut-moved,shut-again,lost-marks,leave;; mut:last-word*) O=$(python3 -I e2e/rw/server-mutants.py ${PART_#mut:}); export ONLY=$O SERVER=orders-server-mut/server.ts RELAY=orders-relay-today/relay.mjs;; mut:*) O=$(python3 -I e2e/rw/server-mutants.py ${PART_#mut:}); export ONLY=$O SERVER=orders-server-mut/server.ts;; esac
+          e2e/rw/run.sh orders-servers > /tmp/suite.log 2>&1 && r=0 || r=$?; grep -E '^FAIL|^NUM|ok / |rror' /tmp/suite.log | cut -c1-900 | tail -60; tail -3 /tmp/suite.log | cut -c1-600; case $PART_ in judged) ;; mut:*) [ $r != 0 ] && ! grep -q "crash:" /tmp/suite.log && echo "MUTANT CAUGHT" || { echo "MUTANT LIVES"; exit 1; };; *) exit $r;; esac
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: "suite-${{ strategy.job-index }}", path: /tmp/suite.log, retention-days: 30 }
