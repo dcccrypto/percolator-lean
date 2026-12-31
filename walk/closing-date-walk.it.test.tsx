@@ -23,7 +23,7 @@ import { DEFAULT_BUFFER, U as TU, launchTokenFlow } from "@/lib/engine/addons/to
 import { memoryLaunchStore } from "@/lib/engine/addons/launcher/store";
 import { PROGRAM_LOADER, programDataOf } from "@/lib/engine/addons/views/programs-now";
 import { readMarketItems } from "@/lib/engine/addons/views/read";
-import { closingLine, closingOf } from "@/lib/engine/addons/views/lock";
+import * as lockViews from "@/lib/engine/addons/views/lock";
 import { openBlockLine } from "@/lib/engine/addons/views/user-price";
 import { marketGroup } from "@/lib/engine/addons/views/market-order";
 import { stageLine } from "@/lib/engine/addons/views/enable";
@@ -61,7 +61,7 @@ const settle = async (min = 12) => { let last = "", same = 0; for (let i = 0; i 
 const show = async (node: Any) => { cleanup(); __forgetTypedForTest(); invalidateReads(); render(<SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0 }}>{node}</SWRConfig>); await settle(20); };
 const btn = (prefix: string) => document.querySelector(`button[data-testid^="${prefix}"]`) as HTMLButtonElement | null;
 const press = async (prefix: string) => { const b = btn(prefix); if (!b) { say(`press ${prefix}: there is no such button`); return false; } if (b.disabled) { say(`press ${prefix}: the button is off`); return false; } say(`press ${prefix} ("${one(b.textContent)}")`); await act(async () => { fireEvent.click(b); }); await settle(40); return true; };
-const type = async (testid: string, value: string) => { const el = document.querySelector(`input[data-testid^="${testid}"], [data-testid^="${testid}"] input`) as HTMLInputElement | null; if (!el) { say(`type ${testid}: there is no such box`); return false; } if (el.disabled || el.readOnly) { say(`type ${testid}: the box is off`); return false; } await act(async () => { fireEvent.change(el, { target: { value } }); }); await settle(); return true; };
+const type = async (testid: string, value: string) => { const el = document.querySelector(`input[data-testid^="${testid}"], [data-testid^="${testid}"] input`) as HTMLInputElement | null; if (!el) { say(`type ${testid}: there is no such box`); return false; } if (el.disabled || el.readOnly) { say(`type ${testid}: the box is off`); return false; } await act(async () => { fireEvent.input(el, { target: { value } }); }); await settle(); say(`typed ${value} into ${el.getAttribute("data-testid")}: the box now reads "${(document.querySelector(`[data-testid="${el.getAttribute("data-testid")}"]`) as HTMLInputElement | null)?.value}"`); return true; };
 
 it.skipIf(!ON)("a market with a closing date, from its launch to after the date", async () => {
   writeFileSync(OUT, "");
@@ -80,8 +80,10 @@ it.skipIf(!ON)("a market with a closing date, from its launch to after the date"
   /** a node: the wallet that asks signs its own simulation (a node checks no signature there) */
   const simulate = async (tx: VersionedTransaction, o?: { accounts?: { addresses: string[] } }) => {
     const me = people.find((k) => h.who && k.publicKey.equals(h.who.publicKey)) ?? creator;
-    const t = new Transaction({ feePayer: me.publicKey, recentBlockhash: w.svm.latestBlockhash() }).add(...Transaction.populate(tx.message as never, []).instructions); t.sign(me);
-    const r = w.svm.simulateTransaction(getTransactionDecoder().decode(t.serialize()) as never) as Any, ok = typeof r.postAccounts === "function";
+    const t = new Transaction({ feePayer: me.publicKey, recentBlockhash: w.svm.latestBlockhash() }).add(...Transaction.populate(tx.message as never, []).instructions);
+    (w.svm as Any).withSigverify(false);
+    const r = w.svm.simulateTransaction(getTransactionDecoder().decode(t.serialize({ requireAllSignatures: false, verifySignatures: false })) as never) as Any, ok = typeof r.postAccounts === "function";
+    (w.svm as Any).withSigverify(true);
     if (!ok) { const text = String(r.toString?.() ?? r), m = /InstructionError\((\d+), Custom\((\d+)\)\)/.exec(text) ?? /index: (\d+), err: Custom\((\d+)\)/.exec(text); return { value: { err: m ? { InstructionError: [Number(m[1]), { Custom: Number(m[2]) }] } : text.slice(0, 200), logs: [] } }; }
     const after = r.postAccounts() as { address: string; data: Uint8Array }[];
     return { value: { err: null, logs: [], accounts: o?.accounts?.addresses.map((k) => { const a = after.find((y) => y.address === k); return a ? { data: [Buffer.from(a.data).toString("base64"), "base64"] } : null; }) } };
@@ -120,7 +122,7 @@ it.skipIf(!ON)("a market with a closing date, from its launch to after the date"
   };
   const tradePage = async (label: string, me: Keypair, seen?: Any) => {
     h.who = who(me); h.balance = usdc(me); const m = seen ?? (await item(me));
-    const lock = closingOf(m); say(`${label} LIST: group=${marketGroup(m)} blocked="${openBlockLine(m) ?? ""}" closing="${lock ? closingLine(lock) : ""}"`);
+    const lv = lockViews as Any, lock = lv.closingOf?.(m); say(`${label} LIST: group=${marketGroup(m)} blocked="${openBlockLine(m) ?? ""}" closing="${lock ? lv.closingLine(lock) : lv.closingOf ? "" : "(this build has no closing line)"}"`);
     await show(<Trade it={{ ...m, bySeat: true }} me={me} />); shows(label); return m;
   };
   const errors = () => say(`page error: "${lmRef?.actionError ?? ""}" page status: "${lmRef?.status ?? ""}" ticket status: ${show_(deskRef?.status ?? null)}`);
@@ -148,7 +150,7 @@ it.skipIf(!ON)("a market with a closing date, from its launch to after the date"
   const enters = async (me: Keypair, money: bigint, qty: bigint, buys: boolean) => {
     const key = Keypair.generate(); h.keys.set(me.publicKey.toBase58(), { publicKey: key.publicKey, sign: async (m: Uint8Array) => nacl.sign.detached(m, key.secretKey) });
     h.who = who(me);
-    const plan = await planEnter({ ctx: c, pool, wallet: me.publicKey, key: key.publicKey, amount: money } as Any), d = h.send(plan.instructions, plan.signers); if (!d.ok) throw new Error(`deposit refused ${d.code}`); invalidateReads(); post();
+    const plan = await planEnter({ ctx: c, pool, wallet: me.publicKey, key: key.publicKey, amount: money } as Any), d = h.send(plan.instructions, plan.signers); if (!d.ok) throw new Error(`deposit refused ${d.code} :: ${String(d.logs).replace(/\s+/g, " ").slice(0, 900)}`); invalidateReads(); post();
     const v = (await po.readSeat(conn, pool, me.publicKey))!, o = { seat: v.address, seq: v.seq, qty, worst: buys ? desk.price * 2n : desk.price / 2n, buys, reduceOnly: false, madeSlot: w.slot as bigint, lastSlot: (w.slot as bigint) + 40n }, bytes = po.orderMessage(o);
     const r = desk.fill({ order: bytes.toString("base64"), sig: Buffer.from(nacl.sign.detached(bytes, key.secretKey)).toString("base64"), key: key.publicKey.toBase58(), portfolio: v.portfolio.toBase58() }); invalidateReads(); say(`order: ${r.ok ? "filled" : `refused ${r.code}`}`);
   };
