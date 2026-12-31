@@ -479,6 +479,7 @@ theorem userPool_ok {m : Ptr} {dex payer : AccountView} {lpAuth : Ptr} {s t : Sv
     exact ⟨r, fun _ => ⟨by simpa using e, good⟩⟩
 
 instance (a : AccountView) : SvmPeel.PureOp (requireFunded a) := by unfold requireFunded; infer_instance
+instance (p : Ptr) : SvmPeel.PureOp (OldKernels.pubkeyIsZero p) := by unfold OldKernels.pubkeyIsZero; infer_instance
 instance (a b : UInt64) : SvmPeel.PureOp (userSpread a b) := by unfold userSpread; infer_instance
 
 /-- Account `b` is the one after `a` in the accounts of the instruction, as they stand in `s`. -/
@@ -559,7 +560,7 @@ theorem born_locked {input : Ptr} {s t : SvmState} (h : handleInit input s = .ok
   have e := cfgOf_nat hhi
   have b : (cfgOf input).toNat + 472 ≤ 2 ^ 64 := by omega
   unfold handleInit at h
-  obtain ⟨⟨n, rcfg, ix, progId⟩, h0, h⟩ := SvmPeel.bind_pureM_ok h
+  have h2 := SvmPeel.bind_pureM_ok h; clear h; obtain ⟨⟨n, rcfg, ix, progId⟩, h0, h⟩ := h2
   have er : rcfg = Input.firstAccount input := (parse_ok h0).2
   try dsimp only at h
   subst er
@@ -586,7 +587,6 @@ theorem born_locked {input : Ptr} {s t : SvmState} (h : handleInit input s = .ok
   repeat first
     | with_reducible (have h2 := SvmPeel.bind_pureM_ok h; clear h; obtain ⟨_, -, h⟩ := h2)
     | dsimp only at h
-  trace_state
   have h2 := (bind_ok_iff ..).mp h; clear h; obtain ⟨⟨⟩, v3, r4, h⟩ := h2
   obtain ⟨e4, one⟩ := userPool_ok r4
   subst e4
@@ -609,14 +609,19 @@ theorem born_locked {input : Ptr} {s t : SvmState} (h : handleInit input s = .ok
     · rw [no q] at user; exact absurd user q
   clear r1 r2 r3 r4 r5 r6 one
   try dsimp only at h
-  generalize hk : initReportKey = keyF at h ⊢
+  unfold cfgOf
+  generalize initReportKey = keyF at h ⊢
   iterate 12 with_reducible (have h2 := (bind_ok_iff ..).mp h; clear h; obtain ⟨⟨⟩, _, _, h⟩ := h2)
-  trace_state
   have h2 := (bind_ok_iff ..).mp h; clear h; obtain ⟨⟨⟩, u7, a2, h⟩ := h2
-  refine ⟨_, _, _, u7, ?_, a2, _, _, _, _, _, _, _, _, _, _, _, _, _, _, h⟩
+  trace_state
+  have rest : ∃ lam kink util spread launch lTier t0 t1 t2 l1 l2 l3 ep pad, initRest ix (AccountView.dataPtr mkt) (AccountView.dataPtr (Input.firstAccount input)) lam kink util spread launch lTier t0 t1 t2 l1 l2 l3 ep now pad u7 = .ok () t :=
+    ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, by unfold initRest; exact h⟩
+  clear h
+  refine ⟨_, _, _, u7, ?_, a2, rest⟩
   unfold initHead
   repeat with_reducible first
     | assumption
+    | exact (bind_ok_iff ..).mpr ⟨(), _, by assumption, by assumption⟩
     | refine (bind_ok_iff ..).mpr ⟨(), _, by assumption, ?_⟩
 
 /-! ### 4. Nobody opens after the end -/

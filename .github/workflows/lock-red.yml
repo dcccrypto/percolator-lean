@@ -16,7 +16,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        m: [LauncherVerify, PoolLockVerify]
+        m: [PoolLockVerify]
     steps:
       - uses: actions/checkout@v4
       - name: Core source

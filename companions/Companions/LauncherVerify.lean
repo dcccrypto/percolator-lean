@@ -571,7 +571,6 @@ theorem distribute_pays_the_buffer {input : Ptr} {s t : SvmState} (h : handleDis
       obtain ⟨⟨⟩, u2, h2, h⟩ := (bind_ok_iff _ _ _ _ _).mp h
       obtain ⟨⟨⟩, u3, h3, h⟩ := (bind_ok_iff _ _ _ _ _).mp h
       exact ⟨of_decide_eq_true pos, _, u1, u2, u3, h1, h2, h3, h⟩
-    trace_state
     rcases ite_run h with ⟨z, h⟩ | ⟨z, h⟩
     · rw [ite_eq_left z]
       refine ⟨mkt, s1, rfl, fin mkt s1 ?_⟩
