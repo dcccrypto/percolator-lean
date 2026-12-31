@@ -87,7 +87,7 @@ Units of the whole transaction, the smallest of 12 pools (`e2e/rw/creator-lock-c
 
 | | before | with the lock |
 |---|---|---|
-| op 0 (once for a market) | 14,630 | 14,750 (+120) |
+| op 0 (once for a market) | 14,630 | 14,761 (+131) |
 | fill that opens | 16,047 | 16,261 (+214) |
 | fill that makes a position larger | 19,564 | 19,778 (+214) |
 | fill that closes | 17,286 | 17,286 |

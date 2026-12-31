@@ -10,8 +10,8 @@ One update of five programs: #128 (Core, InsuranceModule), #129 (Launcher), #132
 | `percolator.so` | 244,752 | 244,824 | 72 |
 | `insurance_module.so` | 46,640 | 46,864 | 224 |
 | `launcher.so` | 72,328 | 72,208 | shorter, nothing to do |
-| `feed_relay.so` | 73,864 | 74,464 | 600 |
-| `risk_controller.so` | 188,152 | 193,272 | 5,120 |
+| `feed_relay.so` | 73,864 | 74,592 | 728 |
+| `risk_controller.so` | 188,152 | 193,416 | 5,264 |
 
 2. **Fees.** Pay out (`Distribute`) every market with fees and stakers that runs or winds down. **Not the resolved ones:** the old Launcher sends their stakers' 16 % to the creator, for good. Our helper (`src/lean/saver/helper.ts` of the keeper) pays every market and has no switch for these: stop the whole process before step 1 and start it again after step 3. No pool and no seat needs it in that hour (the saver goes on); wishes to close that were asked for on the chain wait, or anybody sends op 16.
 3. **Launches off, before step 1.** Close "create a market" in the app and open it when step 5 is checked: a pool that is made before step 5 can never be locked.
