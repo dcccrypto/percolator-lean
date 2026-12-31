@@ -55,8 +55,8 @@ const bytes = (k) => { try { return bs58.decode(String(k)).length; } catch { ret
 const said = (sig) => { const h = heard.get(sig); return h && { at: hashSlot, s: { slot: h.slot, confirmations: null, err: h.err, status: h.err ? { Err: h.err } : { Ok: null }, confirmationStatus: "confirmed" } }; };
 const statusOf = (sig) => { const h = said(sig); if (h) return Promise.resolve(h); return new Promise((ok, no) => { const v = open.get(sig) ?? []; v.push([ok, no]); open.set(sig, v); askTimer ??= setTimeout(question, Math.max(0, askedAt + 400 - now())); }); };
 async function question() {
-  askTimer = null; askedAt = now(); const some = [...open].slice(0, 255); some.forEach(([k]) => open.delete(k)); if (open.size) askTimer = setTimeout(question, 400); if (!some.length) return; st.asked++;
-  try { const j = JSON.parse(await up(JSON.stringify({ jsonrpc: "2.0", id: 1, method: "getSignatureStatuses", params: [[...some.map(([k]) => k), bs58.encode(randomBytes(64))]] }), 0, 2)); if (!Array.isArray(j.result?.value)) throw new Error(j.error?.message ?? "no result"); some.forEach(([k, v], i) => { const s = j.result.value[i] ?? null; posts.status(k, s); v.forEach(([ok]) => ok({ at: j.result.context?.slot ?? 0, s })); }); }
+  askTimer = null; const at = (askedAt = now()), some = [...open].slice(0, 255); some.forEach(([k]) => open.delete(k)); if (open.size) askTimer = setTimeout(question, 400); if (!some.length) return; st.asked++;
+  try { const j = JSON.parse(await up(JSON.stringify({ jsonrpc: "2.0", id: 1, method: "getSignatureStatuses", params: [[...some.map(([k]) => k), bs58.encode(randomBytes(64))]] }), 0, 2)); if (!Array.isArray(j.result?.value)) throw new Error(j.error?.message ?? "no result"); some.forEach(([k, v], i) => { const s = j.result.value[i] ?? null; posts.status(k, s, at); v.forEach(([ok]) => ok({ at: j.result.context?.slot ?? 0, s })); }); }
   catch (e) { some.forEach(([, v]) => v.forEach(([, no]) => no(e))); }
 }
 setInterval(() => posts.question().forEach((k) => statusOf(k).catch(() => {})), 100);
