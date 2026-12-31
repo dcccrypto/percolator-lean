@@ -38,6 +38,7 @@ const people = (when: string, o: { locked?: boolean } = {}) => { const t = Date.
 let last: any;
 const prices = spawn("node", [process.argv[1]], { env: { ...process.env, PUSH: c.p.src.key.toBase58() }, stdio: ["ignore", fs.openSync(`${OUT}/prices.log`, "w"), "inherit"] });
 try {
+  /* a validator takes 6,960 lamports a byte for an account, devnet 2,575: the key of the copy gets that much more */ W.lamports(new PublicKey(AUTH), 10_500_000_000);
   people("before");
   // ------------------------------------------------ wrong on purpose, before anything is written
   const b0 = bytes(); good("LOOK", "look"); good("DRY", "dry"); stops("NO-WORD", "step 1", /wants WORD=yes/, { WORD: "" }); stops("NO-KEY", "ready", /KEY names no file/, { KEY: "/no/such" }); stops("OTHER-KEY", "ready", /not the upgrade key/, { KEY: `${COPY}/keys/poor.json` }); stops("NO-BUFFERS", "step 1", /buffer new-percolator is missing/); stops("OUT-OF-ORDER", "step 3", /step 1 is not done/); stops("NOTHING-TO-TAKE-BACK", "back 0", /no way back/);
