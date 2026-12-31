@@ -1,6 +1,6 @@
 /**
  * Which call goes to the node next. The relay has CAP calls a second for everything, and this is the one place that gives them out.
- * Order: a fill's first post (closes before openings, and within each the seat that has had the fewest in the last ten seconds, so that nobody fills the line for the others); then in turns a fill that the node has lost, or another try of an order, and reads and questions; then repeats, and those only while RESERVE calls are left for first posts. Reads get one in four at least, while any wait.
+ * Order: a fill's first post (closes before openings, and within each the seat that has had the fewest in the last ten seconds, so that nobody fills the line for the others); then in turns a fill that the node has lost, or another try of an order, and reads and questions; then repeats, and those only while RESERVE calls are left for first posts. One first post in four gives way to a try of an order that other keys signed, if one waits. Reads get one in four at least, while any wait.
  * A fill is repeated from AGAIN ms after its post, each EVERY ms, until it is known as confirmed or the servers have stopped handing it over. No word of it counts as "not confirmed".
  * The relay believes nobody: a fill is kept under all its bytes, not under its name (its first signature), so nobody's broken copy stands for the whole one, and what carries a wrong signature is not kept at all.
  * No clock and no socket in here: `now` comes from outside, and `next()` says what to send.
@@ -82,7 +82,7 @@ export class Posts {
     /* a node that is slow to answer (half of the places are taken) may well have the lost one: then the reads that first posts wait for go before it */
     if (this.reads.length && (first ? this.turn % 4 === 3 : !lost || this.turn % 2 === 1 || this.owed.size >= OWED / 2)) { this.turn++; this.oneRead().ok(); return { read: true }; }
     const go = (x, why) => { this.turn++; x.sent++; x.last = t; x.sentAt ??= t; x.lost = !!x.missing; x.failed = undefined; this.n[why]++; return { fill: x, why }; };
-    /* one first post in four gives way to such a fill that has not gone yet: whoever signs with a server can make its fill look like another try (his own transaction with the order's number, handed over before it), and behind every first post it might never go */
+    /* one first post in four gives way to such fills (all of them together) that have not gone yet: whoever signs with a server can make its fill look like another try (his own transaction with the order's number, handed over before it), and behind every first post it might never go */
     if (first && other && this.ahead++ % 4 === 3) return go(other, "lost");
     if (first) { if (first.seat) for (const k of first.by) this.seats.set(first.seat + k, [...(this.seats.get(first.seat + k) ?? []), t]); return go(first, "first"); } if (lost) return go(lost, "lost"); if (again && this.room > RESERVE) return go(again, "again");
   }

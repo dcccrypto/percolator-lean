@@ -35,7 +35,7 @@ export type Money = { cash: bigint; held: string; few: bigint };
 export function moneyIn(f: Pick<Portfolio, "capital" | "totalLockedMm"> & { legs: Pick<Portfolio["legs"][number], "side" | "marketId" | "rawBasis" | "entryK" | "posPnl">[] }): Money {
   const open = f.legs.filter((l) => l.side !== 0); return { cash: f.legs.reduce((n, l) => n + l.posPnl, f.capital + f.totalLockedMm) - open.reduce((n, l) => n + (l.rawBasis * l.entryK) / PNL_DEN, 0n), held: open.map((l) => `${l.marketId}/${l.side}/${l.rawBasis}`).join(), few: 25n * BigInt(open.length) };
 }
-/** a read did not find the seat (`fresh`): so often in a row. Two that fall in one moment say one thing, for a node that errs errs for a moment, and the reads of a seat alone and of all that a fill needs can leave together */
+/** a read did not find the seat (`fresh`): so often in a row. Two answers within half a second say one thing, for a node that errs errs for a moment, and the reads of a seat alone and of all that a fill needs can leave together */
 export const missed = (y: { gone?: number; missed?: number }, now: number) => { if (!y.gone || now - (y.missed ?? 0) >= 500) { y.gone = (y.gone ?? 0) + 1; y.missed = now; } return y.gone; };
 /** has money gone since? With another position by now (the pool, or a wish on chain, has closed some of it) that can not be said */
 export const gone = (had: Money, x: Money | undefined) => !!x && x.held === had.held && x.cash + had.few + x.few < had.cash;
@@ -198,7 +198,7 @@ export class Spoilt {
 }
 /**
  * Refused openings cost the servers' keys, and whoever sends them pays a quarter of that. So a market has so many a day (`day`), at most `most` at once; what is on its way holds one until it is known what became of it. There is no debt: when they are
- * used up, the next one comes after 86400 / `day` seconds. One seat may use `EACH` of them a day by its own doing. A seat that has earned it (five fills, and ten for each refusal) does not wait for the others'.
+ * used up, the next one comes after 86400 / `day` seconds. A seat that has not earned its place stops for a day after its `EACH`th refusal of a kind that it could have caused. One that has earned it (five filled openings, and ten for each such refusal) does not wait for the others'.
  */
 /** Was a refused opening the seat's own doing, for its allowance of the day? Not when the number is used because a fill of the same order has gone through: both servers send, and the second one is refused */
 export const ownRefusal = (code: number, filled: boolean): boolean => { const w = REFUSED[code]?.whose; return w === "seat" || (w === "look" && !(filled && code === 1045)); };
@@ -312,7 +312,7 @@ export type Words = { seen: bigint; cap: bigint };
 /** the next slots may take so much longer than the last ones (30 Dec 2026, 8 min of mainnet: 99 of 100 times less than 1.2, 1.39 at most) */ export const STRETCH = 1.25;
 /**
  * The slot that stands for "seen" in a fill whose price was made at `at` and which may land until `land` ms after that. The program refuses a fill later than FRESH_SLOTS after that slot (1046), so it is counted back from the last slot in
- * which the fill may land: slots of 600 ms make the time no longer, and nobody's promise is needed. Never a slot that has not come. undefined: it can not land in time, or nobody knows how long a slot takes
+ * which the fill may land: slots measured at 600 ms make the time no longer, and nobody's promise is needed. Never a slot that has not come. undefined: it can not land in time, or nobody knows how long a slot takes
  */
 export function seenFor(at: number, land: number, now: number, slot: bigint, slotMs: number | undefined): bigint | undefined {
   if (!slotMs || !Number.isFinite(at)) return; const left = Math.floor((at + land - now) / (slotMs * STRETCH)); if (left < 2) return; const seen = slot + BigInt(left) - ord.FRESH_SLOTS; return seen < slot ? seen : slot;
@@ -334,7 +334,7 @@ export function terms(o: ord.Order, mine: Words, other: Words, slot: bigint, /**
 }
 /** how far the prices of two servers may be apart (bps): what our pusher sets say (`bandBps`), and the program refuses more */
 export const SERVER_GAP = 50n;
-/** `landMs` in the market's line. What is no time lets nothing land */ export const landOf = (x: { landMs?: unknown }): number | undefined => (x.landMs === undefined ? undefined : Number.isFinite(x.landMs) && (x.landMs as number) > 0 ? (x.landMs as number) : 0);
+/** `landMs` in the market's line. What is no time lets no opening land */ export const landOf = (x: { landMs?: unknown }): number | undefined => (x.landMs === undefined ? undefined : Number.isFinite(x.landMs) && (x.landMs as number) > 0 ? (x.landMs as number) : 0);
 /** `closeGapBps` in the market's line: what the chain's own set allows. In a fast minute two honest prices are farther apart than an opening may have, and the robots go on with theirs: whoever wants out must not wait for that. The program takes the price that is worse for the seat */
 export const closeGapOf = (x: { closeGapBps?: unknown }): bigint | undefined => (Number.isInteger(x.closeGapBps) && (x.closeGapBps as number) > 0 && (x.closeGapBps as number) <= 1000 ? BigInt(x.closeGapBps as number) : undefined);
 /** `pos`: contracts that the seat holds now (long > 0) */
