@@ -30,7 +30,7 @@ for (const buys of [true, false]) { const r = W.fast(W.sit(p, 50_000n * U), { bu
 /** the seats of this scene */ const here: any[] = [], sit_ = W.sit.bind(W); W.sit = (...a: any[]) => { const s = sit_(...a); here.push(s); return s; };
 /** RELAY=orders-relay/relay.mjs: the servers ask and post through the relay, as they do where they run; without it they speak to the node */ const VIA = process.env.RELAY ?? "";
 const PUSH: Keypair[] = W.pushers.slice(0, 3), keys = PUSH.map((k) => k.publicKey); for (const k of PUSH) W.lamports(k.publicKey, 1e13);
-const port = 21_000 + Math.floor(Math.random() * 20_000), dir = fs.mkdtempSync(path.join(os.tmpdir(), "orders-servers-")), kids: ChildProcess[] = [];
+const port = 21_000 + Math.floor(Math.random() * 11_000) /* Linux gives its own ports from 32,768 on to whoever calls out */, dir = fs.mkdtempSync(path.join(os.tmpdir(), "orders-servers-")), kids: ChildProcess[] = [];
 
 // ---- the chain ----
 const acct = (k: string) => { const a = W.get(new PublicKey(k)); return a && { lamports: Number(a.lamports), data: [a.data.toString("base64"), "base64"], owner: b58(a.owner), executable: false, rentEpoch: 0, space: a.data.length }; };
