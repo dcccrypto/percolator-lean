@@ -15,6 +15,8 @@ import Companions.UserMarketVerify
 import Companions.OpenGateVerify
 import Companions.PoolOrders
 import Companions.PoolOrdersVerify
+import Companions.PoolLock
+import Companions.PoolLockVerify
 import Companions.RiskControllerCapitalV8Refine
 import Companions.LongTailVault
 import Companions.BufferTranche

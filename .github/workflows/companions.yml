@@ -152,9 +152,10 @@ jobs:
           M=$(sed -n 's/^import //p' Companions.lean)
           if [ "$CUSTODY" = true ]; then [ -f Companions/BufferTrancheLink.lean ] && M="$M Companions.BufferTrancheLink"
           else M=$(echo "$M" | grep -vE 'PositionCustody|BufferTranche'); fi
-          lake build $M 2>&1 | tee /tmp/proofs.log | grep -vE '^(info|ℹ)' | tail -40
+          lake build $M 2>&1 | tee /tmp/proofs.log | grep -vE '^(info|ℹ)' | tail -40 || { echo '== errors'; grep -A25 '^error' /tmp/proofs.log | head -150; exit 1; }
           if grep -n "declaration uses .sorry." /tmp/proofs.log; then echo "FAIL: sorry"; exit 1; fi
           lake env lean --run ci/axioms-rw.lean $M
+          lake env lean --run ci/check-lock-doors.lean
       - name: Native runs of the relay handlers, the vault's relay check and the record layout the RiskController reads
         working-directory: companions
         run: |
@@ -205,8 +206,8 @@ jobs:
     timeout-minutes: 180
     strategy:
       fail-fast: false
-      matrix:   # every suite is in one part; together they are the list of before
-        part: [programs, orders, waits, servers-0, servers-1, servers-three, random, page-1, page-2, page-3, page-4, page-5, page-6, page-7, page-8, page-9]
+      matrix:   # every suite is in one part; together they are the list of before and the suites of the lock
+        part: [programs, orders, lock, waits, servers-0, servers-1, servers-three, random, page-1, page-2, page-3, page-4, page-5, page-6, page-7, page-8, page-9]
     steps:
       - uses: actions/checkout@v4
       - name: Core source
@@ -257,6 +258,10 @@ jobs:
         run: |
           case $SUITE in orders) S="closed-dex orders";; waits) S="closed-waits closed-cuts closed-rounds orders-funding orders-pays";; servers-three) S="orders-servers"; export THREE=1;; servers-*) S="orders-servers"; export PART=${SUITE#servers-}/2;; random) S="orders-fuzz orders-book orders-attack";; esac
           CORE_SO=$GITHUB_WORKSPACE/$PIN/build/percolator.so e2e/rw/run.sh $S > /tmp/ord.log 2>&1 && r=0 || r=$?; grep -E "^FAIL|^NUM|ok / " /tmp/ord.log | cut -c1-400 | tail -40; exit $r
+      - name: The creator's lock (docs/creator-lock.md), its parts side by side
+        if: ${{ !cancelled() && matrix.part == 'lock' }}
+        working-directory: companions
+        run: CORE_SO=$GITHUB_WORKSPACE/$PIN/build/percolator.so J=4 e2e/rw/creator-lock.sh > /tmp/lock.log 2>&1 && r=0 || r=$?; CORE_SO=$GITHUB_WORKSPACE/$PIN/build/percolator.so e2e/rw/run.sh creator-lock-cu >> /tmp/lock.log 2>&1 || r=1; CORE_SO=$GITHUB_WORKSPACE/$PIN/build/percolator.so e2e/rw/run.sh creator-lock-ways creator-lock-seats >> /tmp/lock.log 2>&1 || r=1; CORE_SO=$GITHUB_WORKSPACE/$PIN/build/percolator.so e2e/rw/creator-lock-old.sh >> /tmp/lock.log 2>&1 || r=1; cp /tmp/creator-lock-parts/*.log /tmp/; cat /tmp/lock.log; exit $r
       - name: The numbers of docs/closed-dex.md
         if: ${{ !cancelled() && startsWith(matrix.part, 'page') }}
         working-directory: companions

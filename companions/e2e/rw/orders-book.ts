@@ -23,6 +23,7 @@ let bad = 0; const n: Record<string, number> = {}, did = (k: string) => { n[k] =
 
 function run(i: number) {
   let px = big(Math.exp(Math.log(20_000) + rnd() * Math.log(50_000))); const start = big(300 * Math.exp(rnd() * Math.log(700))) * U, W = new OrderWorld(), p: GPool = W.user(start, { fundingCfg: 0n }, {}, px, 100_000_000n * U), lp = p.l.creator;
+  W.beforeLock(p.rcfg); // the creator takes money out of a running market here: creator-lock.ts has the pools of today
   const seats: Seat[] = Array.from({ length: 3 }, () => W.sit(p, 1_000_000n * U)), log: string[] = [], say = (x: string) => log.push(`${W.slot} ${x}`), fail = (why: string) => { if (bad++ < 4) console.log(`FAIL seed ${SEED} run ${i} slot ${W.slot}: ${why}\n  ${log.slice(-14).join("\n  ")}`); };
   const word = (o: number) => W.data(p.rcfg).readBigUInt64LE(o), pos = () => W.size(p, { pfl: p.lp }), alive = () => core.parseMarket(W.data(p.l.market.publicKey)).status === 0;
   /** A: what this step may have stored */

@@ -11,6 +11,7 @@ After every step it compares the money with these rules to the unit; the way out
 | **The buffer** | Stakes, only while the market is active. The 16 % of a payout, if the pool has 2,000 shares. Gifts, by anybody, at any time. | A debt that a broke account cannot pay (never after the resolve). The stakers' withdrawals. | Nobody. Core asks neither for the status nor for the price. |
 
 The 16 % go to the creator's side instead **when the pool has fewer than 2,000 shares at that moment**: no pool, no stake yet, or everybody has left.
+One exception: somebody gave the buffer $0.001 or more **before the first stake**. Then 2,000 shares or more are locked, and after everybody has left the 16 % still go into the buffer, where they cover losses and otherwise belong to nobody. A stranger can do that to a market without stakes for $0.002 (row BE8; with the line at 20,000 shares it took $0.02). After a gift of $0.001 one dollar staked before the fees come gets 99.8 % of them back. A launch that makes the first stake itself leaves no room for it.
 
 ## A staker: from every state there is a way out
 
@@ -35,7 +36,7 @@ Pay out first (`Distribute`; 909 means that nothing waits, and is no obstacle). 
 | A part of fees that waited while others had the stakes | Whoever stakes just before a payout gets their shares' part of it, asks at once and leaves after the wait. Those who were in before get that much less. The more often `Distribute` is called, the less there is to take (`launcher-known-limits.md`, 8a). | known limit |
 | What the limit held back from the last one, if they leave **before** the resolve | Theirs. They were told, and could cancel and ask again. As long as the market runs it still covers losses. | known limit |
 | Fees that nobody paid out before the last one left | The last one's 16 %; they go to the creator's side. | the app has to pay out in front (`buffer-end.md`) |
-| Gifts to a buffer without stakes | The giver's. | known limit |
+| Gifts to a buffer without stakes | The giver's; and from $0.001 on, once somebody has staked, the creator's 16 % as soon as nobody has a stake any more (BE8). | known limit |
 | The rent of the market account, as much as was paid in (0.0038 SOL with `core2/create.ts`), if the buffer keeps one unit or more | The creator's. That is so after every stake, and after any gift. | known limit |
 
 ## Cases that were open

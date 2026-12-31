@@ -47,6 +47,7 @@ the price has run from the mark; Core refuses it then (130). Closes pay neither.
 | an opening: open interest of the market within the cap that the servers name and, on our own feeds, within the feed's own `capUsd` (`LowerCap` counts at once) | 1051 |
 | no close is asked on chain | 1042 |
 | the pool's own limits: size (on user markets by the loss book, below), leverage, lock | 1024, 1025, 1035 |
+| an opening: the pool's end has not come ([creator-lock.md](creator-lock.md)) | 1057 |
 
 ## Whoever can move the price
 The price of a thin token follows whoever pays for it, and to the program a push looks like any other move. In review rw-programs-1224-r3 a script lifted a price by 25 % and let it fall
@@ -146,7 +147,7 @@ The pools lost nothing by it, no mark went more than 0.9 % in a slot, and the ke
 | 12, closes a seat that owes more than it has | takes contracts from the pool, up to all of them; the same if the pool itself owed more than it has | the pool holds less than at the last look: the mark waits |
 | 13, clears units that are worth no contract | takes the units away; the market can then be empty, and an empty market's mark is free | the same, and `Crank` asks for the pool in an empty market too, once it has had positions |
 | 15, takes over a position under Core's margin | nothing: in a closed dex no wallet has an account to do it with | - |
-| 4, a new price | our relay alone sends it. The move of the mark is what the book counts. **Funding is not in the book:** at most 1 % of the position in eight hours by the market's terms, 0.05 % in our app | known, see below |
+| 4, a new price | our relay alone sends it. The move of the mark is what the book counts. **Funding is not in the book:** at most 0.05 % of the position in eight hours in a user's market (the relay takes no more since the first update; one from before may have up to 1 %) | known, see below |
 | 10, settles | moves a gain or a loss into the pool's money; the sum stays | - |
 | 6, pays money in | the pool has more | not counted, else money could hide a loss |
 | 14, 16, 17 | the market is over | no openings, no moves any more |
@@ -273,9 +274,10 @@ leaves with one side at the top and lets the price turn: 16.8 %, with a keeper o
 tokens openings were mostly closed 22 % of the time.
 Not covered: an attack that goes on for days takes a tenth a day until somebody sets the feed's cap to 0; pools on public feeds have no book, so the registrar must take only coins there that are too large to be moved.
 **Funding does not enter the book.** Who just holds the larger side pays it, to the pool. But it can be turned: with a position of 8,000 against a pool of 50,000, eight round trips of 4,000 on the other side
-($352 in spread and fees) made the pool pay the seat from then on, with the price standing still: $12 a day at the limit of the app's markets (5 per 10,000 in 8 hours), $91 a day at the highest limit that the relay takes for
-a user's market (100). `orders-funding.ts`. The most that a limit allows, on the value of the pool's own position, is 0.15 % a day at 5 and 3 % at 100: with a fifth of its money in a position 0.03 % or 0.6 % of the pool a day,
-with a half 0.075 % or 1.5 %. The creator of the market chooses the limit, and it is the creator's own pool.
+($352 in spread and fees) made the pool pay the seat from then on, with the price standing still: $12 a day at the highest limit that the relay takes for a user's market (5 per 10,000 in 8 hours; until
+30 Dec it took 100, and any base rate: $91 a day). `orders-funding.ts`. The most that a limit allows, on the value of the pool's own position, is 0.15 % a day at 5 and 3 % at 100: with a fifth of its money in a position 0.03 % or 0.6 % of the pool a day,
+with a half 0.075 % or 1.5 %. Those numbers are for a premium that never fades, as in 92 of the markets on devnet on 30 Dec. A new
+market of a user that has funding must have a decay of 1 to 3,600 slots: without new trades, with their spread and fees, at most 37 % of the premium is left after that time if prices keep coming, and it goes on to nothing.
 
 The cap counts all open interest of the market, but binds every opening: in a closed dex there is no other way to a position than this program. On a public feed's market in an open dex two users can trade with each other in Core and do not
 pass this program. What binds them is Core's `maxOi`, in contracts, fixed when the market is made: set it to about the cap at the first price.
@@ -305,7 +307,7 @@ order clears them. Units of a seat go with Core Op 13 and then op 6, which anybo
 
 ## A seat whose margin is too small
 Core leaves a position under its maintenance margin to somebody who takes it over with their own money, one at a time. A seat does not need anybody: the other side is the pool, and this program
-signs for both. Op 22 `CloseUnder` (anybody) takes a list of up to 8 seats, 7 in a transaction without a lookup table, about 10,500 CU each, no Refresh before it. For each seat:
+signs for both. (From the end of a pool that its creator has given notice for, op 22 closes every seat that the pool can take over while mark and source are within 1 %, not only the thin ones, and without the fee: [creator-lock.md](creator-lock.md).) Op 22 `CloseUnder` (anybody) takes a list of up to 8 seats, 7 in a transaction without a lookup table, about 10,500 CU each, no Refresh before it. For each seat:
 
 1. Money and gains, booked or not, reach the line at the mark, or would with the gain up to the source's price now: **left out, without an error**, so a gift to one seat does not protect the others,
    and nobody loses a position for a price that is over. On a user's market the source's price counts only while the seat has the maintenance margin at the mark. The line is the maintenance margin; on a user's market a quarter of the way from there to the opening margin (12.5 % with 10 and 20), about 34 slots

@@ -59,6 +59,8 @@ And the Launcher's line alone would have been worse than nothing: Core refused m
 
 ## Markets that are running when the update comes
 
+**The whole update, with the relay, the controller and the room that the program accounts need (`solana program extend`, for Core and InsuranceModule too): `update-1.md`.**
+
 No account changes its size or layout, so nothing has to be migrated and no market has to stop.
 
 1. Before: pay out (`Distribute`) every market with fees that is **running or winding down and whose pool has 20,000 shares or more**. **Not the resolved ones, and none with 2,000 to 19,999 shares**: the old Launcher sends their stakers' part to the creator. They wait for step 3.

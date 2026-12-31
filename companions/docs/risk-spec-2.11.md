@@ -22,7 +22,7 @@ not stay as they were: `Drain` traded between two portfolios of one owner, which
 | cfg at a keypair | cfg = `PDA["plrk", market, creator]`: one controller per market and creator |
 
 **InitRisk only once.** Op 8 makes the account in steps that anybody may send and nobody can spoil: lamports first (a transfer), Allocate, Assign.
-InitRisk then needs the creator's signature, his right to the market's reward (1039, section 2.12) and an empty cfg. A second one fails.
+The pool of a user's market is born locked ([creator-lock.md](creator-lock.md)). InitRisk then needs the creator's signature, his right to the market's reward (1039, section 2.12) and an empty cfg. A second one fails.
 
 **What can still refuse a close.** Only Core: the holder's or the LP's loss is larger than their money, or the LP must take contracts over and
 lacks the initial margin or a young price for them. The lock is sized so that the second does not happen while the mark stays inside the band.
