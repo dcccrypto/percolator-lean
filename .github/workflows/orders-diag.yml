@@ -1,0 +1,42 @@
+# Which of the failing scenes fail, with what the servers said; #142's server beside the live one. Throwaway.
+name: orders-diag
+on:
+  push:
+    branches: ['rw/orders-stock-diag']
+permissions:
+  contents: read
+  actions: read
+env:
+  ELF_RUN: '52834727395'
+jobs:
+  rows:
+    strategy:
+      fail-fast: false
+      max-parallel: 6
+      matrix:
+        server: [head, db2877d567a07184696929c1bbbd5250199a4718]
+        relay: [none, relay]
+        try: [1, 2]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    name: ${{ matrix.server == 'head' && 'head' || 'live' }} ${{ matrix.relay }} ${{ matrix.try }}
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: companions/package-lock.json }
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+        working-directory: companions
+      - uses: actions/download-artifact@v4
+        with: { pattern: '*elf*', path: elfs, merge-multiple: true, run-id: '${{ env.ELF_RUN }}', github-token: '${{ github.token }}' }
+      - name: Core source (the scene reads its records)
+        run: git init -q src/percolator-lean-a653dcf && git -C src/percolator-lean-a653dcf fetch -q --depth 1 https://github.com/dcccrypto/percolator-lean 1dad92c45ed619ce894e63ff5b96c180ad720ea4 && git -C src/percolator-lean-a653dcf checkout -q FETCH_HEAD && mkdir -p src/percolator-lean-a653dcf/build companions/build && cp elfs/*.so src/percolator-lean-a653dcf/build/ && cp elfs/*.so companions/build/
+      - name: rows
+        working-directory: companions
+        run: |
+          export CORE_SO=$GITHUB_WORKSPACE/elfs/percolator.so RISK_SO=$GITHUB_WORKSPACE/elfs/risk_controller.so LTV_SO=$GITHUB_WORKSPACE/elfs/long_tail_vault.so RELAY_SO=$GITHUB_WORKSPACE/elfs/feed_relay.so
+          srv=$PWD/orders-server/server.ts; only=old-price,twice,unknown
+          if [ "${{ matrix.server }}" != head ]; then git -C "$GITHUB_WORKSPACE" show "${{ matrix.server }}:companions/orders-server/server.ts" > /dev/null; mkdir orders-server-live; for f in $(git -C "$GITHUB_WORKSPACE" ls-tree --name-only "${{ matrix.server }}" companions/orders-server/); do git -C "$GITHUB_WORKSPACE" show "${{ matrix.server }}:$f" > orders-server-live/$(basename $f); done; srv=$PWD/orders-server-live/server.ts; only=twice,unknown; fi
+          if [ "${{ matrix.relay }}" = relay ]; then export RELAY=orders-relay/relay.mjs; fi
+          r=0; ONLY=$only SERVER=$srv timeout 900 e2e/rw/run.sh orders-servers > /tmp/rows.log 2>&1 || r=$?
+          echo "== exit $r"; grep -E '^FAIL|^NUM| ok / |rror' /tmp/rows.log | cut -c1-2500 | tail -30; exit $r
