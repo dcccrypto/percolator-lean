@@ -34,7 +34,7 @@ jobs:
         working-directory: companions
         run: |
           export VERBOSE=1 CORE_SO=$GITHUB_WORKSPACE/elfs/percolator.so RISK_SO=$GITHUB_WORKSPACE/elfs/risk_controller.so; sha256sum $RISK_SO $CORE_SO e2e/rw/creator-lock.ts | tee /tmp/before-files.log
-          for p in LAST PAUSE FIRST WIDE PAIR ALONE WICK SLIM FAR CLOSE; do (PARTS=$p e2e/rw/run.sh creator-lock > /tmp/before-$p.log 2>&1; echo "exit $?" >> /tmp/before-$p.log) & done; wait
+          for p in LAST PAUSE FIRST WIDE PAIR ALONE WICK BOTH SLIM FAR CLOSE; do (PARTS=$p e2e/rw/run.sh creator-lock > /tmp/before-$p.log 2>&1; echo "exit $?" >> /tmp/before-$p.log) & done; wait
           grep -hE '^(ok|FAIL)|ok / |^exit|rror' /tmp/before-*.log | cut -c1-420; echo "== [NEW] rows that pass"; grep -hE '^ok.*\[NEW\]' /tmp/before-*.log | cut -c1-300; echo "== rows without [NEW] that fail"; grep -hE '^FAIL' /tmp/before-*.log | grep -v '\[NEW\]' | cut -c1-300
           n=$(grep -hE '^FAIL.*\[NEW\]' /tmp/before-*.log | wc -l); echo "$n [NEW] rows fail"; [ "$n" -gt 0 ]
       - uses: actions/upload-artifact@v4
@@ -98,7 +98,7 @@ jobs:
           set -o pipefail; P=$GITHUB_WORKSPACE/$PIN; export S=$P/.lake/packages/lean-svm/.lake/build; export LEAN_PATH=$S/lib/lean:$P/.lake/build/lib/lean:.lake/build/lib/lean CORE_SO=$GITHUB_WORKSPACE/elfs/percolator.so
           mkdir -p "$PIN/build" companions/build; cp elfs/*.so "$PIN/build/"; cp elfs/*.so companions/build/; cd companions
           if [ "$M" = control ]; then lake build Companions.PoolOrders | tail -3; "$S/bin/lean-svm" build Companions.PoolOrders Companions.PoolOrders.entrypoint -o build/risk_controller.so | tail -3
-            sha256sum build/risk_controller.so | tee /tmp/mutant-control.log; r=0; for p in LAST PAUSE FIRST WIDE PAIR ALONE WICK SLIM FAR CLOSE; do (PARTS=$p VERBOSE=1 e2e/rw/run.sh creator-lock > /tmp/mutant-control-$p.log 2>&1; echo "exit $?" >> /tmp/mutant-control-$p.log) & done; wait; grep -hE '^(ok|FAIL)|^exit|rror' /tmp/mutant-control-*.log | cut -c1-420; ! grep -hqE '^FAIL|^exit [1-9]' /tmp/mutant-control-*.log
+            sha256sum build/risk_controller.so | tee /tmp/mutant-control.log; r=0; for p in LAST PAUSE FIRST WIDE PAIR ALONE WICK BOTH SLIM FAR CLOSE; do (PARTS=$p VERBOSE=1 e2e/rw/run.sh creator-lock > /tmp/mutant-control-$p.log 2>&1; echo "exit $?" >> /tmp/mutant-control-$p.log) & done; wait; grep -hE '^(ok|FAIL)|^exit|rror' /tmp/mutant-control-*.log | cut -c1-420; ! grep -hqE '^FAIL|^exit [1-9]' /tmp/mutant-control-*.log
           else python3 -I e2e/rw/lock-mutants.py "$M" 2>&1 | tee "/tmp/mutant-$M.log"; fi
       - uses: actions/upload-artifact@v4
         if: always()
