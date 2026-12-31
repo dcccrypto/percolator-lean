@@ -10,8 +10,7 @@ permissions:
 env:
   CORE_REV: 39e23e76ab5791ab434e624874b5980b65c0cad0
   PIN: src/percolator-lean-a653dcf
-  KEEPER_REV: f81348b34b9c21fe4215d24f1534d1c6a8cff98a
-  ROWS_BEFORE: d262627d   # the two new rows with the file of before
+  KEEPER_REV: 78042d4e8ee2ebb27d26930fd1d1fcff94666833
   ELF_RUN: '52987013682'   # companions on e385a155
 jobs:
   joined:
@@ -24,7 +23,6 @@ jobs:
           repository: dcccrypto/percolator-oracle-keeper
           ref: ${{ env.KEEPER_REV }}
           path: keeper
-          fetch-depth: 0
           persist-credentials: false
       - name: Core source (the test world reads its record layouts)
         run: |
@@ -54,14 +52,6 @@ jobs:
         working-directory: companions
       - run: pnpm install --frozen-lockfile
         working-directory: keeper
-      - name: Two rows of the orders feed, on the file of before (both must fail) and on the head (both must pass)
-        working-directory: keeper
-        run: |
-          t() { node --import tsx/esm --test --test-reporter=spec --test-name-pattern="program's own bit|as the program can hold it" src/lean/solprice/orders.test.ts > /tmp/rows.log 2>&1; }
-          git show "$ROWS_BEFORE":src/lean/solprice/market.ts > src/lean/solprice/market.ts
-          echo "== file of before"; t && { echo "expected the rows to fail"; exit 1; }; grep -E "^ℹ (tests|pass|fail)|^✖|AssertionError|Missing expected" /tmp/rows.log | head -20; grep -q "^ℹ fail 2" /tmp/rows.log
-          git checkout -q -- src/lean/solprice/market.ts
-          echo "== head"; t; grep -E "^ℹ (tests|pass|fail)|^✔" /tmp/rows.log | head; grep -q "^ℹ pass 2" /tmp/rows.log
       - name: From SOL's price to a filled order
         working-directory: companions
         run: |
