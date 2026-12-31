@@ -19,10 +19,10 @@ Pay out first (`Distribute`; 909 means that nothing waits, and is no obstacle). 
 | Your part of the buffer | Way out | In |
 |---|---|---|
 | less than one unit | Give the shares up and close the receipt. An open request does not matter. | one transaction |
-| one unit or more | Ask, wait 1,500 slots, pay out and withdraw. An open request that covers all shares goes on; else cancel and ask again. | about 10 minutes |
+| one unit or more | Ask, wait the pool's waiting time, pay out and withdraw. An open request that covers all shares goes on; else cancel and ask again. | the waiting time: on a launched market at least 1,500 slots, about 10 minutes; planned are 4,500, 18 to 30 minutes |
 
-- If a loss comes while you wait and takes everything, you are in the first case. If a gift comes just before you give up, you are in the second one, for a wait of 10 minutes. After the resolve no loss can come, so a gift cannot send you back again.
-- **While the market runs or winds down**, a request pays at most what the shares were worth when you asked, with their part of the fees that waited. What comes in later goes to those who stay. Cancel and ask again to have it.
+- If a loss comes while you wait and takes everything, you are in the first case. If a gift comes just before you give up, you are in the second one, for one more wait. After the resolve no loss can come, so a gift cannot send you back again.
+- **While the market runs or winds down**, a request pays at most what the shares were worth when you asked, with their part of the fees that waited. That limit counts all fees that waited, not only the buffer's 16 % of them, so what comes in later is still yours up to it; above it, it goes to those who stay. Cancel and ask again to have all of it.
 - Before the resolve somebody who has waited can leave in front of a loss that is there already but not booked: a broke account that nobody has closed yet. Then the other stakers bear it or, when nobody is left, the winners ($186.50 in a random run of #127). No program prevents it; closing broke accounts at once does.
 - **When the market is resolved** the limit does not count any more. Everybody gets their shares' part, in any order.
 - The market is closed, or made again: nothing was behind the shares (Core closes only an empty one). Give them up.
