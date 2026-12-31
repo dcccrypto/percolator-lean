@@ -1,21 +1,21 @@
 /**
- * Whole lists of a program's accounts of one size, at `confirmed`: read from the node, then kept as the node's own line tells each write in a confirmed block. The orders feed asks for two of them each three seconds.
+ * Whole lists of a program's accounts of one size, at `confirmed`: read from the node, then kept as the node's own line tells each write in a confirmed block that leaves an account in the list. The orders feed asks for two of them each three seconds.
  *
  * A list is given from here only while nothing speaks against it (`why`); else the node is asked, as without this file, and what it says is where the next one begins:
  *   line    the node has not taken our subscription on the line that is open now
  *   silent  no confirmed slot was told for SILENT ms
- *   behind  what the line calls confirmed is more than BEHIND slots after its newest one, or after what a list of the node was read at
- *   new     fewer than READS lists have been read since the line opened: the paid node leaves accounts out of some lists, without an error
- *   old     the last one was read OLD slots or OLD_MS ago (a slow line makes few slots): whatever no line told is found by then
- *   made    a confirmed transaction made an account GRACE slots ago or before (the line of the transactions says so), and no list was read since
- *   overdue another line (`others`: every write as `processed`, and what the app publishes) knows an account, or a write of it, that is not here GRACE slots after it, however many writes came after that one
+ *   behind  the newest slot of the line, or the slot of a list of the node, is more than BEHIND slots after what the line calls confirmed
+ *   new     fewer than READS lists of different slots have been read since the line tells every write: the paid node leaves accounts out of some lists, without an error
+ *   old     the last one was read more than OLD slots, or OLD_MS, ago (a slow line makes few slots): the node is asked again for what no line told
+ *   made    a confirmed transaction called the System program, as every one does that makes an account, more than GRACE slots ago (the line of the transactions says so), and no list was read since
+ *   overdue another line (`others`: every write as `processed`, and what the app publishes) knows an account, or a write of it, that is not here more than GRACE slots after it, however many writes came after that one
  * An account that is known and that a list of the node leaves out is asked for by its address before that list counts.
  * No clock and no socket in here.
  */
 export const SILENT = 3000, BEHIND = 16, READS = 3, OLD = 250, OLD_MS = 60_000, GRACE = 12, /** lists kept at once, and accounts asked for by address: the node takes no more in one question */ MOST = 8, MISSING = 100, /** slots after our subscription that a list has to be from */ AFTER = 4;
 /** slots that wait for their news, the oldest first; of very many the first ones and the last */ const wait = (v, slot) => { if (v.length < 64) v.push(slot); else v[63] = slot; return v; };
 const slotOk = (n) => Number.isSafeInteger(n) && n > 0;
-/** does a transaction with these logs make an account? */
+/** does a transaction with these logs call the System program? Every one that makes an account does; a transfer does too */
 export const makes = (logs) => Array.isArray(logs) && logs.some((x) => String(x).startsWith("Program 11111111111111111111111111111111 invoke"));
 export class List {
   constructor(program, size) { Object.assign(this, { program, size, rows: new Map(), /** not in the list, and the slot of which that is known */ gone: new Map(), slot: 0, at: 0, late: false, line: 0, /** slots in which an account was made, after the last list */ made: [], /** by account: the slots of its writes that another line told and this one did not yet */ owed: new Map() }); this.down(); }
