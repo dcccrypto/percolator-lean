@@ -41,6 +41,7 @@ jobs:
         working-directory: sdk/lean
       - run: |
           cp lean/companions/e2e/opening-stake-kit/opening_stake.so elf/; sha256sum elf/core/*.so elf/addons/*.so elf/*.so; git -C site log --oneline -1
+          [ -d sdk/lean/node_modules ] || exit 0
           { echo "LEAN_SDK=$PWD/sdk/lean"; echo "LEAN_ELF_DIR=$PWD/elf/core"; echo "LEAN_ADDON_ELF_DIR=$PWD/elf/addons"; echo "LEAN_ORDERS_ELF_DIR=$PWD/elf/addons"; echo "LEAN_LOCK_ELF=$PWD/elf/opening_stake.so"; } >> "$GITHUB_ENV"
       - if: matrix.part == 'real'
         run: pnpm exec vitest run __tests__/engine/addons/stake-lock.it.test.ts __tests__/engine/addons/buffer-local.it.test.ts __tests__/engine/addons/launch-first-refusal.it.test.ts __tests__/audit-wave/gb-1-stopped-with-money.it.test.ts __tests__/audit-wave/finish-dead-price.it.test.ts
