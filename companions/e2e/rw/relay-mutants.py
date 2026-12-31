@@ -44,8 +44,8 @@ def one(m):
     if c!=1: return f"NOT PUT IN  {n}: {c} places"
     with tempfile.TemporaryDirectory() as t:
         [shutil.copy(f"{D}/{f}",t) for f in ("posts.mjs","relay.mjs","posts.test.mjs","relay.test.mjs","test-tx.mjs")]; open(f"{t}/{F}.mjs","w").write(src.replace(a,b)); os.symlink(os.path.realpath(D+"/../node_modules"),t+"/node_modules")
-        r=subprocess.run(["node","--test","--test-timeout=30000",f"{F}.test.mjs"],cwd=t,capture_output=True,text=True)
-    red=sorted({re.sub(r"^(✖|not ok \\d+ -) | \\([\\d.]+ms\\)$","",l) for l in r.stdout.splitlines() if re.match(r"✖ |not ok",l) and "failing tests" not in l})
+        r=subprocess.run(["node","--test","--test-timeout=180000",f"{F}.test.mjs"],cwd=t,capture_output=True,text=True)
+    red=sorted({re.sub(r"^(✖|not ok \\d+ -) | \\([\\d.]+ms\\)$","",l) for l in r.stdout.splitlines() if re.match(r"✖ |not ok",l) and "failing tests" not in l and ".test.mjs" not in l}) # (a file that was cut off is no row)
     return f"{'caught ' if red else 'LIVES  '} {n}: {len(red)} red; {(red or [''])[0][:110]}"
-with ThreadPoolExecutor(4) as x: v=list(x.map(one,M))
+with ThreadPoolExecutor(2 if F=="relay" else 4) as x: v=list(x.map(one,M))
 open(OUT,"w").write("\n".join(v)+"\n"); print("\n".join(v))
