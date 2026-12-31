@@ -5,7 +5,7 @@
  */
 import path from "node:path";
 import { ComputeBudgetProgram as CB, Keypair, PublicKey, TransactionInstruction } from "@solana/web3.js";
-import { check, finish, withKey, alias, U, MKT, OURS_DIR, ACTIVE, WINDDOWN, RESOLVED, type Owner } from "./world.js";
+import { check, finish, withKey, alias, U, MKT, OURS_DIR, RC_ID, ACTIVE, WINDDOWN, RESOLVED, type Owner } from "./world.js";
 import { LauncherWorld, type Launch } from "./launcherworld.js";
 import * as OS from "../../client/opening-stake.js";
 import * as C from "../../core2/index.js";
@@ -17,19 +17,19 @@ const budget = [CB.requestHeapFrame({ bytes: 131_072 }), CB.setComputeUnitLimit(
 const paidBy = <T>(k: Keypair, f: () => T): T => { const was = W.payer; W.payer = k; try { return f(); } finally { W.payer = was; } };
 const status = (l: Launch) => Number(W.of(l.market.publicKey, "status")), buffer = (l: Launch) => W.of(l.market.publicKey, "buffer");
 
-function plan(stake = STAKE) {
-  const l = W.plan(A, 1), c = l.creator, market = l.market.publicKey, receipt = Keypair.generate(), tok = W.token(c.publicKey, 1000n * U), [lock] = OS.deriveLock(os, market, c.publicKey);
-  const a = { market, creator: c.publicKey, pool: l.pool, receipt: receipt.publicKey, dex: W.dex, mint: W.mint, vault: W.vault, percolator: W.core, insuranceModule: W.insurance };
+function plan(stake = STAKE, move = 90n) { // 90: a market of a user, the only one that `Lock` takes
+  const l = W.plan(A, 1, { maxMoveBps: move }), c = l.creator, market = l.market.publicKey, receipt = Keypair.generate(), tok = W.token(c.publicKey, 1000n * U), [lock] = OS.deriveLock(os, market, c.publicKey);
+  const a = { market, creator: c.publicKey, pool: l.pool, receipt: receipt.publicKey, dex: W.dex, mint: W.mint, vault: W.vault, percolator: W.core, insuranceModule: W.insurance, controller: RC_ID };
   const accounts = [...W.accountIxs(l), W.createIx(receipt.publicKey, W.insurance, C.MODULE_INS_RECEIPT_SIZE, c.publicKey), OS.openLock(os, a), OS.approveLock(os, { ...a, sourceToken: tok, amount: stake })];
   const pool = C.insInitPool(W.insurance, { payer: c.publicKey, market, dex: W.dex, quoteMint: W.mint, percolatorProgram: W.core, cooldownSlots: W.pool.cooldown, withdrawDelaySlots: W.pool.delay, poolKind: 1 });
   const put = OS.lockStake(os, { ...a, sourceToken: tok, amount: stake, minShares: stake - 1000n }), shares = () => C.parseModuleInsReceipt(W.data(receipt.publicKey)).shares;
-  return { l, c, a, receipt, tok, lock, accounts, pool, put, stake, shares, ask: (n = shares()) => OS.askStake(os, { ...a, shares: n }), take: (n = shares(), to = tok, least = 1n) => OS.takeStake(os, { ...a, destToken: to, shares: n, minPayout: least }) };
+  return { l, c, a, receipt, tok, lock, accounts, pool, put, stake, shares, ask: () => OS.askStake(os, a), take: (n = shares(), to = tok, least = 1n) => OS.takeStake(os, { ...a, destToken: to, shares: n, minPayout: least }) };
 }
 type Plan = ReturnType<typeof plan>;
 const S = (q: Plan) => [q.l.market, q.l.record, q.receipt, q.c];
 /** both transactions of a launch, sent by the creator, and the oracle after it */
 function launch(q = plan()) {
-  W.post(A, P); const first = paidBy(q.c, () => W.must([...budget, ...q.accounts], S(q))), second = paidBy(q.c, () => W.must([...budget, W.launchIx(q.l), q.pool, q.put], S(q))); W.markets.push(q.a.market);
+  W.post(A, P); const first = paidBy(q.c, () => W.must([...budget, ...q.accounts], S(q))), second = paidBy(q.c, () => W.must([...budget, W.launchIx(q.l), q.pool, q.put], S(q))); W.markets.push(q.a.market); W.setMarket(q.a.market, { maxMoveBps: 50n }); // the relay takes a Pyth feed, as this suite has one, only for other markets; opening-stake-end.ts runs on a user's own
   W.set(q.l.oracleCfg.publicKey, Buffer.alloc(352), W.relay); W.must(W.oracleIx(q.l), [q.l.oracleCfg]); W.wait(1); return Object.assign(q, { first, second });
 }
 const locked = (q: Plan) => OS.lockedStake(os, { ...q.a, marketAccount: W.get(q.a.market), lockAccount: W.get(q.lock) });
@@ -55,9 +55,9 @@ check("OS1.sizes", q.first.bytes <= 1232 && q.second.bytes <= 1232, `accounts ${
 {
   const x = OS.parseLock(W.data(q.lock)), rc = C.parseModuleInsReceipt(W.data(q.receipt.publicKey));
   check("OS1.the-lock-owns-the-receipt", rc.owner.equals(q.lock) && rc.shares === STAKE - 1000n, `${rc.shares} shares`); check("OS1.the-money-is-in-the-buffer", buffer(q.l) === STAKE && W.balance(q.tok) === 800n * U && W.conserved());
-  check("OS1.the-record", x.market.equals(q.a.market) && x.creator.equals(q.c.publicKey) && x.pool.equals(q.l.pool) && x.receipt.equals(q.receipt.publicKey) && x.insuranceModule.equals(W.insurance) && x.percolator.equals(W.core) && x.amount === STAKE && x.marketId === W.of(q.a.market, "marketId"));
+  check("OS1.the-record", x.market.equals(q.a.market) && x.creator.equals(q.c.publicKey) && x.pool.equals(q.l.pool) && x.receipt.equals(q.receipt.publicKey) && x.insuranceModule.equals(W.insurance) && x.percolator.equals(W.core) && x.controller.equals(RC_ID) && x.amount === STAKE && x.marketId === W.of(q.a.market, "marketId"));
   check("OS1.the-client-counts-it", locked(q) === STAKE); check("OS1.nothing-is-left-to-move", W.data(q.tok).readBigUInt64LE(121) === 0n, "the approval is used up");
-  for (const [t, o] of [["core", { percolator: W.insurance }], ["module", { insuranceModule: W.core }], ["creator", { creator: W.admin.publicKey }], ["market", { market: W.dex }]] as [string, any][]) check(`OS1.the-client-refuses-another-${t}`, OS.lockedStake(os, { ...q.a, marketAccount: W.get(q.a.market), lockAccount: W.get(q.lock), ...o }) === 0n);
+  for (const [t, o] of [["core", { percolator: W.insurance }], ["module", { insuranceModule: W.core }], ["controller", { controller: W.core }], ["creator", { creator: W.admin.publicKey }], ["market", { market: W.dex }]] as [string, any][]) check(`OS1.the-client-refuses-another-${t}`, OS.lockedStake(os, { ...q.a, marketAccount: W.get(q.a.market), lockAccount: W.get(q.lock), ...o }) === 0n);
   check("OS1.a-foreign-account-is-no-lock", OS.lockedStake(os, { ...q.a, marketAccount: W.get(q.a.market), lockAccount: { owner: W.core, data: W.data(q.lock) } }) === 0n);
 }
 
@@ -102,7 +102,7 @@ const eve = Keypair.generate(); W.lamports(eve.publicKey, 1_000_000_000); const 
 }
 { // the way out
   const rentTo = new PublicKey(W.data(q.a.market).subarray(MKT.rentTo.at, MKT.rentTo.at + 32)); W.refused("OS5.nobody-closes-the-market-before-he-has-it", W.closeMarketIx(q.a.market, rentTo), [], null);
-  const least = q.shares(); W.refused("OS5.nothing-asked-yet", q.take(), [q.c], null); W.refused("OS5.more-than-there-is", q.ask(least + 1n), [q.c], null); W.must(q.ask(), [q.c]); W.refused("OS5.not-at-once", q.take(), [q.c], null); W.wait(DELAY - 1); W.refused("OS5.not-one-slot-early", q.take(), [q.c], null); W.wait(1);
+  const least = q.shares(); W.refused("OS5.nothing-asked-yet", q.take(), [q.c], null); W.must(q.ask(), [q.c]); check("OS5.asks-for-all", C.parseModuleInsReceipt(W.data(q.receipt.publicKey)).pendingWithdrawShares === least); W.refused("OS5.more-than-there-is", q.take(least + 1n), [q.c], null); W.refused("OS5.not-at-once", q.take(), [q.c], null); W.wait(DELAY - 1); W.refused("OS5.not-one-slot-early", q.take(), [q.c], null); W.wait(1);
   W.refused("OS5.not-less-than-he-accepts", q.take(least, q.tok, STAKE), [q.c], null); const had = W.balance(q.tok); W.must(q.take(least / 2n), [q.c]); W.must(q.take(), [q.c]); const got = W.balance(q.tok) - had;
   check("OS5.he-has-it-back", got === STAKE - 1000n && q.shares() === 0n && W.conserved(), usd(got)); W.refused("OS5.not-twice", q.take(1n), [q.c], null);
 }
@@ -126,6 +126,7 @@ const eve = Keypair.generate(); W.lamports(eve.publicKey, 1_000_000_000); const 
   W.lamports(x.lock, 5_000_000); paidBy(x.c, () => W.must(x.accounts, S(x))); check("OS7.lamports-sent-ahead-do-not-block-it", W.get(x.lock)!.owner.equals(os), "a stranger had put 0.005 SOL there");
   W.refused("OS7.no-stake-without-a-market", x.put, [x.c, x.receipt], null); check("OS7.an-open-lock-counts-nothing", locked(x) === 0n);
   { const un = withKey(x.put, 1, x.c.publicKey); un.keys[1].isSigner = false; W.must([W.launchIx(x.l), x.pool], S(x)); W.markets.push(x.a.market); W.refused("OS7.only-he-locks", un, [x.receipt], "MissingRequiredSignature"); }
+  W.setMarket(x.a.market, { maxMoveBps: 50n }); W.refused("OS7.not-on-a-market-without-a-notice", x.put, [x.c, x.receipt], E.notUsers); W.setMarket(x.a.market, { maxMoveBps: 90n });
   const bad = (id: string, i: number, k: PublicKey, code: any, s: Keypair[] = [x.c, x.receipt]) => W.refused(`OS7.${id}`, withKey(x.put, i, k), s, code);
   bad("not-somebody-elses-lock", 0, q.lock, null); bad("not-the-pool-of-another-market", 2, q.a.pool, null); bad("not-another-core", 10, W.launcher, null); bad("not-another-module", 11, W.launcher, null); bad("not-itself-as-the-module", 11, os, null);
   { const z = Buffer.from(x.put.data); z.writeBigUInt64LE(0n, 1); W.refused("OS7.not-nothing", new TransactionInstruction({ ...x.put, data: z }), [x.c, x.receipt], null); } { const z = Buffer.from(x.put.data); z.writeBigUInt64LE(STAKE + 1n, 1); W.refused("OS7.not-more-than-approved", new TransactionInstruction({ ...x.put, data: z }), [x.c, x.receipt], null); }

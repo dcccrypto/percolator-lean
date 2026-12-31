@@ -10,13 +10,18 @@ Statements only; the proofs are in `Companions.OpeningStakeVerify`. The words ar
 `PromiseHistory`: `d.ok` is a successful call, `before` and `after` are what a record says, `d.calls` are the calls that it made.
 
 The last one, `StakeStays`, is the rule: a receipt that a lock owns stays byte for byte, in any history of any programs, for as long as
-nobody calls this program with the creator's signature while the market is RESOLVED.
+nobody calls this program with the creator's signature while the stake is free. `StakeFree` says when that is: the market is RESOLVED, or
+the creator's notice for his pool has run out and the RiskController counts no position against the pool.
 
 What these sentences do not say:
 * The receipt is not the money. Losses are taken from the buffer, and the receipt is then worth less.
-* A lock names the InsuranceModule and the Core that were passed to `Lock`. Whether they are the right ones is for the reader to compare.
+* A lock names the InsuranceModule and the Core that were passed to `Lock`, and the RiskController that was passed to `Open`. Whether they
+  are the right ones is for the reader to compare.
+* That a notice ends 7 days after it was given, once, and that nobody opens a position against the pool from then on, is proved for the
+  RiskController (`PoolLockVerify`: `notice_ok`, `only_closes_after_the_end`). Two wallets that trade with each other in Core, without the
+  pool, are not counted here.
 * RESOLVED is what Core writes into the market. That Core does so only when all positions are closed is a promise of Core.
-* This program and the InsuranceModule are what is deployed. Who holds an upgrade key can replace them.
+* This program, the InsuranceModule and the RiskController are what is deployed. Who holds an upgrade key can replace them.
 -/
 set_option autoImplicit false
 
@@ -25,10 +30,11 @@ open LeanSVM LeanSVM.Verify Companions.OpeningStake Percolator
 open Percolator.InsuranceModule.Rec (Pool Receipt)
 open Percolator.Rec (Market)
 open Percolator.Insurance.Audit (IsReceipt receiptAt)
+open Companions.RiskController (CfgOff LockOff LOCK_BIT LOCK_A LOCK_B NEVER MAGIC_RCFG USER_MOVE_BPS)
 
 svm_call OpenCall accounts OpeningStake.Open entry OpeningStake.dispatch opcode 0 records lock : Record
 svm_call LockCall accounts OpeningStake.Lock entry OpeningStake.dispatch opcode 1 records lock : Record, pool : Pool, mkt : Market
-svm_call AskCall accounts OpeningStake.Ask entry OpeningStake.dispatch opcode 2 records lock : Record
+svm_call AskCall accounts OpeningStake.Ask entry OpeningStake.dispatch opcode 2 records lock : Record, receipt : Receipt
 svm_call TakeCall accounts OpeningStake.Take entry OpeningStake.dispatch opcode 3 records lock : Record
 
 /-- The account `k` is a lock that holds a stake. -/
@@ -37,27 +43,47 @@ def IsLock (c : Chain) (pid k : Pubkey) : Prop :=
 
 def lockAt (c : Chain) (k : Pubkey) : Record := Record.readBytes (c.acctOrEmpty k).data
 
-/-- The market that the lock names is there, is the same market as when the stake was locked, and Core says RESOLVED. -/
-def MarketEnded (c : Chain) (r : Record) : Prop :=
+/-- The market that the lock names is there and is the same market as when the stake was locked. -/
+def MarketThere (c : Chain) (r : Record) : Prop :=
   let a := c.acctOrEmpty r.market
-  a.owner = r.core ∧ byteArrayReadU32 a.data 0 = Market.marker ∧ (Market.readBytes a.data).marketId = r.marketId ∧
-  (Market.readBytes a.data).status = STATUS_RESOLVED
+  a.owner = r.core ∧ byteArrayReadU32 a.data 0 = Market.marker ∧ (Market.readBytes a.data).marketId = r.marketId
+
+/-- The chain's time in seconds, as the clock's account says it. -/
+def timeOf (c : Chain) : UInt64 := byteArrayReadU64 (c.acctOrEmpty CLOCK).data 32
+
+/-- `a` is the RiskController's account of the pool of the market that the lock names: made by the recorded program, for this Core, market and
+    number, and born locked. -/
+def IsPoolOf (a : ChainAcct) (r : Record) : Prop :=
+  a.owner = r.controller ∧ UInt64.ofNat a.data.size = CfgOff.size ∧ byteArrayReadU32 a.data CfgOff.magic.toNat = MAGIC_RCFG ∧
+  byteArrayReadPubkey a.data CfgOff.percProg.toNat = r.core ∧ byteArrayReadPubkey a.data CfgOff.market.toNat = r.market ∧
+  byteArrayReadU64 a.data CfgOff.marketId.toNat = r.marketId ∧ LOCK_BIT ≤ byteArrayRead a.data CfgOff.attMaxTier.toNat ∧
+  byteArrayReadU64 a.data LockOff.markA.toNat = LOCK_A ∧ byteArrayReadU64 a.data LockOff.markB.toNat = LOCK_B
+
+/-- The end that the notice set has come at `now`, and no position against the pool is open. -/
+def PoolOver (a : ChainAcct) (now : UInt64) : Prop :=
+  byteArrayReadU64 a.data LockOff.end_.toNat ≠ NEVER ∧ byteArrayReadU64 a.data LockOff.end_.toNat ≤ now ∧
+  byteArrayReadU64 a.data CfgOff.rcLong.toNat = 0 ∧ byteArrayReadU64 a.data CfgOff.rcShort.toNat = 0
+
+/-- **When the stake is free:** Core says RESOLVED, or the pool's end has come and nobody holds a position against it. -/
+def StakeFree (c : Chain) (r : Record) : Prop :=
+  MarketThere c r ∧ ((Market.readBytes (c.acctOrEmpty r.market).data).status = STATUS_RESOLVED ∨
+    ∃ risk, IsPoolOf (c.acctOrEmpty risk) r ∧ PoolOver (c.acctOrEmpty risk) (timeOf c))
 
 /-! ### One call -/
 
-/-- 1. `Open`: the creator signs, and the new record names him and the market and holds no stake. -/
+/-- 1. `Open`: the creator signs, and the new record names him, the market and the RiskController, and holds no stake. -/
 def OpenIsEmpty : Prop := OpenCall.ExactlyThisManyAccounts ∧ ∀ d : OpenCall, d.ok →
   d.creator.signed ∧ Unused d.lock ∧ d.lock.committed.owner = d.pid ∧
   let r := Record.readBytes d.lock.committed.data
-  r.market = d.mkt.key ∧ r.creator = d.creator.key ∧ r.amount = 0
+  r.market = d.mkt.key ∧ r.creator = d.creator.key ∧ r.controller = d.controller.key ∧ r.amount = 0
 
-/-- 2. `Lock`: only the creator, only once, only into the pool that the market itself names as its buffer. The record then holds what was
-    locked, and the one call that is made is a deposit whose owner is the lock. -/
+/-- 2. `Lock`: only the creator, only once, only on a market of a user, only into the pool that the market itself names as its buffer. The
+    record then holds what was locked, and the one call that is made is a deposit whose owner is the lock. -/
 def LocksOnce : Prop := LockCall.ExactlyThisManyAccounts ∧ ∀ d : LockCall, d.ok →
   let amount := byteArrayReadU64 d.ix 1
   (d.creator.signed ∧ d.lock.before.creator = d.creator.key ∧ d.lock.before.market = d.mkt.key ∧ d.lock.before.amount = 0 ∧ amount ≠ 0) ∧
   (d.pool.old.owner = d.insurance.key ∧ d.pool.before.poolKind = 1 ∧ d.pool.before.market = d.mkt.key ∧
-    d.mkt.old.owner = d.core.key ∧ d.mkt.before.bufferAuth = d.pool.key) ∧
+    d.mkt.old.owner = d.core.key ∧ d.mkt.before.bufferAuth = d.pool.key ∧ d.mkt.before.maxMoveBps = USER_MOVE_BPS) ∧
   IsLock d.after d.pid d.lock.key ∧
   d.lock.after = { d.lock.before with
     pool := d.pool.key, receipt := d.receipt.key, insurance := d.insurance.key, core := d.core.key
@@ -68,19 +94,19 @@ def LocksOnce : Prop := LockCall.ExactlyThisManyAccounts ∧ ∀ d : LockCall, d
       (d.token.key, false, false), (d.core.key, false, false)]
     (1 :: u64ToLeBytes amount ++ u64ToLeBytes (byteArrayReadU64 d.ix 9))
 
-/-- 3. `Ask`: only the creator, only for the recorded market, pool and receipt, and only when the market is RESOLVED. It makes one call:
-    the request, to the recorded InsuranceModule. -/
-def AsksOnlyAtTheEnd : Prop := AskCall.ExactlyThisManyAccounts ∧ ∀ d : AskCall, d.ok →
+/-- 3. `Ask`: only the creator, only for the recorded market, pool and receipt, and only when the stake is free. It makes one call: the
+    request, to the recorded InsuranceModule, for all shares of the receipt. -/
+def AsksOnlyWhenFree : Prop := AskCall.ExactlyThisManyAccounts ∧ ∀ d : AskCall, d.ok →
   IsLock d.c d.pid d.lock.key ∧ d.creator.signed ∧ d.lock.before.creator = d.creator.key ∧ d.lock.before.market = d.mkt.key ∧
-  d.lock.before.pool = d.pool.key ∧ d.lock.before.receipt = d.receipt.key ∧ MarketEnded d.c d.lock.before ∧
+  d.lock.before.pool = d.pool.key ∧ d.lock.before.receipt = d.receipt.key ∧ StakeFree d.c d.lock.before ∧
   ∃ one, d.calls = [one] ∧ one.Is d.lock.before.insurance
     [(d.pool.key, false, false), (d.receipt.key, true, false), (d.lock.key, false, true), (d.mkt.key, false, false)]
-    (4 :: u64ToLeBytes (byteArrayReadU64 d.ix 1))
+    (4 :: u64ToLeBytes d.receipt.before.shares)
 
 /-- 4. `Take`: the same, with the payment to the token account that the creator passed. -/
-def TakesOnlyAtTheEnd : Prop := TakeCall.ExactlyThisManyAccounts ∧ ∀ d : TakeCall, d.ok →
+def TakesOnlyWhenFree : Prop := TakeCall.ExactlyThisManyAccounts ∧ ∀ d : TakeCall, d.ok →
   IsLock d.c d.pid d.lock.key ∧ d.creator.signed ∧ d.lock.before.creator = d.creator.key ∧ d.lock.before.market = d.mkt.key ∧
-  d.lock.before.pool = d.pool.key ∧ d.lock.before.receipt = d.receipt.key ∧ MarketEnded d.c d.lock.before ∧
+  d.lock.before.pool = d.pool.key ∧ d.lock.before.receipt = d.receipt.key ∧ StakeFree d.c d.lock.before ∧
   ∃ one, d.calls = [one] ∧ one.Is d.lock.before.insurance
     [(d.pool.key, true, false), (d.receipt.key, true, false), (d.lock.key, false, true), (d.dex.key, false, false),
       (d.mkt.key, true, false), (d.dest.key, true, false), (d.mint.key, false, false), (d.vault.key, true, false),
@@ -120,16 +146,16 @@ inductive Together (os ins : Deployment) (lock : Pubkey) : Chain → List (Chain
       Together os ins lock c ran c''
 
 /-- 6. **The opening stake stays.** A receipt that a lock owns is there at the end of the history, byte for byte: no shares taken, no
-    withdrawal asked for. The only exception is a call of this program that the recorded creator signed while the recorded market was
-    RESOLVED. So before that moment nobody can take the stake out, not even the creator. -/
+    withdrawal asked for. The only exception is a call of this program that the recorded creator signed while the stake was free. So before
+    that moment nobody can take the stake out, not even the creator. -/
 def StakeStays : Prop := ∀ (os ins : Deployment) (c c' : Chain) (ran : List (Chain × List Pubkey)) (lock receipt : Pubkey),
   os.entrypoint = dispatch → os.progId ≠ systemProgId → Reached Percolator.InsuranceModule.dispatch ins c → Together os ins lock c ran c' →
   IsLock c os.progId lock → IsReceipt c ins.progId receipt → (receiptAt c receipt).owner = lock →
-  (∀ at_ signers, (at_, signers) ∈ ran → ¬ (MarketEnded at_ (lockAt c lock) ∧ (lockAt c lock).creator ∈ signers)) →
+  (∀ at_ signers, (at_, signers) ∈ ran → ¬ (StakeFree at_ (lockAt c lock) ∧ (lockAt c lock).creator ∈ signers)) →
   let old := c.acctOrEmpty receipt
   let new := c'.acctOrEmpty receipt
   IsReceipt c' ins.progId receipt ∧ new = { old with lamports := new.lamports } ∧ old.lamports ≤ new.lamports
 
 def Promises : Prop :=
-  OpenIsEmpty ∧ LocksOnce ∧ AsksOnlyAtTheEnd ∧ TakesOnlyAtTheEnd ∧ LockStaysForever ∧ StakeStays
+  OpenIsEmpty ∧ LocksOnce ∧ AsksOnlyWhenFree ∧ TakesOnlyWhenFree ∧ LockStaysForever ∧ StakeStays
 end Companions.OpeningStake.Audit

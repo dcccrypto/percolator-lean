@@ -1,0 +1,86 @@
+/** The opening stake (docs/opening-stake.md) in a market of a user, with the creator's pool, its notice and people who trade against it, on the real programs. How the stake becomes free, and who
+ *  cannot hold it or take it early. Rows marked RED fail on the program of #126, which knew RESOLVED only: OLD=1 with OPENING_STAKE_SO = its file sends that program its own accounts. */
+import path from "node:path";
+import { Keypair, PublicKey, SYSVAR_CLOCK_PUBKEY, TransactionInstruction } from "@solana/web3.js";
+// @ts-ignore a directory chosen by run.sh
+import { check, finish, OURS_DIR } from "@litesvm/world.js";
+import { Case, U, core, rc, usd, type Seat } from "./empty-kit.js";
+import * as OS from "../../client/opening-stake.js";
+
+const OLD = process.env.OLD === "1", SO = process.env.OPENING_STAKE_SO ?? path.join(OURS_DIR, "opening_stake.so"), E = OS.OSERR, P0 = 100n * U, STAKE = 200n * U, DELAY = 1500, WEEK = 604_800n;
+const part = (name: string, f: () => void) => { try { f(); } catch (e: any) { check(`${name}.runs-to-the-end`, false, String(e?.message ?? e).slice(0, 400)); } };
+const no = (id: string, r: any, code: number | null) => check(id, !!r && !r.ok && (code === null || r.code === code), r?.ok ? "LANDED" : `refused with ${r?.code} (want ${code ?? "any"})`);
+const yes = (id: string, r: any) => check(id, !!r?.ok, r?.ok ? "" : `refused with ${r?.code}\n${(r?.logs ?? []).slice(-5).join("\n")}`);
+
+/** a running market with a pool of $10,000, other stakers, and the creator's opening stake in the lock */
+function market(o: { pool?: bigint; stakes?: bigint[]; three?: boolean } = {}, by?: Keypair) {
+  const c = new Case({ pool: 10_000n * U, stakes: [500n * U], ...o }), W = c.W, os = Keypair.generate().publicKey; W.program(os, path.dirname(SO), path.basename(SO));
+  const who = by ?? c.C, receipt = Keypair.generate(), tok = W.token(who.publicKey, STAKE) as PublicKey; W.lamports(who.publicKey, 10_000_000_000); W.set(receipt.publicKey, Buffer.alloc(core.MODULE_INS_RECEIPT_SIZE), W.insurance);
+  const a = { market: c.m, creator: who.publicKey, pool: c.p.l.pool, receipt: receipt.publicKey, dex: W.dex, mint: W.mint, vault: W.vault, percolator: W.core, insuranceModule: W.insurance, controller: W.rc, riskCfg: c.p.rcfg };
+  const cut = (ix: TransactionInstruction, n: number, data = ix.data) => new TransactionInstruction({ programId: ix.programId, keys: OLD ? ix.keys.slice(0, n) : ix.keys, data: OLD ? data : ix.data });
+  const shares = () => core.parseModuleInsReceipt(W.data(receipt.publicKey)).shares as bigint, word = (op: number, ...n: bigint[]) => { const b = Buffer.alloc(1 + 8 * n.length); b[0] = op; n.forEach((x, i) => b.writeBigUInt64LE(x, 1 + 8 * i)); return b; };
+  const start = OS.openLock(os, a); if (OLD) start.keys.splice(3, 1);
+  W.must([start, OS.approveLock(os, { ...a, sourceToken: tok, amount: STAKE }), OS.lockStake(os, { ...a, sourceToken: tok, amount: STAKE, minShares: 0n })], [who, receipt]);
+  const ask = (x: Partial<typeof a> = {}) => W.send(cut(OS.askStake(os, { ...a, ...x }), 6, word(2, shares())), [who]);
+  const take = (n = shares(), x: Partial<typeof a> = {}) => W.send(cut(OS.takeStake(os, { ...a, ...x, destToken: tok, shares: n, minPayout: 1n }), 12), [who]);
+  const say = () => W.send(rc.notice(W.rc, { cfg: c.p.rcfg, creator: c.C.publicKey }), [c.C]);
+  /** the price is posted (another market of the token needs it) and a stranger passes it on to this market */
+  const alive = (slots = DELAY) => { for (let i = 0; i < slots; i += 100) W.step(c.p, W.markOf(c.p), 100); };
+  const recs = () => { const b = W.data(c.p.rcfg); return b.readBigUInt64LE(440) + b.readBigUInt64LE(448); };
+  const free = () => OS.stakeFree({ marketAccount: W.get(c.m), riskAccount: W.get(c.p.rcfg), now: W.ts });
+  return { c, W, os, a, who, receipt, tok, shares, ask, take, say, alive, recs, free, got: () => W.balance(tok) as bigint };
+}
+type M = ReturnType<typeof market>;
+const toEnd = (m: M) => { m.W.days(7); m.W.step(m.c.p, m.W.markOf(m.c.p), 2); };
+
+// ================================================================ the ways to a free stake
+part("NOTICE", () => {
+  const m = market(), { c, W } = m, a = c.sit("a", 900n * U, 5n * U), b = c.sit("b", 900n * U, -3n * U); check("NOTICE.the-client-says-locked", m.free() === "locked");
+  no("NOTICE.not-before-one", m.ask(), E.locked); no("NOTICE.nor-take", m.take(), E.locked); const t = W.ts as bigint; yes("NOTICE.the-creator-s", m.say()); no("NOTICE.not-at-once", m.ask(), E.locked);
+  W.days(3); no("NOTICE.not-after-three-days", m.ask(), E.locked); W.clock(W.slot, t + WEEK - 1n); no("NOTICE.not-one-second-early", m.ask(), E.locked); W.clock(W.slot, t + WEEK); W.step(c.p, P0, 2);
+  if (!OLD) { check("NOTICE.the-client-sees-the-positions", m.free() === "positions"); no("NOTICE.not-while-somebody-holds-a-position", m.ask(), E.holders); }
+  yes("NOTICE.a-long-is-closed", W.under(c.p, [a])); no("NOTICE.not-while-the-other-side-holds", m.ask(), OLD ? E.locked : E.holders); yes("NOTICE.anybody-closes-them", W.under(c.p, [b])); check("NOTICE.nobody-holds", m.recs() === 0n);
+  check("NOTICE.the-client-says-free [RED]", m.free() === "free" && !OLD); yes("NOTICE.then-he-asks [RED]", m.ask()); no("NOTICE.the-wait-is-the-buffer-s", m.take(), null); m.alive();
+  check("NOTICE.the-market-still-runs", c.M().status === 0); yes("NOTICE.and-is-paid [RED]", m.take()); check("NOTICE.all-of-it [RED]", m.got() >= STAKE - 1_000n && m.shares() === 0n && W.conserved(), usd(m.got()));
+});
+part("HELD", () => { // the fault of #126: the creator has given notice, closed everything and taken his pool out. A stranger passes the price on, and two wallets of his hold a dust position in Core, without the pool
+  const m = market(), { c, W } = m; yes("HELD.notice", m.say()); toEnd(m); yes("HELD.the-pool-is-paid-out", c.lpOut());
+  for (let i = 0; i < 12; i++) { m.alive(1_000); if (c.M().status !== 0) break; } check("HELD.a-stranger-keeps-the-market-running", c.M().status === 0, "12,000 slots after the end"); no("HELD.no-wind-down", W.send(core.startWindDown(W.core, { market: c.m })), null);
+  m.ask(); m.alive(); m.take(); check("HELD.the-stake-comes-out-all-the-same [RED]", m.got() >= STAKE - 1_000n, `${usd(m.got())} of ${usd(STAKE)}`);
+});
+part("RESOLVED", () => { // the price dies, no notice: as in #126. The pool stays locked, the stake is free
+  const m = market(), { c, W } = m; c.dead(); check("RESOLVED.winding-down", c.M().status === 1); no("RESOLVED.not-while-it-winds-down", m.ask(), E.locked); yes("RESOLVED.resolve", W.send(core.resolveMarket(W.core, { market: c.m }))); check("RESOLVED.the-client", m.free() === "free");
+  no("RESOLVED.the-pool-is-still-locked", c.lpOut(), 1056); yes("RESOLVED.asks", m.ask()); W.wait(DELAY); yes("RESOLVED.takes-a-part", m.take(m.shares() / 3n)); yes("RESOLVED.and-the-rest", m.take()); check("RESOLVED.all-of-it", m.got() >= STAKE - 1_000n && W.conserved(), usd(m.got()));
+});
+part("DOWN", () => { // notice, the end comes, then the price dies with a position open: the wind-down does not take the way out
+  const m = market(), { c, W } = m, a = c.sit("a", 900n * U, 5n * U); m.say(); W.days(7); c.dead(); check("DOWN.winding-down", c.M().status === 1); no("DOWN.somebody-holds", m.ask(), OLD ? E.locked : E.holders);
+  W.send([W.refreshOf(a.pfl), core.clearDeadLeg(W.core, { market: c.m, portfolio: a.pfl })]); W.send(rc.syncRec(W.rc, { cfg: c.p.rcfg, takerPortfolio: a.pfl, market: c.m })); check("DOWN.nobody-holds", m.recs() === 0n); yes("DOWN.asks [RED]", m.ask()); W.wait(DELAY); yes("DOWN.takes [RED]", m.take()); check("DOWN.all-of-it [RED]", m.got() >= STAKE - 1_000n, usd(m.got()));
+});
+part("LOSS", () => { // a loss between the request and the payment: he gets what is left, and nothing of it stays behind a request that is worth nothing
+  const m = market(), { c, W } = m; m.say(); toEnd(m); yes("LOSS.asks [RED]", m.ask()); W.setMarket(c.m, { buffer: 1_400n }); W.wait(DELAY); // 1,400 atoms for 700,000,000 shares: one share is worth nothing, all of his 400
+  const r = m.take(); yes("LOSS.what-is-left [RED]", r); check("LOSS.to-the-last-share [RED]", m.shares() === 0n && m.got() > 0n && m.got() <= 401n, `${m.got()} atoms`);
+});
+
+// ================================================================ nobody takes it early with an account of his own making
+if (!OLD) part("FALSE", () => {
+  const m = market(), { c, W } = m, d = W.data(c.p.rcfg) as Buffer, end = (b: Buffer) => { const x = Buffer.from(b); x.writeBigUInt64LE(1n, 200); return x; }; // this pool as it will be when its end has come
+  const at = (owner: PublicKey, data: Buffer) => { const k = Keypair.generate().publicKey; W.set(k, data, owner); return k; }, w = (f: (b: Buffer) => void) => { const x = end(d); f(x); return at(W.rc, x); };
+  const good = at(W.rc, end(d)); { const was = W.get(m.receipt.publicKey)!.data as Buffer; yes("FALSE.the-shape-that-passes", m.ask({ riskCfg: good })); W.set(m.receipt.publicKey, was, W.insurance); } // so each row below is refused for its one difference
+  const bad: [string, PublicKey, number][] = [["of-another-program", at(W.core, end(d)), E.locked], ["too-short", at(W.rc, end(d).subarray(0, 464)), E.locked], ["too-long", at(W.rc, Buffer.concat([end(d), Buffer.alloc(8)])), E.locked], ["empty", at(W.rc, Buffer.alloc(472)), E.locked],
+    ["without-the-word-in-front", w((b) => b.writeUInt32LE(0, 0)), E.locked], ["for-another-core", w((b) => W.dex.toBuffer().copy(b, 8)), E.locked], ["for-another-market", w((b) => W.dex.toBuffer().copy(b, 72)), E.locked], ["for-an-earlier-market-at-the-address", w((b) => b.writeBigUInt64LE(b.readBigUInt64LE(232) - 1n, 232)), E.locked],
+    ["not-born-locked", w((b) => { b[6] &= 0x7f; }), E.locked], ["the-first-half-of-the-mark", w((b) => { b[216] ^= 1; }), E.locked], ["the-second-half", w((b) => { b[224] ^= 1; }), E.locked], ["without-a-notice", c.p.rcfg, E.locked], ["whose-end-is-a-second-away", w((b) => b.writeBigUInt64LE((W.ts as bigint) + 1n, 200)), E.locked],
+    ["with-a-long-open", w((b) => b.writeBigUInt64LE(1n, 440)), E.holders], ["with-a-short-open", w((b) => b.writeBigUInt64LE(1n, 448)), E.holders]];
+  for (const [t, k, code] of bad) { no(`FALSE.ask.a-pool-${t}`, m.ask({ riskCfg: k }), code); no(`FALSE.take.a-pool-${t}`, m.take(1n, { riskCfg: k }), code); }
+  { // a clock of his own
+    const k = at(SYSVAR_CLOCK_PUBKEY, W.get(SYSVAR_CLOCK_PUBKEY)!.data), x = OS.askStake(m.os, { ...m.a, riskCfg: good }); x.keys[7] = { ...x.keys[7], pubkey: k }; no("FALSE.another-clock", W.send(x, [m.who]), E.wrongClock); }
+  { // the end is read from the pool of this market, not from one of his other markets that has ended
+    const p2 = W.user(1_000n * U, {}, { lLaunch: 400n, lev: [400n, 400n, 400n] }, P0); W.send(rc.notice(W.rc, { cfg: p2.rcfg, creator: p2.l.creator.publicKey }), [p2.l.creator]); W.days(7); no("FALSE.his-other-market-has-ended", m.ask({ riskCfg: p2.rcfg }), E.locked); }
+  { // a stranger's signature
+    const x = OS.askStake(m.os, { ...m.a, riskCfg: good }); x.keys[1].isSigner = false; no("FALSE.without-his-signature", W.send(x), null); }
+});
+if (!OLD) part("STRANGER", () => { // somebody else locks money in this market: it is freed by the pool of the market's creator, or by RESOLVED, and by nothing else
+  const m = market({}, Keypair.generate()), { c } = m; no("STRANGER.locked", m.ask(), E.locked); m.say(); toEnd(m); yes("STRANGER.the-creator-s-notice-frees-it-too", m.ask()); m.alive(); yes("STRANGER.paid", m.take()); check("STRANGER.the-market-runs", c.M().status === 0);
+});
+// ================================================================ a second request
+part("AGAIN", () => { const m = market(); m.say(); toEnd(m); yes("AGAIN.asks [RED]", m.ask()); no("AGAIN.not-twice", m.ask(), null); m.alive(); yes("AGAIN.a-small-part [RED]", m.take(1_000n)); yes("AGAIN.the-rest-needs-no-new-request [RED]", m.take()); check("AGAIN.all-of-it [RED]", m.shares() === 0n && m.got() >= STAKE - 1_000n, usd(m.got())); });
+type _ = Seat; finish("opening-stake-end");

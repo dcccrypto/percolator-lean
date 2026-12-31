@@ -22,14 +22,15 @@ open LeanSVM.Verify.ConstructiveChainAuto LeanSVM.Verify.HandlerContract
 open Percolator Companions.OpeningStake Companions.OpeningStake.Audit
 open Percolator.InsuranceModule.Rec (Pool Receipt)
 open Percolator.Rec (Market)
+open Companions.RiskController (CfgOff LockOff LOCK_BIT LOCK_A LOCK_B NEVER MAGIC_RCFG USER_MOVE_BPS)
 
 /-! ### The rows -/
 
 
 theorem openRow : ((0 : UInt8), CheckedDispatch.exactly Open.count (Handler.createEntry newLock openLock PErr.aliasedAccounts)
     Err.invalidArgument) ∈ rows := by
-  have is : openEntry = CheckedDispatch.exactly 4 (Handler.createEntry newLock openLock PErr.aliasedAccounts) Err.invalidArgument :=
-    funext fun input => congrFun (congrArg (fun e => CheckedDispatch.exactly 4 e Err.invalidArgument)
+  have is : openEntry = CheckedDispatch.exactly 5 (Handler.createEntry newLock openLock PErr.aliasedAccounts) Err.invalidArgument :=
+    funext fun input => congrFun (congrArg (fun e => CheckedDispatch.exactly 5 e Err.invalidArgument)
       (funext fun _ => DslEvent.verifiedBody_eq ..)) input
   exact is ▸ .head _
 
@@ -44,17 +45,17 @@ theorem lockRow : ((1 : UInt8), CheckedDispatch.exactly Lock.count (Handler.sign
 
 theorem askRow : ((2 : UInt8), CheckedDispatch.exactly Ask.count (Handler.signedEntry (askSigns.storedBump Ask.lock Record.bumpOff)
     ask requestCpi (dupErr := PErr.aliasedAccounts)) Err.invalidArgument) ∈ rows := by
-  have is : askEntry = CheckedDispatch.exactly 6 (Handler.signedEntry (askSigns.storedBump Ask.lock Record.bumpOff)
+  have is : askEntry = CheckedDispatch.exactly 8 (Handler.signedEntry (askSigns.storedBump Ask.lock Record.bumpOff)
       ask requestCpi (dupErr := PErr.aliasedAccounts)) Err.invalidArgument :=
-    funext fun input => congrFun (congrArg (fun e => CheckedDispatch.exactly 6 e Err.invalidArgument)
+    funext fun input => congrFun (congrArg (fun e => CheckedDispatch.exactly 8 e Err.invalidArgument)
       (funext fun _ => DslEvent.verifiedBody_eq ..)) input
   exact is ▸ .tail _ (.tail _ (.head _))
 
 theorem takeRow : ((3 : UInt8), CheckedDispatch.exactly Take.count (Handler.signedEntry (takeSigns.storedBump Take.lock Record.bumpOff)
     take withdrawCpi (dupErr := PErr.aliasedAccounts)) Err.invalidArgument) ∈ rows := by
-  have is : takeEntry = CheckedDispatch.exactly 12 (Handler.signedEntry (takeSigns.storedBump Take.lock Record.bumpOff)
+  have is : takeEntry = CheckedDispatch.exactly 14 (Handler.signedEntry (takeSigns.storedBump Take.lock Record.bumpOff)
       take withdrawCpi (dupErr := PErr.aliasedAccounts)) Err.invalidArgument :=
-    funext fun input => congrFun (congrArg (fun e => CheckedDispatch.exactly 12 e Err.invalidArgument)
+    funext fun input => congrFun (congrArg (fun e => CheckedDispatch.exactly 14 e Err.invalidArgument)
       (funext fun _ => DslEvent.verifiedBody_eq ..)) input
   exact is ▸ .tail _ (.tail _ (.tail _ (.head _)))
 
@@ -82,14 +83,37 @@ theorem open_bounded (now : UInt64) : (openLock now).toUpdateN.Bounded := by
     | apply And.intro
     | intro _ _
 
+/-- The reads of `poolEnd` are inside the two accounts: their sizes are asked first. -/
+theorem poolEnd_bounded {n : Nat} {l : Nat} (x : Query.Inputs (Fin n)) (lock mkt risk clock : Fin n)
+    (lockSize : UInt64.ofNat (x.acct lock).data.size = Record.size) :
+    (poolEnd lock mkt risk clock : Query (Fin n) l Unit).bounded x := by
+  have own : Record.size.toNat ≤ (UInt64.ofNat (x.acct lock).data.size).toNat := by rw [lockSize]; exact Nat.le_refl _
+  svm_query_bounds [poolEnd, Record.q.controller, Record.q.core, Record.q.marketId, keyEqConst]
+  all_goals first
+    | (refine Nat.le_trans ?_ own; decide)
+    | (rename_i h; simp_all; decide)
+    | (simp_all [Query.Fits, AccountRegion.fits]; try decide)
+
+theorem free_bounded {n : Nat} {l : Nat} (x : Query.Inputs (Fin n)) (lock mkt risk clock : Fin n)
+    (lockSize : UInt64.ofNat (x.acct lock).data.size = Record.size)
+    (mktSize : Market.size.toNat ≤ (UInt64.ofNat (x.acct mkt).data.size).toNat) :
+    (free lock mkt risk clock : Query (Fin n) l Unit).bounded x := by
+  refine ⟨Nat.le_trans (by decide) mktSize, fun a _ => ?_⟩
+  change if _ then True else _
+  split
+  · trivial
+  · exact poolEnd_bounded x lock mkt risk clock lockSize
+
 theorem ask_bounded (now : UInt64) : (ask now).toUpdateN.Bounded := by
   refine (ask now).bounded (by dsl_each decide) (fun x long sat _ => ?_)
   have lockSize : UInt64.ofNat (x.acct Ask.lock).data.size = Record.size := (sat _ (.head _)).exactSize _ rfl
+  have receiptSize := UInt64.le_iff_toNat_le.mp ((sat _ (.tail _ (.tail _ (.head _)))).minSize (by decide))
   have mktSize := UInt64.le_iff_toNat_le.mp ((sat _ (.tail _ (.tail _ (.tail _ (.head _))))).minSize (by decide))
-  change 9 ≤ x.ix.size at long
+  have open_ : (free Ask.lock Ask.mkt Ask.risk Ask.clock : Query (Fin Ask.count) 1 Unit).bounded x := free_bounded x _ _ _ _ lockSize mktSize
   simp only [ask]
   repeat' first
     | exact trivial
+    | exact open_
     | apply And.intro
     | intro _ _
   all_goals first
@@ -97,16 +121,18 @@ theorem ask_bounded (now : UInt64) : (ask now).toUpdateN.Bounded := by
        rw [lockSize]
        decide)
     | exact Nat.le_trans (by decide) mktSize
-    | exact Nat.le_trans (show _ ≤ 9 by decide) long
+    | exact Nat.le_trans (by decide) receiptSize
 
 theorem take_bounded (now : UInt64) : (take now).toUpdateN.Bounded := by
   refine (take now).bounded (by dsl_each decide) (fun x long sat _ => ?_)
   have lockSize : UInt64.ofNat (x.acct Take.lock).data.size = Record.size := (sat _ (.head _)).exactSize _ rfl
   have mktSize := UInt64.le_iff_toNat_le.mp ((sat _ (.tail _ (.tail _ (.tail _ (.tail _ (.head _)))))).minSize (by decide))
+  have open_ : (free Take.lock Take.mkt Take.risk Take.clock : Query (Fin Take.count) 17 Unit).bounded x := free_bounded x _ _ _ _ lockSize mktSize
   change 17 ≤ x.ix.size at long
   simp only [take]
   repeat' first
     | exact trivial
+    | exact open_
     | apply And.intro
     | intro _ _
   all_goals first
@@ -161,35 +187,66 @@ theorem withdraw_sized : Handler.WellSized withdrawCpi := by
 
 theorem eval_readKey {ι : Type} {l : Nat} (x : Query.Inputs ι) (i : ι) : (readKey i : Query ι l Pubkey).eval x = .ok (x.key i) := rfl
 
+/-- What `free` asks, in the words of the promises. -/
+def FreeRead {n : Nat} (x : Query.Inputs (Fin n)) (lock mkt risk clock : Fin n) : Prop :=
+  let r := Record.readBytes (x.acct lock).data
+  (Market.readBytes (x.acct mkt).data).status = STATUS_RESOLVED ∨
+    (IsPoolOf (x.acct risk) { r with market := x.key mkt } ∧ x.key clock = CLOCK ∧
+      PoolOver (x.acct risk) (byteArrayReadU64 (x.acct clock).data 32))
+
+theorem poolEnd_ok {n : Nat} {l : Nat} (x : Query.Inputs (Fin n)) (lock mkt risk clock : Fin n)
+    (ok : (poolEnd lock mkt risk clock : Query (Fin n) l Unit).eval x = .ok ()) :
+    IsPoolOf (x.acct risk) { Record.readBytes (x.acct lock).data with market := x.key mkt } ∧ x.key clock = CLOCK ∧
+      PoolOver (x.acct risk) (byteArrayReadU64 (x.acct clock).data 32) := by
+  simp only [poolEnd] at ok
+  query_ok [Record.q.controller, Record.q.core, Record.eval_q.marketId, Query.size, keyEqConst] at ok
+  obtain ⟨owner, size, magic, core, market, id, bit, a, b, clock_, -, never, come, long, short⟩ := ok
+  exact ⟨⟨owner, size, magic, core, market, id, bit, a, b⟩, clock_, never, come, long, short⟩
+
+theorem free_ok {n : Nat} {l : Nat} (x : Query.Inputs (Fin n)) (lock mkt risk clock : Fin n)
+    (ok : (free lock mkt risk clock : Query (Fin n) l Unit).eval x = .ok ()) : FreeRead x lock mkt risk clock := by
+  simp only [free] at ok
+  rw [Query.query_bind] at ok
+  obtain ⟨status, read, ok⟩ := ok
+  rw [Market.eval_q.status] at read
+  cases read
+  change (if _ then _ else _) = _ at ok
+  split at ok
+  · rename_i resolved
+    exact .inl (beq_iff_eq.mp resolved)
+  · exact .inr (poolEnd_ok x lock mkt risk clock ok)
+
 theorem ask_reads (d : AskCall) (v : AskView) (ok : (ask d.c.slot).read.eval d.inputs = .ok v) :
     d.insurance.key ≠ d.pid ∧ d.lock.before.creator = d.creator.key ∧ d.lock.before.market = d.mkt.key ∧
     d.mkt.old.owner = d.lock.before.core ∧ d.lock.before.insurance = d.insurance.key ∧ (Market.readBytes d.mkt.old.data).marketId = d.lock.before.marketId ∧
-    (Market.readBytes d.mkt.old.data).status = STATUS_RESOLVED ∧ d.lock.before.amount ≠ 0 ∧ d.lock.before.pool = d.pool.key ∧
-    d.lock.before.receipt = d.receipt.key ∧ (⟨byteArrayReadU64 d.ix 1⟩ : AskView) = v := by
+    d.lock.before.amount ≠ 0 ∧ d.lock.before.pool = d.pool.key ∧
+    d.lock.before.receipt = d.receipt.key ∧ (free Ask.lock Ask.mkt Ask.risk Ask.clock : Query (Fin Ask.count) 1 Unit).eval d.inputs = .ok () ∧
+    (⟨d.receipt.before.shares⟩ : AskView) = v := by
   simp only [ask] at ok
   query_ok [Record.q.creator, Record.q.market, Record.q.core, Record.q.insurance, Record.q.pool, Record.q.receipt, Record.eval_q.marketId,
-    Record.eval_q.amount, Market.eval_q.marketId, Market.eval_q.status, Query.arg, Bool.not_eq_true', decide_eq_false_iff_not] at ok
+    Record.eval_q.amount, Market.eval_q.marketId, Receipt.eval_q.shares, Bool.not_eq_true', decide_eq_false_iff_not] at ok
   exact ok
 
 theorem take_reads (d : TakeCall) (v : TakeView) (ok : (take d.c.slot).read.eval d.inputs = .ok v) :
     d.insurance.key ≠ d.pid ∧ d.lock.before.creator = d.creator.key ∧ d.lock.before.market = d.mkt.key ∧
     d.mkt.old.owner = d.lock.before.core ∧ d.lock.before.insurance = d.insurance.key ∧ (Market.readBytes d.mkt.old.data).marketId = d.lock.before.marketId ∧
-    (Market.readBytes d.mkt.old.data).status = STATUS_RESOLVED ∧ d.lock.before.amount ≠ 0 ∧ d.lock.before.pool = d.pool.key ∧
-    d.lock.before.receipt = d.receipt.key ∧ (⟨byteArrayReadU64 d.ix 1, byteArrayReadU64 d.ix 9⟩ : TakeView) = v := by
+    d.lock.before.amount ≠ 0 ∧ d.lock.before.pool = d.pool.key ∧
+    d.lock.before.receipt = d.receipt.key ∧ (free Take.lock Take.mkt Take.risk Take.clock : Query (Fin Take.count) 17 Unit).eval d.inputs = .ok () ∧
+    (⟨byteArrayReadU64 d.ix 1, byteArrayReadU64 d.ix 9⟩ : TakeView) = v := by
   simp only [take] at ok
   query_ok [Record.q.creator, Record.q.market, Record.q.core, Record.q.insurance, Record.q.pool, Record.q.receipt, Record.eval_q.marketId,
-    Record.eval_q.amount, Market.eval_q.marketId, Market.eval_q.status, Query.arg, Bool.not_eq_true', decide_eq_false_iff_not] at ok
+    Record.eval_q.amount, Market.eval_q.marketId, Query.arg, Bool.not_eq_true', decide_eq_false_iff_not] at ok
   exact ok
 
 theorem lock_reads (d : LockCall) (v : LockView) (ok : (lockStake d.c.slot).read.eval d.inputs = .ok v) :
     d.insurance.key ≠ d.pid ∧ d.lock.before.creator = d.creator.key ∧ d.lock.before.market = d.mkt.key ∧ d.lock.before.amount = 0 ∧
-    d.pool.before.poolKind = 1 ∧ d.pool.before.market = d.mkt.key ∧ d.mkt.before.bufferAuth = d.pool.key ∧
+    d.mkt.before.maxMoveBps = USER_MOVE_BPS ∧ d.pool.before.poolKind = 1 ∧ d.pool.before.market = d.mkt.key ∧ d.mkt.before.bufferAuth = d.pool.key ∧
     d.pool.before.percolatorProg = d.core.key ∧ 0 < byteArrayReadU64 d.ix 1 ∧
     (⟨byteArrayReadU64 d.ix 1, byteArrayReadU64 d.ix 9, d.mkt.before.marketId, d.pool.key, d.receipt.key, d.insurance.key,
       d.core.key⟩ : LockView) = v := by
   simp only [lockStake] at ok
   query_ok [Record.q.creator, Record.q.market, Record.eval_q.amount, Pool.eval_q.poolKind, Pool.q.market, Pool.q.percolatorProg,
-    Market.q.bufferAuth, Market.eval_q.marketId, eval_readKey, Query.arg, Bool.not_eq_true', decide_eq_false_iff_not, decide_eq_true_eq] at ok
+    Market.q.bufferAuth, Market.eval_q.maxMoveBps, Market.eval_q.marketId, eval_readKey, Query.arg, Bool.not_eq_true', decide_eq_false_iff_not, decide_eq_true_eq] at ok
   exact ok
 
 /-! ### What one call does -/
@@ -229,15 +286,34 @@ structure Left {op : UInt8} {n : Nat} (d : Attempt dispatch op n) (lock : Pubkey
   signs : ∀ made ∈ d.calls, ∀ key writable, made.hasAccount key writable true → key ∈ d.sg ∨ key = lock
   keeps : ∀ q, (d.c.acctOrEmpty q).owner = d.pid → Same (d.c.acctOrEmpty q) (d.committed.acctOrEmpty q)
 
+/-- What `free` read, as a sentence about the chain. -/
+theorem stake_free {op : UInt8} {n : Nat} {d : Attempt dispatch op n} {lock mkt risk clock : Fin n} {r : Record}
+    (market : r.market = d.key mkt) (core : (d.c.acctOrEmpty (d.key mkt)).owner = r.core)
+    (mark : byteArrayReadU32 (d.c.acctOrEmpty (d.key mkt)).data 0 = Market.marker)
+    (id : (Market.readBytes (d.c.acctOrEmpty (d.key mkt)).data).marketId = r.marketId)
+    (read : FreeRead d.inputs lock mkt risk clock) (same : Record.readBytes (d.inputs.acct lock).data = r := by rfl) : StakeFree d.c r := by
+  subst same
+  unfold StakeFree MarketThere
+  rw [market]
+  refine ⟨⟨core, mark, id⟩, read.imp (fun resolved => resolved) ?_⟩
+  rintro ⟨pool, clock_, over⟩
+  refine ⟨d.key risk, ?_, ?_⟩
+  · unfold IsPoolOf at pool ⊢
+    rw [market]
+    exact pool
+  · unfold timeOf
+    rw [← clock_]
+    exact over
+
 theorem ask_did (d : AskCall) (ok : d.ok) : Left d d.lock.key ∧
     IsLock d.c d.pid d.lock.key ∧ d.creator.signed ∧ d.lock.before.creator = d.creator.key ∧ d.lock.before.market = d.mkt.key ∧
-    d.lock.before.pool = d.pool.key ∧ d.lock.before.receipt = d.receipt.key ∧ MarketEnded d.c d.lock.before ∧
+    d.lock.before.pool = d.pool.key ∧ d.lock.before.receipt = d.receipt.key ∧ StakeFree d.c d.lock.before ∧
     ∃ one, d.calls = [one] ∧ one.Is d.lock.before.insurance
       [(d.pool.key, false, false), (d.receipt.key, true, false), (d.lock.key, false, true), (d.mkt.key, false, false)]
-      (4 :: u64ToLeBytes (byteArrayReadU64 d.ix 1)) := by
+      (4 :: u64ToLeBytes d.receipt.before.shares) := by
   obtain ⟨met, -, made⟩ := d.met_signed ask dispatch_rows askRow (ask_safe _) (ask_bounded _) request_sized ok
   obtain ⟨_, _, sat, v, new, read, computed⟩ := met
-  obtain ⟨other, creator, market, core, insurance, id, status, used, pool, receipt, -⟩ := ask_reads d v read
+  obtain ⟨other, creator, market, core, insurance, id, used, pool, receipt, open_, -⟩ := ask_reads d v read
   obtain ⟨did, signs⟩ := made v new read computed
   have kept := d.signed_calls_keep_ours (fun _ => ask) dispatch_rows askRow (fun _ => ask_safe _) (fun _ => ask_bounded _)
     request_sized other ok read computed (unsigned := fun _ _ _ => rfl)
@@ -248,13 +324,11 @@ theorem ask_did (d : AskCall) (ok : d.ok) : Left d d.lock.key ∧
   obtain rfl := (ask_reads d v read).2.2.2.2.2.2.2.2.2.2
   refine ⟨⟨signs, fun q own => kept.others d (fun i => i.elim0) own⟩, ⟨record, used⟩, signed, creator, market, pool, receipt, ?_,
     one, single, insurance ▸ is⟩
-  unfold MarketEnded
-  rw [market]
-  exact ⟨core, mark, id, status⟩
+  exact stake_free market core mark id (free_ok d.inputs _ _ _ _ open_)
 
 theorem take_did (d : TakeCall) (ok : d.ok) : Left d d.lock.key ∧
     IsLock d.c d.pid d.lock.key ∧ d.creator.signed ∧ d.lock.before.creator = d.creator.key ∧ d.lock.before.market = d.mkt.key ∧
-    d.lock.before.pool = d.pool.key ∧ d.lock.before.receipt = d.receipt.key ∧ MarketEnded d.c d.lock.before ∧
+    d.lock.before.pool = d.pool.key ∧ d.lock.before.receipt = d.receipt.key ∧ StakeFree d.c d.lock.before ∧
     ∃ one, d.calls = [one] ∧ one.Is d.lock.before.insurance
       [(d.pool.key, true, false), (d.receipt.key, true, false), (d.lock.key, false, true), (d.dex.key, false, false),
         (d.mkt.key, true, false), (d.dest.key, true, false), (d.mint.key, false, false), (d.vault.key, true, false),
@@ -262,7 +336,7 @@ theorem take_did (d : TakeCall) (ok : d.ok) : Left d d.lock.key ∧
       (8 :: u64ToLeBytes (byteArrayReadU64 d.ix 1) ++ u64ToLeBytes (byteArrayReadU64 d.ix 9)) := by
   obtain ⟨met, -, made⟩ := d.met_signed take dispatch_rows takeRow (take_safe _) (take_bounded _) withdraw_sized ok
   obtain ⟨_, _, sat, v, new, read, computed⟩ := met
-  obtain ⟨other, creator, market, core, insurance, id, status, used, pool, receipt, -⟩ := take_reads d v read
+  obtain ⟨other, creator, market, core, insurance, id, used, pool, receipt, open_, -⟩ := take_reads d v read
   obtain ⟨did, signs⟩ := made v new read computed
   have kept := d.signed_calls_keep_ours (fun _ => take) dispatch_rows takeRow (fun _ => take_safe _) (fun _ => take_bounded _)
     withdraw_sized other ok read computed (unsigned := fun _ _ _ => rfl)
@@ -273,9 +347,7 @@ theorem take_did (d : TakeCall) (ok : d.ok) : Left d d.lock.key ∧
   obtain rfl := (take_reads d v read).2.2.2.2.2.2.2.2.2.2
   refine ⟨⟨signs, fun q own => kept.others d (fun i => i.elim0) own⟩, ⟨record, used⟩, signed, creator, market, pool, receipt, ?_,
     one, single, insurance ▸ is⟩
-  unfold MarketEnded
-  rw [market]
-  exact ⟨core, mark, id, status⟩
+  exact stake_free market core mark id (free_ok d.inputs _ _ _ _ open_)
 
 /-- What `Lock` writes. -/
 def lockFields (d : LockCall) : List Record.Put :=
@@ -289,7 +361,7 @@ theorem lock_did (d : LockCall) (ok : d.ok) :
     (d.creator.signed ∧ d.lock.before.creator = d.creator.key ∧ d.lock.before.market = d.mkt.key ∧ d.lock.before.amount = 0 ∧
       byteArrayReadU64 d.ix 1 ≠ 0) ∧
     (d.pool.old.owner = d.insurance.key ∧ d.pool.before.poolKind = 1 ∧ d.pool.before.market = d.mkt.key ∧
-      d.mkt.old.owner = d.core.key ∧ d.mkt.before.bufferAuth = d.pool.key) ∧
+      d.mkt.old.owner = d.core.key ∧ d.mkt.before.bufferAuth = d.pool.key ∧ d.mkt.before.maxMoveBps = USER_MOVE_BPS) ∧
     d.lock.new = { d.lock.old with data := afterWrites d.lock.old (Record.set (lockFields d)).words } ∧
     ∃ one, d.calls = [one] ∧ one.Is d.insurance.key
       [(d.pool.key, true, false), (d.receipt.key, true, true), (d.lock.key, false, true), (d.dex.key, true, false),
@@ -298,7 +370,7 @@ theorem lock_did (d : LockCall) (ok : d.ok) :
       (1 :: u64ToLeBytes (byteArrayReadU64 d.ix 1) ++ u64ToLeBytes (byteArrayReadU64 d.ix 9)) := by
   obtain ⟨met, -, made⟩ := d.met_signed lockStake dispatch_rows lockRow (lock_safe _) (lock_bounded _) deposit_sized ok
   obtain ⟨count, distinct, sat, v, new, read, computed⟩ := met
-  obtain ⟨other, creator, market, unused, kind, ofMarket, auth, -, some_, -⟩ := lock_reads d v read
+  obtain ⟨other, creator, market, unused, users, kind, ofMarket, auth, -, some_, -⟩ := lock_reads d v read
   obtain ⟨did, signs⟩ := made v new read computed
   have kept := d.signed_calls_keep_ours (fun _ => lockStake) dispatch_rows lockRow (fun _ => lock_safe _) (fun _ => lock_bounded _)
     deposit_sized other ok read computed (unsigned := fun _ _ _ => rfl)
@@ -307,7 +379,7 @@ theorem lock_did (d : LockCall) (ok : d.ok) :
   have poolOwner := (sat _ (.tail _ (.tail _ (.head _)))).owner
   have mktOwner := (sat _ (.tail _ (.tail _ (.tail _ (.tail _ (.tail _ (.head _))))))).owner
   obtain ⟨one, single, is⟩ := did.called
-  obtain rfl := (lock_reads d v read).2.2.2.2.2.2.2.2.2
+  obtain rfl := (lock_reads d v read).2.2.2.2.2.2.2.2.2.2
   have different (j : Fin 12) (ne : (0 : Fin 12) ≠ j) : d.key 0 ≠ d.key j := d.apart_of_distinct count distinct ne
   have free : d.key 0 ∉ [d.key 2, d.key 3, d.key 4, d.key 5, d.key 6, d.key 8] := by
     simp only [List.mem_cons, List.not_mem_nil, or_false, not_or]
@@ -315,20 +387,19 @@ theorem lock_did (d : LockCall) (ok : d.ok) :
       different _ (by decide), different _ (by decide)⟩
   have new := d.newData ok did.wrote (i := OpeningStake.Lock.lock) (List.mem_ofFn.mpr ⟨0, rfl⟩) free record.1 Record.readBytes
   refine ⟨signs, fun q apart own => kept.others d (fun _ => apart) own, record,
-    ⟨signed, creator, market, unused, fun zero => ?_⟩, ⟨poolOwner, kind, ofMarket, mktOwner, auth⟩, new, one, single, is⟩
+    ⟨signed, creator, market, unused, fun zero => ?_⟩, ⟨poolOwner, kind, ofMarket, mktOwner, auth, users⟩, new, one, single, is⟩
   rw [zero] at some_
   exact absurd some_ (by decide)
 
-theorem open_did (d : OpenCall) (ok : d.ok) : ∃ v : OpenView, v.market = d.mkt.key ∧ v.creator = d.creator.key ∧
+theorem open_did (d : OpenCall) (ok : d.ok) : ∃ v : OpenView, (v.market = d.mkt.key ∧ v.creator = d.creator.key ∧ v.controller = d.controller.key) ∧
     d.AccountMade (openLock d.c.slot) newLock v () := by
   obtain ⟨met, made⟩ := d.met_create openLock dispatch_rows openRow (open_safe _) (open_bounded _) (fun i => i.elim0) ok
   obtain ⟨_, _, _, v, new, read, computed⟩ := met
-  refine ⟨v, ?_, ?_, made v new read computed⟩
-  all_goals
-    simp only [openLock] at read
-    query_ok [eval_readKey] at read
-    rw [← read]
-    rfl
+  refine ⟨v, ?_, made v new read computed⟩
+  simp only [openLock] at read
+  query_ok [eval_readKey] at read
+  rw [← read]
+  exact ⟨rfl, rfl, rfl⟩
 
 /-! ### The promises about one call -/
 
@@ -338,7 +409,7 @@ theorem exactly {op : UInt8} {n : Nat} {inner : Ptr → SolanaM Unit}
 
 theorem openIsEmpty : OpenIsEmpty := by
   refine ⟨exactly openRow (by decide), fun d ok => ?_⟩
-  obtain ⟨v, market, creator, account⟩ := open_did d ok
+  obtain ⟨v, ⟨market, creator, controller⟩, account⟩ := open_did d ok
   have created := account.created
   have wide : Record.size.toNat ≤ (DslCreateRecord.zeroData Record.size).size := by
     rw [DslCreateRecord.zeroData, ByteArray.size, Array.size_replicate]
@@ -356,7 +427,7 @@ theorem openIsEmpty : OpenIsEmpty := by
   have all := (congrArg Record.readBytes data).trans (Record.readBytes_init _ _ wide)
   dsimp only
   rw [all]
-  exact ⟨market, creator, rfl⟩
+  exact ⟨market, creator, controller, rfl⟩
 
 theorem locksOnce : LocksOnce := by
   refine ⟨exactly lockRow (by decide), fun d ok => ?_⟩
@@ -378,8 +449,8 @@ theorem locksOnce : LocksOnce := by
     rw [after]
     exact who.2.2.2.2
 
-theorem asksOnlyAtTheEnd : AsksOnlyAtTheEnd := ⟨exactly askRow (by decide), fun d ok => (ask_did d ok).2⟩
-theorem takesOnlyAtTheEnd : TakesOnlyAtTheEnd := ⟨exactly takeRow (by decide), fun d ok => (take_did d ok).2⟩
+theorem asksOnlyWhenFree : AsksOnlyWhenFree := ⟨exactly askRow (by decide), fun d ok => (ask_did d ok).2⟩
+theorem takesOnlyWhenFree : TakesOnlyWhenFree := ⟨exactly takeRow (by decide), fun d ok => (take_did d ok).2⟩
 
 /-! ### Any instruction of the program -/
 
@@ -387,10 +458,10 @@ theorem takesOnlyAtTheEnd : TakesOnlyAtTheEnd := ⟨exactly takeRow (by decide),
 def Fine (pid : Pubkey) (signers : List Pubkey) (calls : List CpiCall) (c c' : Chain) : Prop :=
   ∀ k, IsLock c pid k → Same (c.acctOrEmpty k) (c'.acctOrEmpty k) ∧
     ∀ p, p ≠ systemProgId → ∀ call ∈ calls, call.programIs p → ∀ writable, call.hasAccount k writable true →
-      k ∈ signers ∨ (MarketEnded c (lockAt c k) ∧ (lockAt c k).creator ∈ signers)
+      k ∈ signers ∨ (StakeFree c (lockAt c k) ∧ (lockAt c k).creator ∈ signers)
 
 theorem open_fine (d : OpenCall) (ok : d.ok) (notSystem : d.pid ≠ systemProgId) : Fine d.pid d.sg d.calls d.c d.committed := by
-  obtain ⟨v, -, -, account⟩ := open_did d ok
+  obtain ⟨v, -, account⟩ := open_did d ok
   have created := account.created
   intro k is
   have mine : (d.c.acctOrEmpty k).owner = d.pid := is.1.2.1
@@ -423,7 +494,7 @@ theorem lock_fine (d : LockCall) (ok : d.ok) : Fine d.pid d.sg d.calls d.c d.com
   exact ⟨keeps k other is.1.2.1, fun _ _ call listed _ _ passed => .inl ((signs call listed _ _ passed).resolve_right other)⟩
 
 theorem fine_of_left {op : UInt8} {n : Nat} {d : Attempt dispatch op n} {lock : Pubkey} (left : Left d lock)
-    (ended : MarketEnded d.c (lockAt d.c lock) ∧ (lockAt d.c lock).creator ∈ d.sg) : Fine d.pid d.sg d.calls d.c d.committed :=
+    (ended : StakeFree d.c (lockAt d.c lock) ∧ (lockAt d.c lock).creator ∈ d.sg) : Fine d.pid d.sg d.calls d.c d.committed :=
   fun k is => ⟨left.keeps k is.1.2.1, fun _ _ call listed _ _ passed => (left.signs call listed _ _ passed).imp id fun same => by
     rw [same]
     exact ended⟩
@@ -442,10 +513,10 @@ theorem any_fine {op : UInt8} (d : Attempt dispatch op 0) (ok : d.ok) (notSystem
   rcases member with ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩
   · exact open_fine (named d (openIsEmpty.1 d ok)) ok notSystem
   · exact lock_fine (named d (locksOnce.1 d ok)) ok
-  · let e := named d (asksOnlyAtTheEnd.1 d ok)
+  · let e := named d (asksOnlyWhenFree.1 d ok)
     obtain ⟨left, -, signed, creator, -, -, -, ended, -⟩ := ask_did e ok
     exact fine_of_left (d := e) left ⟨ended, (congrArg (· ∈ d.sg) creator).mpr signed⟩
-  · let e := named d (takesOnlyAtTheEnd.1 d ok)
+  · let e := named d (takesOnlyWhenFree.1 d ok)
     obtain ⟨left, -, signed, creator, -, -, -, ended, -⟩ := take_did e ok
     exact fine_of_left (d := e) left ⟨ended, (congrArg (· ∈ d.sg) creator).mpr signed⟩
 
@@ -602,7 +673,7 @@ theorem stakeStays : StakeStays := by
 end Stake
 
 theorem promises : Promises :=
-  ⟨openIsEmpty, locksOnce, asksOnlyAtTheEnd, takesOnlyAtTheEnd, lockStaysForever, stakeStays⟩
+  ⟨openIsEmpty, locksOnce, asksOnlyWhenFree, takesOnlyWhenFree, lockStaysForever, stakeStays⟩
 
 end Companions.OpeningStake.Proofs
 
