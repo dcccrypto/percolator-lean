@@ -7,7 +7,7 @@
 set -euo pipefail
 export PATH=/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin
 HERE=$(cd "$(dirname "$0")" && pwd); L=${LT:-$HOME/leanmig/lanes/live-test-1225}; O=$L/frozen/orders; D=$L/svc/run; U=gui/$(id -u); J=${JOB:-com.percolator.livetest-orders}; PORT0=${PORT0:-24851}; WAIT=${WAIT:-120}; REST=${REST:-12}
-OLD=orders-server-35.mjs OLDSUM=e4ade5a702e20de291f7bb9e198f124a3bafeaadd48e93460c50a051f00b5160 NEW=orders-server-slim.mjs NEWSUM=${NEWSUM:-6070b1ccf2a9ee0372348f11e7a63027ffee7e6e5c401b1bc24bda38ecf37b92} F=${NEWFILE:-$HERE/orders-server-slim.mjs} COUNCIL=${COUNCIL:-$HOME/audit2/council}
+OLD=orders-server-35.mjs OLDSUM=e4ade5a702e20de291f7bb9e198f124a3bafeaadd48e93460c50a051f00b5160 NEW=orders-server-slim.mjs NEWSUM=${NEWSUM:-78be74d7b1129fd4d01daf49696710ce1177e2f27c30ec80ef4920e148645ada} F=${NEWFILE:-$HERE/orders-server-slim.mjs} COUNCIL=${COUNCIL:-$HOME/audit2/council}
 say() { echo "$(date -u +%H:%M:%SZ) $*"; }; die() { say "STOP: $*"; exit 1; }; sha() { shasum -a 256 "$1" | cut -c1-64; }
 pid() { { launchctl print "$U/$J$1" 2>/dev/null || true; } | awk '$1=="pid"{print $3; exit}'; }; runs() { local p; p=$(pid $1); [ -z "$p" ] || ps -o command= -p "$p" | grep -o 'orders-server[^ ]*\.mjs' || true; }
 # well I LEAST [SEES]: does server I+1 serve at least LEAST markets, see SEES others (both), hear slots and prices? says what it has
