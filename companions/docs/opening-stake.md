@@ -106,7 +106,8 @@ a smaller one, is still possible: whether such a market is listed is for the pag
 * **It holds the door, not the amount.** The stake pays losses, and a second wallet of the creator is a trader like any other.
 * It works for new markets only (1411). A stake that was deposited before belongs to its owner's receipt and cannot be moved into a lock.
 * A market on terms that the relay and the controller refuse (982) gets a lock, but no pool and no price from our relay: it ends by itself, and the
-  stake is free then. With a relay program of his own its maker can keep it running, and only himself waiting.
+  stake is free then. With a relay program of his own its maker can keep it running, and only himself waiting. The same for a market that somebody makes by hand in
+  a closed dex of his own: `Lock` asks whether the dex is closed, not whose it is, and the controller makes no pool there.
 * A creator who loses his key loses the stake: it stays in the buffer and pays losses. Nobody else can free it, we neither.
 * **One pool for each market** is what our Launcher gives: only the creator in its record can make one. Who makes a market by hand can name a record
   program of his own and make a second, empty pool, give notice for that one and free the stake 7 days later, while people trade against the
