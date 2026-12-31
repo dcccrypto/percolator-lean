@@ -217,6 +217,7 @@ jobs:
         if: ${{ !cancelled() }}
         working-directory: companions
         run: |
+          set +e
           export CORE_SO=$GITHUB_WORKSPACE/$PIN/build/percolator.so RISK_SO=$PWD/build/risk_controller.so LTV_SO=$PWD/build/long_tail_vault.so
           git fetch -q --depth 1 origin b865015a3a7cbb806186b50e4c58c60b057a0a5d; git show FETCH_HEAD:companions/orders-server/server.ts > orders-server/server.was.ts; git show FETCH_HEAD:companions/orders-relay/relay.mjs > orders-relay/relay.was.mjs
           scene() { echo "== $1"; env $2 ONLY=read-again FAST=0 e2e/rw/run.sh orders-servers > /tmp/o.log 2>&1; echo "exit=$?"; grep -E "^FAIL|^ *ok |ok / |Error" /tmp/o.log | cut -c1-400 | tail -12; }
