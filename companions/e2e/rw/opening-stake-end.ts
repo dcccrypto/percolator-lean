@@ -4,6 +4,8 @@ import path from "node:path";
 import { Keypair, PublicKey, SYSVAR_CLOCK_PUBKEY, TransactionInstruction } from "@solana/web3.js";
 // @ts-ignore a directory chosen by run.sh
 import { check, finish, OURS_DIR } from "@litesvm/world.js";
+// @ts-ignore
+import { OrderWorld } from "@litesvm/orderworld.js";
 import { Case, U, core, rc, usd, type Seat } from "./empty-kit.js";
 import * as OS from "../../client/opening-stake.js";
 
@@ -80,6 +82,15 @@ if (!OLD) part("FALSE", () => {
 });
 if (!OLD) part("STRANGER", () => { // somebody else locks money in this market: it is freed by the pool of the market's creator, or by RESOLVED, and by nothing else
   const m = market({}, Keypair.generate()), { c } = m; no("STRANGER.locked", m.ask(), E.locked); m.say(); toEnd(m); yes("STRANGER.the-creator-s-notice-frees-it-too", m.ask()); m.alive(); yes("STRANGER.paid", m.take()); check("STRANGER.the-market-runs", c.M().status === 0);
+});
+if (!OLD) part("LATE", () => { // the launch stopped before the creator's pool: the market runs with his stake and without a pool, and a stranger keeps the price alive. He makes the pool late, with no money in it, and its notice frees the stake
+  const W: any = new OrderWorld(); W.fourParts(W.rc); const f = W.newFeed(1_000_000n * U); W.all(f, P0); const l = W.launched(f), C = l.creator, m = l.market.publicKey, os = Keypair.generate().publicKey; W.program(os, path.dirname(SO), path.basename(SO)); W.must([W.oracleIx(l, W.relayOpts()), W.poolIx(l)], [l.oracleCfg]); W.wait(1); W.must(W.crankIx(W.relayOf(l)));
+  const receipt = Keypair.generate(), tok = W.token(C.publicKey, STAKE) as PublicKey; W.set(receipt.publicKey, Buffer.alloc(core.MODULE_INS_RECEIPT_SIZE), W.insurance); const a = { market: m, creator: C.publicKey, pool: l.pool, receipt: receipt.publicKey, dex: W.dex, mint: W.mint, vault: W.vault, percolator: W.core, insuranceModule: W.insurance, controller: W.rc };
+  W.must([OS.openLock(os, a), OS.approveLock(os, { ...a, sourceToken: tok, amount: STAKE }), OS.lockStake(os, { ...a, sourceToken: tok, amount: STAKE, minShares: 0n })], [C, receipt]); const ask = () => W.send(OS.askStake(os, a), [C]); no("LATE.no-pool-no-way-out", ask(), E.locked);
+  const cfg = rc.deriveRiskCfg(W.rc, m, C.publicKey)[0], [rcPda, bump] = rc.deriveRcPda(W.rc, cfg), lp = Keypair.generate(), keep = (slots: number) => { for (let i = 0; i < slots; i += 100) { W.all(f, P0); W.must(W.crankIx(W.relayOf(l))); W.wait(100); } }; keep(1_000);
+  const made = W.send([...rc.prepareCfgIxs(W.rc, { market: m, creator: C.publicKey, payer: C.publicKey, lamports: W.rent(rc.RC_CFG_SIZE) }), core.createProgramAccount({ payer: C.publicKey, account: lp.publicKey, programId: W.core, space: core.PORTFOLIO_SIZE, lamports: W.rent(core.PORTFOLIO_SIZE) }), rc.initRisk(W.rc, { cfg, payer: C.publicKey, percolator: W.core, dex: W.dex, market: m, lpPortfolio: lp.publicKey, rcPda, bump, dials: W.dials(C.publicKey, {}), launcherRecord: l.record.publicKey })], [C, lp]); yes("LATE.the-pool-can-still-be-made", made);
+  no("LATE.not-by-the-pool-alone", ask(), E.locked); yes("LATE.notice", W.send(rc.notice(W.rc, { cfg, creator: C.publicKey }), [C])); no("LATE.not-at-once", ask(), E.locked); W.days(7); W.pools.set(m.toBase58(), { cfg, lpPortfolio: lp.publicKey }); keep(100); check("LATE.the-market-runs", core.parseMarket(W.data(m)).status === 0);
+  yes("LATE.asks", ask()); keep(DELAY); yes("LATE.is-paid", W.send(OS.takeStake(os, { ...a, destToken: tok, shares: core.parseModuleInsReceipt(W.data(receipt.publicKey)).shares, minPayout: 1n }), [C])); check("LATE.all-of-it", (W.balance(tok) as bigint) >= STAKE - 1_000n, usd(W.balance(tok)));
 });
 // ================================================================ a second request
 part("AGAIN", () => { const m = market(); m.say(); toEnd(m); yes("AGAIN.asks [RED]", m.ask()); no("AGAIN.not-twice", m.ask(), null); m.alive(); yes("AGAIN.a-small-part [RED]", m.take(1_000n)); yes("AGAIN.the-rest-needs-no-new-request [RED]", m.take()); check("AGAIN.all-of-it [RED]", m.shares() === 0n && m.got() >= STAKE - 1_000n, usd(m.got())); });

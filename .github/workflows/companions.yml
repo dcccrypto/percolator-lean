@@ -258,10 +258,10 @@ jobs:
         run: |
           case $SUITE in orders) S="closed-dex orders";; waits) S="closed-waits closed-cuts closed-rounds orders-funding orders-pays";; servers-three) S="orders-servers"; export THREE=1;; servers-*) S="orders-servers"; export PART=${SUITE#servers-}/2;; random) S="orders-fuzz orders-book orders-attack";; esac
           CORE_SO=$GITHUB_WORKSPACE/$PIN/build/percolator.so e2e/rw/run.sh $S > /tmp/ord.log 2>&1 && r=0 || r=$?; grep -E "^FAIL|^NUM|ok / " /tmp/ord.log | cut -c1-400 | tail -40; exit $r
-      - name: The creator's lock (docs/creator-lock.md), its parts side by side
+      - name: The creator's lock (docs/creator-lock.md), its parts side by side, and the way out of the opening stake (docs/opening-stake.md)
         if: ${{ !cancelled() && matrix.part == 'lock' }}
         working-directory: companions
-        run: CORE_SO=$GITHUB_WORKSPACE/$PIN/build/percolator.so J=4 e2e/rw/creator-lock.sh > /tmp/lock.log 2>&1 && r=0 || r=$?; CORE_SO=$GITHUB_WORKSPACE/$PIN/build/percolator.so e2e/rw/run.sh creator-lock-cu >> /tmp/lock.log 2>&1 || r=1; CORE_SO=$GITHUB_WORKSPACE/$PIN/build/percolator.so e2e/rw/run.sh creator-lock-ways creator-lock-seats >> /tmp/lock.log 2>&1 || r=1; CORE_SO=$GITHUB_WORKSPACE/$PIN/build/percolator.so e2e/rw/creator-lock-old.sh >> /tmp/lock.log 2>&1 || r=1; cp /tmp/creator-lock-parts/*.log /tmp/; cat /tmp/lock.log; exit $r
+        run: CORE_SO=$GITHUB_WORKSPACE/$PIN/build/percolator.so J=4 e2e/rw/creator-lock.sh > /tmp/lock.log 2>&1 && r=0 || r=$?; CORE_SO=$GITHUB_WORKSPACE/$PIN/build/percolator.so e2e/rw/run.sh creator-lock-cu >> /tmp/lock.log 2>&1 || r=1; CORE_SO=$GITHUB_WORKSPACE/$PIN/build/percolator.so e2e/rw/run.sh creator-lock-ways creator-lock-seats opening-stake-end >> /tmp/lock.log 2>&1 || r=1; CORE_SO=$GITHUB_WORKSPACE/$PIN/build/percolator.so e2e/rw/creator-lock-old.sh >> /tmp/lock.log 2>&1 || r=1; cp /tmp/creator-lock-parts/*.log /tmp/; cat /tmp/lock.log; exit $r
       - name: The numbers of docs/closed-dex.md
         if: ${{ !cancelled() && startsWith(matrix.part, 'page') }}
         working-directory: companions

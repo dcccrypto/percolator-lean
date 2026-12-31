@@ -5,7 +5,7 @@
  */
 import path from "node:path";
 import { ComputeBudgetProgram as CB, Keypair, PublicKey, TransactionInstruction } from "@solana/web3.js";
-import { check, finish, withKey, alias, U, MKT, OURS_DIR, RC_ID, ACTIVE, WINDDOWN, RESOLVED, type Owner } from "./world.js";
+import { check, finish, withKey, alias, TOKEN, U, MKT, OURS_DIR, RC_ID, ACTIVE, WINDDOWN, RESOLVED, type Owner } from "./world.js";
 import { LauncherWorld, type Launch } from "./launcherworld.js";
 import * as OS from "../../client/opening-stake.js";
 import * as C from "../../core2/index.js";
@@ -140,6 +140,18 @@ const eve = Keypair.generate(); W.lamports(eve.publicKey, 1_000_000_000); const 
   // somebody else locks money in the same market: his own lock, and the creator's is not touched
   const y = { ...x.a, creator: eve.publicKey, receipt: Keypair.generate() }, tok = W.token(eve.publicKey, 10n * U), was = W.data(x.lock); W.set(y.receipt.publicKey, Buffer.alloc(C.MODULE_INS_RECEIPT_SIZE), W.insurance); const ya = { ...y, receipt: y.receipt.publicKey };
   W.must([OS.openLock(os, ya), OS.approveLock(os, { ...ya, sourceToken: tok, amount: 10n * U }), OS.lockStake(os, { ...ya, sourceToken: tok, amount: 10n * U, minShares: 0n })], [eve, y.receipt]); check("OS7.a-stranger-has-his-own", W.data(x.lock).equals(was) && locked(x) === STAKE);
+}
+// ================================================================ a launch that stops half way
+{
+  const x = plan(); paidBy(x.c, () => W.must(x.accounts, S(x))); // the second transaction never came: nothing is in the lock, and he takes his approval back himself
+  check("OS8.no-market-no-stake", locked(x) === 0n && W.balance(x.tok) === 1000n * U); W.must(new TransactionInstruction({ programId: TOKEN, data: Buffer.from([5]), keys: [{ pubkey: x.tok, isSigner: false, isWritable: true }, { pubkey: x.c.publicKey, isSigner: true, isWritable: false }] }), [x.c]); check("OS8.the-approval-is-gone", W.data(x.tok).readUInt32LE(72) === 0);
+  // a market that nobody ever opened: no oracle, no price, no pool of the creator
+  const y = plan(); paidBy(y.c, () => { W.must([...budget, ...y.accounts], S(y)); W.must([...budget, W.launchIx(y.l), y.pool, y.put], S(y)); }); W.markets.push(y.a.market); W.refused("OS8.never-opened.not-at-once", y.ask(), [y.c], E.locked);
+  windDown(y); W.refused("OS8.never-opened.not-while-it-winds-down", y.ask(), [y.c], E.locked); resolve(y); const had = W.balance(y.tok); W.must(y.ask(), [y.c]); W.wait(DELAY); W.must(y.take(), [y.c]); check("OS8.never-opened.he-has-it-back", W.balance(y.tok) - had === STAKE - 1000n, usd(W.balance(y.tok) - had));
+}
+{ // a wallet that adds instructions of its own has no room beside the stake: then the stake goes in a transaction of its own, after the market
+  const x = plan(), t = (ixs: TransactionInstruction[]) => paidBy(x.c, () => W.must([...budget, ...ixs], S(x))); t(x.accounts); const m = t([W.launchIx(x.l), x.pool]), d = t([x.put]); W.markets.push(x.a.market);
+  check("OS8.the-stake-in-a-transaction-of-its-own", locked(x) === STAKE, `free bytes: accounts ${1232 - q.first.bytes}; market with the stake ${1232 - q.second.bytes}; market alone ${1232 - m.bytes}, the stake alone ${1232 - d.bytes}`);
 }
 check("OS.vault-holds-what-the-records-say", W.conserved());
 finish("openingstake");
