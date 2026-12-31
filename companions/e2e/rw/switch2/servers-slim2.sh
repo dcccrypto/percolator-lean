@@ -1,5 +1,5 @@
 #!/bin/bash
-# servers-slim2.sh look | dry | WORD=yes next | WORD=yes back | WORD=yes again : the Mac's order servers, orders-server-slim.mjs b9dc1106 (percolator-lean 07edaecd) <-> orders-server-slim2.mjs 26914350 (cb458254, robustness against closed accounts). Devnet.
+# servers-slim2.sh look | dry | WORD=yes next | WORD=yes back | WORD=yes again : the Mac's order servers, orders-server-slim.mjs b9dc1106 (percolator-lean 07edaecd) <-> orders-server-slim2.mjs caad5fcf (db2877d5, robustness against closed accounts). Devnet.
 # It is servers-slim.sh of lane orders-slim-1230 (rehearsed: run 52891271478) with other files, and one thing more: the seats that are on AWS (not on svc/run/mac-seats) get the same file NAME for the day when their
 # server comes back to this Mac (ecs.py servers-back starts what svc/run/orders-bundle.N names). None of them is started here.
 # svc/run/mac-seats: the seats that belong to this Mac; no file = "0". When a job of another seat still runs here, nothing is done at all. A server that is not well within 120 s gets its old file back by itself.
@@ -7,7 +7,7 @@
 set -euo pipefail
 export PATH=/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin
 HERE=$(cd "$(dirname "$0")" && pwd); L=${LT:-$HOME/leanmig/lanes/live-test-1225}; O=$L/frozen/orders; D=$L/svc/run; U=gui/$(id -u); J=${JOB:-com.percolator.livetest-orders}; PORT0=${PORT0:-24851}; WAIT=${WAIT:-120}; REST=${REST:-12}
-OLD=orders-server-slim.mjs OLDSUM=b9dc11067662614bb34069ac9056ab71aff29d1f27a0aad3f5103220538dd472 NEW=orders-server-slim2.mjs NEWSUM=${NEWSUM:-26914350f1dd37947eab5036f23a535ee27e05b4ef8bcf68edf77af99d08de5a} F=${NEWFILE:-$HERE/orders-server-slim2.mjs} COUNCIL=${COUNCIL:-$HOME/audit2/council} FAST=${FAST:-$HOME/leanmig/lanes/orders-live-fix-1231/FASTREAD.md}
+OLD=orders-server-slim.mjs OLDSUM=b9dc11067662614bb34069ac9056ab71aff29d1f27a0aad3f5103220538dd472 NEW=orders-server-slim2.mjs NEWSUM=${NEWSUM:-caad5fcfcaa6923b22c83b2c32fc198ba154fe0efd9648736864fecab73e86dd} F=${NEWFILE:-$HERE/orders-server-slim2.mjs} COUNCIL=${COUNCIL:-$HOME/audit2/council} FAST=${FAST:-$HOME/leanmig/lanes/orders-live-fix-1231/FASTREAD.md}
 say() { echo "$(date -u +%H:%M:%SZ) $*"; }; die() { say "STOP: $*"; exit 1; }; sha() { shasum -a 256 "$1" | cut -c1-64; }
 pid() { { launchctl print "$U/$J$1" 2>/dev/null || true; } | awk '$1=="pid"{print $3; exit}'; }; runs() { local p; p=$(pid $1); [ -z "$p" ] || ps -o command= -p "$p" | grep -o 'orders-server[^ ]*\.mjs' || true; }
 MINE=$(cat "$D/mac-seats" 2>/dev/null || echo 0); MINE=$(echo $MINE); case "$MINE" in 0|1|2|"0 1"|"0 2"|"1 2"|"0 1 2") ;; *) die "$D/mac-seats says '$MINE': it has to be some of 0 1 2, in their order" ;; esac; FAR=$((3 - $(echo $MINE | wc -w)))

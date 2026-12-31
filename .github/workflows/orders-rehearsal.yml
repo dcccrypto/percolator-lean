@@ -46,7 +46,7 @@ jobs:
         run: |
           export CORE_SO=$GITHUB_WORKSPACE/elfs/percolator.so RISK_SO=$GITHUB_WORKSPACE/elfs/risk_controller.so LTV_SO=$GITHUB_WORKSPACE/elfs/long_tail_vault.so RELAY_SO=$GITHUB_WORKSPACE/elfs/feed_relay.so
           export RELAY=e2e/rw/switch/shim-slim.mjs; bad=0
-          rows() { ONLY=shut-funded,shut-funded-later,part-close SERVER=$2 e2e/rw/run.sh orders-servers > "/tmp/out/$1.log" 2>&1 && r=0 || r=$?; echo "== $1: exit $r"; grep -E '^FAIL|^NUM|ok' "/tmp/out/$1.log" | cut -c1-300 | tail -20 || true; [ $r = 0 ] || bad=1; }
+          rows() { ONLY=shut-funded,shut-funded-later,odd-messages,part-close SERVER=$2 e2e/rw/run.sh orders-servers > "/tmp/out/$1.log" 2>&1 && r=0 || r=$?; echo "== $1: exit $r"; grep -E '^FAIL|^NUM|ok' "/tmp/out/$1.log" | cut -c1-300 | tail -20 || true; [ $r = 0 ] || bad=1; }
           case ${{ matrix.part }} in
           rows) rows mac "$PWD/e2e/rw/switch2/orders-server-slim2.mjs" ;;
           images) while read -r name digest sha; do i=ghcr.io/dcccrypto/percolator-devnet-one@$digest; docker pull -q --platform linux/arm64 "$i"; have=$(docker image inspect "$i" -f '{{index .Config.Labels "perc.orders.sha"}}'); echo "$name $digest servers of $have"; [ "$have" = "$sha" ] || bad=1
