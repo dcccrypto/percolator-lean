@@ -82,8 +82,8 @@ recorded tokens gave back 0 to 15 % of it within ten minutes, so nobody pushes b
   and op 23 can no longer pair them.
 
 **A close by the pool ends by a fill, when the last slot in which it could be filled has passed** (150 slots after it began), or without a fill when nothing is left for it to close. Its owner cannot drop it, nor open anything
-(`mayDrop_forced`, `forceGone_ok`, `mayFill_ok`). Money above the margin can still be taken out until then, also with a wish of the owner beside it, and op 21 uses no order number, so a close that is on its way still lands. The pool's own part is what it holds of the other side and what was opened here, so no rule for openings can refuse it (`forced_part`).
-After a close whose time is over the owner can close, take money out and ask again at once; for an opening they first send one op 17 (1042 until then; it works at once, without a new wish), also when the pool is calm again.
+(`mayDrop_forced`, `forceOver_ok`, `mayFill_ok`). Money above the margin can still be taken out until then, also with a wish of the owner beside it, and op 21 uses no order number, so a close that is on its way still lands. The pool's own part is what it holds of the other side and what was opened here, so no rule for openings can refuse it (`forced_part`).
+After its time the seat is free, without another step: the next op that looks at it, an order of its owner (also an opening), a payout, a new key, op 17, or op 16 by anybody, ends the close and says so once (event 171, kind 6). While the pool is still at its stop, op 21 can mark the seat anew, and no opening against the pool is filled anyway.
 
 **While a pool is at its stop, the mark waits** (`PoolOrders.markWaits`, asked by the relay's `Crank`). A step of the mark that would cost the pool more is not made. The feed goes on, and the other way the mark is free. It ends when the pool is no longer at its stop: when the seats that win against
 it are closed, which anybody may do. So the pool is never further past its stop than the last step that the mark made, however late a keeper is. Nothing that the pool holds is too small for it.

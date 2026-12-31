@@ -476,13 +476,13 @@ o("pw_forced_withdraw", "  SolanaM.require ((← loadU8 s SeatOff.state) != ASKE
 o("pw_money_alone", *drop("  forceOver s (← OldKernels.getClockSlot)"), ["WAVE3.long.late.no-money-out"], "-", "fixes-02: the money leaves a seat whose own wish is still open")
 o("pw_fill_alone", "  forceOver s now\n  mayFill s", "  mayFill s", ["WAVE3.long.late.no-fast-close"], "-", "fixes-02: an order fills beside the owner's open wish")
 o("pw_mark_alone", "  forceOver s now\n  takeOver s now ts\n", "  takeOver s now ts\n", ["AGAIN.own."], "-", "a new mark takes the owner's younger wish away")
-o("pw_drop_alone", "  forceOver s now\n  if (← stillForced s now) == 1 then\n    SolanaM.require ((← loadU64 s SeatOff.askQty) != 0)", "  if (← stillForced s now) == 1 then\n    SolanaM.require ((← loadU64 s SeatOff.askQty) != 0)", ["WAVE3.line.long.young"], "-", "a wish is taken back before its 20 s")
+o("pw_drop_alone", "  forceOver s now\n  if (← loadU8 s SeatOff.state) == 0 then return () -- it is free already", "  if (← loadU8 s SeatOff.state) == 0 then return () -- it is free already", ["WAVE3.line.long.young"], "-", "a wish is taken back before its 20 s")
 o("pw_near_none", *drop("      nearOnly s mData px"), ["WAVE3.long.late.not-past-a-tenth"], "-", "move-01: the rest of a forced close goes at any distance from the mark")
 o("pw_near_band", "  SolanaM.require ((← apartBy px mark) <= (← forcedMost mData mark)) OErr.notYet\n", "  SolanaM.require ((← apartBy px mark) <= (← bandOf mData mark)) OErr.notYet\n", ["WAVE.long.wide."], "-", "in a market with little leverage the rest goes further than a tenth")
 o("pw_time", *drop("  signedNow ix.ptr ts"), ["WAVE3.halt."], "1046", "outage-04: a fill from before a halt lands at the old price")
 o("pw_time_less", "(← loadU32 d 4).toUInt64 + FRESH_TIME) OErr.expired", "(← loadU32 d 4).toUInt64 + 19) OErr.expired", ["WAVE3.halt.20-s"], "1046", "one second too few")
 o("pw_time_more", "(← loadU32 d 4).toUInt64 + FRESH_TIME) OErr.expired", "(← loadU32 d 4).toUInt64 + 21) OErr.expired", ["WAVE3.halt.21-s"], "1046", "one second too many")
-o("pw_ended_clock", "  storeU8 s SeatOff.state 0\n  storeU8 s SeatOff.askLate 0\n  log64 EVT_ASK", "  storeU8 s SeatOff.state 0\n  log64 EVT_ASK", ["WAVE3.long.late.all"], "-", "move-02: byte 7 outlives the wish")
+o("pw_ended_clock", "  storeU8 s SeatOff.state 0\n  storeU8 s SeatOff.askLate 0\n  log64 EVT_ASK how", "  storeU8 s SeatOff.state 0\n  log64 EVT_ASK how", ["WAVE3.long.late.all"], "-", "move-02: byte 7 outlives the wish")
 o("pw_under_clock", "  storeU8 s SeatOff.state 0\n  storeU8 s SeatOff.askLate 0\n  nextSeq s", "  storeU8 s SeatOff.state 0\n  nextSeq s", ["WAVE3.line.long.clock"], "-", "move-02: byte 7 outlives the wish, after op 22")
 o("pw_twice", "    SolanaM.require ((← loadU64 s SeatOff.askQty) == 0) OErr.busy\n    storeU64 s SeatOff.askQty qty\n", "    storeU64 s SeatOff.askQty qty\n", ["KEPT.", "WAVE.", "FORCE."], "1042", "a wish beside the pool's close is renewed for ever")
 o("pw_clock_anew", "    storeU8 s SeatOff.askLate (now - (← loadU64 s SeatOff.askSlot)).toUInt8\n", "    storeU64 s SeatOff.askSlot now\n", ["WAVE."], "1052", "crews-02: a winner's wish puts the pool's close off")
@@ -492,9 +492,9 @@ o("pw_wait_own_less", "(← ownSlot s) + PUSH_DELAY then return 1", "(← ownSlo
 o("pw_wait_own_more", "(← ownSlot s) + PUSH_DELAY then return 1", "(← ownSlot s) + 16 then return 1", ["WAVE."], "-", "one slot too late for the owner's part")
 o("pw_part_asked", "    if (← loadU8 d 1) == 1 then return 1\n", "    if (← loadU8 d 1) == 9 then return 1\n", ["WAVE."], "-", "no way round a refusal of the owner's part that the program does not foresee")
 o("pw_part_any", "  if (← loadU8 s SeatOff.state) != FORCED then return 0\n  if len >= 2", "  if len >= 2", ["WAVE3.line."], "-", "anybody ends an owner's wish without a fill")
-o("pw_over", "  if (← stillForced s now) == 1 then return ()\n  if (← loadU64 s SeatOff.askQty) == 0 then return ()\n  if (← ownSlot s) + PUSH_LIFE < now then return ()\n  ownAlone s\n", "  return ()\n", ["WAVE3.long.late."], "1042", "the owner's wish dies with the pool's close, though its time is not over")
+o("pw_over", "  if (← stillForced s now) == 1 then return ()\n  if (← loadU64 s SeatOff.askQty) == 0 then endForce s\n  else if (← ownSlot s) + PUSH_LIFE < now then endForce s\n  else ownAlone s\n", "  return ()\n", ["WAVE3.long.late."], "1042", "the owner's wish dies with the pool's close, though its time is not over")
 o("pw_over_early", "  if (← stillForced s now) == 1 then return ()\n  if (← loadU64 s SeatOff.askQty) == 0", "  if (← loadU64 s SeatOff.askQty) == 0", ["WAVE.", "FORCE.", "KEPT."], "-", "a wish turns the pool's close into the owner's: he drops it")
-o("pw_over_own_past", *drop("  if (← ownSlot s) + PUSH_LIFE < now then return ()"), ["WAVE3.line.long.young.both-over"], "-", "stuck-01: a wish that is over comes back as an ordinary one")
+o("pw_over_own_past", *drop("  else if (← ownSlot s) + PUSH_LIFE < now then endForce s"), ["WAVE3.line.long.young.both-over"], "-", "stuck-01: a wish that is over comes back as an ordinary one")
 o("pw_alone_slot", "  storeU64 s SeatOff.askSlot (← ownSlot s)\n", "", ["WAVE."], "-", "the owner's rest gets the pool's clock: a price from before the wish")
 o("pw_alone_late", "  storeU8 s SeatOff.askLate 1\n  storeU8 s SeatOff.state ASKED\n", "  storeU8 s SeatOff.state ASKED\n", ["KEPT.long.far."], "-", "the rest of a forced close goes at any distance from the mark")
 o("pw_rest", "  if qty < (← lowerOf own have_) then\n", "  if false then\n", ["WAVE."], "-", "whoever settles the pool's part, or has the pool full, ends the owner's wish")
@@ -636,7 +636,11 @@ x("ps_max", F, *drop("  if raw > MAX_PRICE then return 1"), ["unsure.absurd."], 
 y("ps_future", *drop("  if pub > curSlot then return 1"), ["PUSH."], "1052", "a price from a slot that has not been")
 y("ps_unsure", *drop("  if (← loadU64 fd OracleAdapter.FeedOff.conf) > (← mulDiv64 raw (← loadU64 cData CfgOff.maxConfBps) BPS_DEN) then return 3"), ["unsure."], "965", "a price that the pushers do not agree on"); SUITE_OF["ps_unsure"] = CWAITS
 # ops 16, 21 and 23 leave out who has nothing to do, without an error and without a trace
-o("sk_over_16", *drop("  if (← forceGone s now) == 1 then return ()"), ["AGAIN.over.", "FORCE.", "WAVE."], "1052", "a close whose time is over makes the keeper's whole transaction fail")
+o("sk_over_16", "  if (← loadU8 s SeatOff.state) == 0 then return () -- the time of the pool's close was over", "  if false then return () -- the time of the pool's close was over", ["AGAIN.over.", "AGAIN.free.two."], "1052", "a close whose time is over makes the keeper's whole transaction fail")
+o("sk_free_never", "  if (← loadU64 s SeatOff.askQty) == 0 then endForce s\n", "  if (← loadU64 s SeatOff.askQty) == 0 then return ()\n", ["AGAIN.free.151.", "AGAIN.over.151."], "1042", "after a close that is over the owner cannot open until they send op 17")
+o("sk_free_own", "PUSH_LIFE < now then endForce s\n", "PUSH_LIFE < now then return ()\n", ["AGAIN.free.own.161."], "1042", "the same, with a wish of the owner that is over too")
+o("sk_free_17", "  forceOver s now\n  if (← loadU8 s SeatOff.state) == 0 then return () -- it is free already", "  forceOver s now\n  if false then return () -- it is free already", ["AGAIN.free.drop.", "AGAIN.free.clock."], "1052", "op 17 asks for the 20 s of an own wish on a seat that is free, and says two ends")
+o("sk_free_clock", "  storeU8 s SeatOff.state 0\n  storeU8 s SeatOff.askLate 0\n  log64 EVT_ASK 6", "  storeU8 s SeatOff.state 0\n  log64 EVT_ASK 6", ["AGAIN.free.own.161."], "-", "a free seat keeps byte 7 of the close before")
 o("sk_flat_23", "  if qty == 0 then return ()\n  let px ← pairNear", "  let px ← pairNear", ["TWO."], "-", "nothing to close makes the keeper's whole transaction fail")
 o("sk_book_21", "  if (← stillForced s now) == 1 then return ()\n  bookLoss cData mData lpData now\n", "  bookLoss cData mData lpData now\n  if (← stillForced s now) == 1 then return ()\n", ["PUMP.not-twice", "AGAIN.", "LATE.not-again"], "-", "a stranger writes the pool's book without closing anybody")
 o("sk_no_book_21", "  bookLoss cData mData lpData now\n  forceOver s now", "  forceOver s now", ["PUMP.op21-writes-the-book"], "-", "op 21 does not write the book")
@@ -655,7 +659,7 @@ for _n in ("po_seen_old_by_one", "po_gap_wide", "po_bk_none", "po_bk_day_short",
 EQUIV = {
     "po_cw_flat_pool": "since c51 op 21 asks `poolSide`, as op 16 does, and that ends with `poolHas`: a pool without units holds 0 contracts, so the answer is 0 with or without this line of `againstPool`, which has no other caller",
     "mp_held_same_slot": "since c47 a second crank in a slot finds the payment kept as the rest (`paceRest`) while the mark is on its way; when it has arrived the next slot's crank would drop it anyway",
-    "pa_over": "op 16 asks `forceGone` first and leaves such a seat out (mutants sk_over_16 and po_fc_* hold that); the line stays as the rule of `askPrice` itself, which a theorem speaks about",
+    "pa_over": "op 16 begins with `forceOver` and leaves such a seat out, which is free then (mutants sk_over_16 and po_fc_* hold that); the line stays as the rule of `askPrice` itself, which a theorem speaks about",
     "ps_none": "a feed has no price only when it is new or paused, and then its slot is 0 as well (PushFeed `pauseOne`): too old, refused all the same",
     "ps_future": "a slot of the future makes `curSlot - pub` larger than any age, so the price is refused all the same",
     "mw_none": "without them the call is refused as well (984): what stands behind the accounts is no config, and a second account would begin 10,240 bytes further on, behind the data of any instruction",
