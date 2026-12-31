@@ -4,7 +4,7 @@ import { ed25519 } from "@noble/curves/ed25519";
 import * as ord from "../client/orders.js";
 import { settle } from "../core2/math.js";
 import { spawnSync } from "node:child_process";
-import { accept, Addresses, Answers, big, capOf, check, clockMatchesPeers, clockSkewedFromPeers, coSign, fillTx, gone, greeting, idOf, jobId, logId, saidId, saidOf, KEEP_MS, LEADERS_DOING, Leaning, LIVE_MS, MONEY, moneyIn, No, off, Partners, Places, REFUSED, signedBy, sigOf, Slots, Spoilt, STALE, startClockProblem, TIME_ALARM, TIME_CHAIN_START, TIME_OFF, TIME_START, Waits, terms, tickOf, UNLIKE, WRONG, ownRefusal, type Fill, type Market, type Signed, Budget, Listed, closeSeen, closeGapOf, landOf, lockOver, oldestOf, seenFor, STRETCH, timeFits, timeFor, tooOld, untilOf, SeatBudget } from "../orders-server/rules.js";
+import { accept, Addresses, Answers, big, capOf, check, clockMatchesPeers, clockSkewedFromPeers, coSign, fillTx, gone, greeting, idOf, jobId, logId, saidId, saidOf, KEEP_MS, LEADERS_DOING, Leaning, missed, LIVE_MS, MONEY, moneyIn, No, off, Partners, Places, REFUSED, signedBy, sigOf, Slots, Spoilt, STALE, startClockProblem, TIME_ALARM, TIME_CHAIN_START, TIME_OFF, TIME_START, Waits, terms, tickOf, UNLIKE, WRONG, ownRefusal, type Fill, type Market, type Signed, Budget, Listed, closeSeen, closeGapOf, landOf, lockOver, oldestOf, seenFor, STRETCH, timeFits, timeFor, tooOld, untilOf, SeatBudget } from "../orders-server/rules.js";
 
 let good = 0, bad = 0; const ok = (n: string, x: boolean) => { x ? good++ : (bad++, console.log(`FAIL ${n}`)); };
 const code = (f: () => unknown) => { try { f(); return "none"; } catch (e: any) { return e.code ?? e.message; } }, codeOf = (p: Promise<unknown>) => p.then(() => "none", (e) => e.code);
@@ -224,6 +224,8 @@ const main = async () => {
   // a node that takes the socket and cuts it at once: in a process of its own, for without `patient` nothing in it ever runs again
   for (const [name, on, good_] of [["a-node-that-cuts", true, true], ["control.without-patient-it-hangs", false, false]] as [string, boolean, boolean][]) { const r = spawnSync(process.execPath, ["--import", "tsx", process.argv[1].replace(/orders-server-unit/, "orders-server-cut"), on ? "patient" : ""], { encoding: "utf8", timeout: 20_000, maxBuffer: 1 << 20, stdio: ["ignore", "pipe", "ignore"] }); ok(`socket.${name}`, good_ ? /^alive after \d+ sockets/m.test(r.stdout) : r.status === 3); }
   { const r = spawnSync(process.execPath, ["--import", "tsx", process.argv[1].replace(/orders-server-unit/, "orders-server-cut"), "patient", "first"], { encoding: "utf8", timeout: 20_000, stdio: ["ignore", "pipe", "ignore"] }); ok("socket.news-read-with-the-answer-is-not-lost", /^news arrived/m.test(r.stdout)); }
+  { // two reads that do not find a seat: in one moment they say one thing
+    const y: { gone?: number; missed?: number } = {}; ok("two-misses-in-one-moment-count-once", missed(y, 1_000_000) === 1 && missed(y, 1_000_003) === 1); ok("two-misses-a-second-apart-count-twice", missed(y, 1_001_100) === 2); y.gone = 0; ok("after-a-read-that-finds-it-one-miss-is-one", missed(y, 1_001_101) === 1); }
   console.log(`orders-server: ${good} ok / ${bad} failed`); process.exit(bad ? 1 : 0);
 };
 main();
