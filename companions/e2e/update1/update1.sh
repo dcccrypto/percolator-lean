@@ -21,7 +21,7 @@ mkdir -p "$WORK/keys" "$WORK/tmp" "$WORK/done"; chmod 700 "$WORK" "$WORK/keys"; 
 log() { echo "$(date -u +%T) $*" | tee -a "$WORK/run.log"; }; NOW="Nothing was changed by this call."; die() { log "STOP: $* ${NOW}"; exit 2; }
 LOCK=$WORK/lock; if ! mkdir "$LOCK" 2>/dev/null; then p=$(cut -d' ' -f1 "$LOCK/pid" 2>/dev/null); [ -n "$p" ] && kill -0 "$p" 2>/dev/null && { echo "STOP: another call is running (pid $p)"; exit 2; }; fi
 # the mark of this run. chain.mjs looks at it before every send, so what a stopped call left running sends nothing once its mark is gone
-mkdir -p "$LOCK"; export RUN="$$ $RANDOM$RANDOM$RANDOM"; echo "$RUN" > "$LOCK/pid" || { echo "STOP: cannot write $LOCK/pid"; exit 2; }
+mkdir -p "$LOCK"; export SNAP= RUN="$$ $RANDOM$RANDOM$RANDOM"; echo "$RUN" > "$LOCK/pid" || { echo "STOP: cannot write $LOCK/pid"; exit 2; }
 mine() { [ "$(cat "$LOCK/pid" 2>/dev/null)" = "$RUN" ] && kill -0 $$ 2>/dev/null; }; trap '[ "$(cat "$LOCK/pid" 2>/dev/null)" = "$RUN" ] && rm -rf "$LOCK"' EXIT
 sha() { shasum -a 256 "$1" 2>/dev/null | cut -c1-64; }
 sol() { "$S" --config "$CFG" -u "$RPC_URL" "$@"; }
@@ -113,7 +113,7 @@ PY
        # steps 1 to 3 belong together: none begins before all that they need is there
        for i in 1 2 3 4 5; do row $i; [ "$i" -lt "$N" ] && continue; [ "$N" -gt 3 ] && [ "$i" != "$N" ] && continue; [ "$N" -le 3 ] && [ "$i" -gt 3 ] && continue; have "new-$NAME" "$NS" "$NZ" || die "buffer new-$NAME is missing or not complete: call 'ready' first."; have "old-$NAME" "$OS" "$OZ" || die "buffer old-$NAME (the way back) is missing: call 'ready' first."; done
        row "$N"; [ "$(state)" = old ] || die "$NAME changed while we looked."; B=$(lamports "$AUTH"); [ "${B:-0}" -gt 60000000 ] || die "$(inSol "$B") SOL are not enough for room and fees: 0.06 at least."; T=$(date +%s); swap "new-$NAME" "$NS" "$NZ" "$OS $OZ"; log "$NAME: changed in $(($(date +%s) - T)) s"; fi
-     lists "$NS" "$NZ"; picture; if [ -s "$WORK/done/step$N" ]; then log "shown before: $(cat "$WORK/done/step$N")"; else proof "$N" "step$N" "The new $NAME is live and its bytes are right, but no small transaction went through. Call step $N again; if it stays so: WORD=yes KEY=... $0 back $N"; fi
+     lists "$NS" "$NZ"; if [ -s "$WORK/done/step$N" ]; then log "shown before: $(cat "$WORK/done/step$N")"; else [ -n "${SNAP:-}" ] || picture; proof "$N" "step$N" "The new $NAME is live and its bytes are right, but no small transaction went through. Call step $N again; if it stays so: WORD=yes KEY=... $0 back $N"; fi
      log "step $N is done. The way back: WORD=yes KEY=... $0 back $N. Next: step $((N + 1))"; [ "$N" -le 2 ] && log "go on at once: steps 1 to 3 belong together"; [ "$N" = 5 ] && log "from now on every new pool of a user's market is locked, and with the first one there is no way back from step 5"; true;; esac;;
 back) case $N in 0|6) die "step $N has no way back on the chain.";; esac; key; where; row "$N"; files; for i in 1 2 3 4 5; do [ "$i" -gt "$N" ] && [ "$(at $i)" != old ] && die "first back $i: the chain has its $(at $i) program."; done
   if [ "$(at "$N")" = old ]; then log "$NAME is the old one already"; else picture; case $N in
@@ -121,6 +121,6 @@ back) case $N in 0|6) die "step $N has no way back on the chain.";; esac; key; w
     3) [ "$(n resolvedFees)" = 0 ] || die "resolved markets have fees ($(names resolvedFees)): pay them out with the new Launcher first, the old one gives the stakers' part away.";;
     2) [ "$(n resolvedAsks)" = 0 ] || die "resolved markets have open requests ($(names resolvedAsks)): let them out first.";; esac
     row "$N"; have "old-$NAME" "$OS" "$OZ" || die "buffer old-$NAME is missing: call 'ready' first (it writes the missing ones only)."; T=$(date +%s); swap "old-$NAME" "$OS" "$OZ" "$NS $NZ"; log "$NAME: changed back in $(($(date +%s) - T)) s"; fi
-  rm -f "$WORK/done/step$N"; lists "$OS" "$OZ"; picture; proof "$N" "back$N-$(date +%s)" "The old $NAME is live and its bytes are right, but no small transaction went through: tell the orchestrator."; log "back from step $N is done. To go forward again: 'ready' (the used buffers are gone), then step $N";;
+  rm -f "$WORK/done/step$N"; lists "$OS" "$OZ"; [ -n "${SNAP:-}" ] || picture; proof "$N" "back$N-$(date +%s)" "The old $NAME is live and its bytes are right, but no small transaction went through: tell the orchestrator."; log "back from step $N is done. To go forward again: 'ready' (the used buffers are gone), then step $N";;
 tidy) key; for k in "$WORK"/keys/new-*.json "$WORK"/keys/old-*.json; do [ -f "$k" ] || continue; b=$("$S"-keygen pubkey "$k"); dump "$b" "$WORK/tmp/$b.so"; r=$?; [ $r = 6 ] && die "no answer. Call it again."; [ $r = 0 ] || { rm -f "$k"; continue; }; lim 120 "$S" --config "$CFG" -u "$RPC_URL" program close "$b" --keypair "$KEY" --authority "$KEY" --recipient "$AUTH" > "$WORK/tmp/close" 2>&1; dump "$b" "$WORK/tmp/$b.so"; [ $? = 8 ] || { NOW=; die "buffer $b is still there ($(tail -1 "$WORK/tmp/close" | cut -c1-120)). Call it again."; }; log "buffer $(basename "$k" .json) closed"; rm -f "$k"; done; log "$(inSol "$(lamports "$AUTH")") SOL";;
 esac

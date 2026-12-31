@@ -1,6 +1,6 @@
 #!/bin/bash
 # run.sh COPY.json.gz OUT : the rehearsal on a validator of this machine. Needs solana-test-validator and solana 4.4.2 in PATH, node, npm ci done in companions, RECORDS_LEAN (Core's record table). Not for a machine that serves others.
-D=$(cd "$(dirname "$0")" && pwd); C=$(cd "$D/../../.." && pwd); mkdir -p "$2"; export OUT=$(cd "$2" && pwd) PL=$C KIT=$OUT/kit COPY=$OUT/copy RPC_URL=http://127.0.0.1:8899; export MAN=$D/addresses.json SOLANA=$(command -v solana) CI_FILES=$OUT/ci; F=$(cd "$D/.." && pwd)
+D=$(cd "$(dirname "$0")" && pwd); C=$(cd "$D/../../.." && pwd); mkdir -p "$2"; OUT=$(cd "$2" && pwd); export OUT PL=$C KIT=$OUT/kit COPY=$OUT/copy RPC_URL=http://127.0.0.1:8899; export MAN=$D/addresses.json SOLANA=$(command -v solana) CI_FILES=$OUT/ci; F=$(cd "$D/.." && pwd)
 mkdir -p "$KIT/new" "$KIT/old" "$CI_FILES"; cp "$F"/update1.sh "$F"/chain.mjs "$F"/u1.mts "$F"/read.mts "$F"/snap.py "$F"/plan.tsv "$KIT/"; "$C/e2e/rw/launch-files.sh" "$KIT/old" || exit 1
 for z in "$F"/files/*.so.gz; do n=$(basename "$z" .gz); gzip -dc "$z" > "$KIT/new/$n"; cp "$KIT/new/$n" "$CI_FILES/"; done
 T=$C/node_modules/.bin/tsx; "$T" "$D/prep.mts" "$1" "$COPY" || exit 1; . "$COPY/env"
