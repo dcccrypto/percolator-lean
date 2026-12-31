@@ -18,8 +18,9 @@ What these sentences do not say:
 * A lock names the InsuranceModule and the Core that were passed to `Lock`, and the RiskController that was passed to `Open`. Whether they
   are the right ones is for the reader to compare.
 * That a notice ends 7 days after it was given, once, and that nobody opens a position against the pool from then on, is proved for the
-  RiskController (`PoolLockVerify`: `notice_ok`, `only_closes_after_the_end`). Two wallets that trade with each other in Core, without the
-  pool, are not counted here.
+  RiskController (`PoolLockVerify`: `notice_ok`, `only_closes_after_the_end`).
+* `StakeFree` asks for a pool of this market, not for the only one. A market of our Launcher has one: its record names one creator
+  (`docs/opening-stake.md`, "Limits").
 * RESOLVED is what Core writes into the market. That Core does so only when all positions are closed is a promise of Core.
 * This program, the InsuranceModule and the RiskController are what is deployed. Who holds an upgrade key can replace them.
 -/

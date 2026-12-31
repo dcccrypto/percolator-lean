@@ -45,7 +45,7 @@ part("NOTICE", () => {
   check("NOTICE.the-client-says-free [RED]", m.free() === "free" && !OLD); yes("NOTICE.then-he-asks [RED]", m.ask()); no("NOTICE.the-wait-is-the-buffer-s", m.take(), null); m.alive();
   check("NOTICE.the-market-still-runs", c.M().status === 0); yes("NOTICE.and-is-paid [RED]", m.take()); check("NOTICE.all-of-it [RED]", m.got() >= STAKE - 1_000n && m.shares() === 0n && W.conserved(), usd(m.got()));
 });
-part("HELD", () => { // the fault of #126: the creator has given notice, closed everything and taken his pool out. A stranger passes the price on, and two wallets of his hold a dust position in Core, without the pool
+part("HELD", () => { // the fault of #126: the creator has given notice, closed everything and taken his pool out. The price is still posted, for another market of the token, and a stranger passes it on to this one
   const m = market(), { c, W } = m; yes("HELD.notice", m.say()); toEnd(m); yes("HELD.the-pool-is-paid-out", c.lpOut());
   for (let i = 0; i < 12; i++) { m.alive(1_000); if (c.M().status !== 0) break; } check("HELD.a-stranger-keeps-the-market-running", c.M().status === 0, "12,000 slots after the end"); no("HELD.no-wind-down", W.send(core.startWindDown(W.core, { market: c.m })), null);
   m.ask(); m.alive(); m.take(); check("HELD.the-stake-comes-out-all-the-same [RED]", m.got() >= STAKE - 1_000n, `${usd(m.got())} of ${usd(STAKE)}`);

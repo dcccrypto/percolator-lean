@@ -24,7 +24,8 @@ pool (1057), and anybody may close every one (op 22 of the RiskController).
 **Why not RESOLVED alone**, as in #126. A market is RESOLVED only after its price has stopped. While the token's price is posted, for a second
 market of the same token say, anybody can pass it on to the first one for cents a day. The creator has given notice, closed every seat and
 taken his pool, and the stake stays in for as long as a stranger likes (`opening-stake-end.ts`, HELD: red on the program of #126).
-"No position in the market at all" would not do either: two wallets of one stranger can trade with each other in Core, without the pool.
+"Nobody holds a position against the pool" is the question that the pool itself asks before it pays its creator (op 5, 1036). The pool of a user's market
+stands in a closed dex, where nobody trades without the pool (`closed-dex.md`), so from then on the stake has nobody left to protect.
 
 **Only a market of a user** (`maxMoveBps` 90) can take a lock (1410 for any other): only its pool has a notice.
 
@@ -95,8 +96,9 @@ a smaller one, is still possible: whether such a market is listed is for the pag
 * **It holds the door, not the amount.** The stake pays losses, and a second wallet of the creator is a trader like any other.
 * It works for new markets only. A stake that was deposited before belongs to its owner's receipt and cannot be moved into a lock.
 * A creator who loses his key loses the stake: it stays in the buffer and pays losses. Nobody else can free it, we neither.
-* After the notice has run out two wallets that trade with each other in Core, without the pool, do not hold the stake. They then trade with
-  a smaller buffer.
+* **One pool for each market** is what our Launcher gives: only the creator in its record can make one. Who makes a market by hand can name a record
+  program of his own and make a second, empty pool, give notice for that one and free the stake 7 days later, while people trade against the
+  first. So a page shows a lock only for a market of our Launcher, as it does for the pool.
 * Somebody else can lock money in a market too. The notice of the market's creator, or RESOLVED, frees it, not his own.
 * The rent of the record and of the receipt stays: there is no instruction that closes them.
 * As for every pool, 0.001 USDC of the first deposit stays in the pool.
