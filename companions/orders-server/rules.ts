@@ -289,8 +289,9 @@ export const REFUSED: Readonly<Record<number, { whose: Whose; free?: true; why: 
 /** too little money, too much leverage */ export const MONEY = new Set<number>([107, 108, 1025]);
 /** Core: a portfolio in the transaction was not refreshed, or refreshed for a market where it holds nothing */
 export const STALE = 122;
-/** errors that whoever leads a fill can bring about: a limit that is too low, wrong refreshes, an old slot */
-export const LEADERS_DOING = new Set<number>([ord.OERR.full, STALE, ord.OERR.expired]);
+/** errors that whoever leads a fill can bring about: a limit that is too low, an old slot. Not `STALE`: the second signer has seen the same positions (`coSign`), so somebody's fill came between. A trader can do that with a few seats in a quiet
+ *  market: one closes the pool's only position, the others open at the same moment. It counted against the server that led them, and shut it out of all markets for an hour (e2e/rw/orders-servers.ts, flat-pool) */
+export const LEADERS_DOING = new Set<number>([ord.OERR.full, ord.OERR.expired]);
 /** why a second signer says no when the two servers do not see the same positions: the leader looks again, then asks again */
 export const UNLIKE = "sign: the positions seen here are others";
 
