@@ -1694,7 +1694,7 @@ pool has no part. A side opens at a fifth of the pool at most, so this begins wh
   return POOL_SHARE
 
 /-- `pairShare` until `LAST_CALL` after a pool's end (`endStage`, 72 of the table `c`), and half from then on, wherever the source is: margin and fee of a side of that
-    size fit into the pool's money (`half_is_carried`, sums only), so that op 22 can close whoever is left (tested: WIDE). -/
+    size fit into the pool's money (`half_is_carried`, sums only, where the two are no more than the position), so that op 22 can close whoever is left (tested: WIDE). -/
 @[noinline] def lastShare (mark c : UInt64) : SolanaM UInt64 := do
   if (← loadU64 c 72) == 2 then return POOL_SHARE
   pairShare mark (← loadU64 c 56) (← loadU64 c 64)
