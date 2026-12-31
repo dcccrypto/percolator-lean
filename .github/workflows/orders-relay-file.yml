@@ -1,0 +1,26 @@
+# The relay's own tests on the very file that goes to the Mac, built here from this branch. Machines of GitHub only.
+name: orders-relay-file
+on:
+  push:
+    branches: ['rw/orders-next-rehearsal']
+    paths: ['.github/workflows/orders-relay-file.yml', 'companions/orders-relay/**']
+permissions:
+  contents: read
+env:
+  WANT: f535718f001f44175bb06aa701b4bfe88e7817e77743eb1ed62d74b3e4eff021
+jobs:
+  file:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: companions/package-lock.json }
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+        working-directory: companions
+      - working-directory: companions
+        run: |
+          set -eo pipefail
+          node_modules/.bin/esbuild orders-relay/relay.mjs --bundle --platform=node --format=esm --packages=external --log-level=warning --outfile=orders-relay/shim-stock.mjs
+          echo "$WANT  orders-relay/shim-stock.mjs" | shasum -a 256 -c
+          RELAY=$PWD/orders-relay/shim-stock.mjs node --test --test-timeout=180000 orders-relay/relay.test.mjs orders-relay/relay-lists.test.mjs

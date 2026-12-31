@@ -3,6 +3,7 @@ name: orders-rehearsal
 on:
   push:
     branches: ['rw/orders-next-rehearsal']
+    paths: ['companions/e2e/rw/switch3/**']
 permissions:
   contents: read
   actions: read
