@@ -12,5 +12,5 @@ The tree follows the reference layout (one Lean file per program); this director
 | launcher hook of the old launcher (today's `Companions/Launcher.lean` has it) | `beta-gate/launcher-gate-hook.patch` (v3 @ ea35ca1), `launcher-gate-hook.v2.patch` (v2 @ 3b8ac89) |
 | frozen launcher bases the hook was generated against | `beta-gate/base/` |
 | generated hooked launchers + mutants | `Companions/Variants/{GateLauncher*,Bg*}.lean`, `make-betagate-variants.sh` |
-| e2e on the old Core (d8dee78), not run any more, with the old ELF of `build-betagate.sh` and `ci/betagate-elf-hashes.txt` | `e2e/e2e-betagate.sh`, `e2e/betagate-e2e.ts`, `e2e/run-betagate-batch.sh` (GREEN x2 + RED x7), evidence `e2e/out/betagate-*` |
+| e2e on the old Core, not run any more. Its ELF (`5ea86b11`, in `ci/betagate-elf-hashes.txt` and `deploy/release.json`) is from the source before the one-permit check: commit 77e8b3906, with `build-betagate.sh` on the old Core; it does not build from this tree | `e2e/e2e-betagate.sh`, `e2e/betagate-e2e.ts`, `e2e/run-betagate-batch.sh` (GREEN x2 + RED x7), evidence `e2e/out/betagate-*` |
 | lane report | `~/leanmig/lanes/lean-co-beta-gate/RESULT.md` |

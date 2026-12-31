@@ -14,13 +14,14 @@
   2. `RevokePermit`     authority: `revoked = 1`. No op clears it, and `GrantPermit` refuses the address of a permit that is there.
   3. `SetCaps`          authority: beta tuning of the caps.
   4. `SetOpen`          authority: toggle `open` (0 = permits required).
-  5. `RenounceAuthority` authority: `authority := 0`; cfg and permits can never again be changed by anyone (GA freeze).
+  5. `RenounceAuthority` authority: `authority := 0`; from then on ops 1 to 5 are refused (GA freeze). Launches still count in the permits.
   6. `RecordLaunch`     called BY THE LAUNCHER (CPI) at the end of `LaunchMarket`. Authenticated by the
      launcher's own PDA signer `["lspl", rec.key, bump]` of the pinned launcher program (only that
      program can sign it, and only it calls this), so a call cannot be replayed or forged by a third
      party (a "record owned by the launcher" alone would be replayable: anyone could re-present the
      same record and burn a creator's quota). It reads the BORN Core market (not launcher-passed
-     numbers), enforces the caps (G2) and, when `open == 0`, a valid permit (G1), then counts the launch.
+     numbers), enforces the caps (G2) and, when `open == 0`, a valid permit (G1), then counts the launch
+     in the creator's permit if the launch passes it. With `open == 1` it need not, and `revoked` and the limit are not asked.
 
   Security note (spec "Risk"): the authority is an admin key, which Toly's design avoids. It can only
   change launch policy for the launcher path, cannot touch existing markets or funds, and is renounceable.
