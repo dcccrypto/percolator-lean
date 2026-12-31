@@ -617,12 +617,12 @@ theorem born_locked {input : Ptr} {s t : SvmState} (h : handleInit input s = .ok
   have rest : ∃ lam kink util spread launch lTier t0 t1 t2 l1 l2 l3 ep pad, initRest ix (AccountView.dataPtr mkt) (AccountView.dataPtr (Input.firstAccount input)) lam kink util spread launch lTier t0 t1 t2 l1 l2 l3 ep now pad u7 = .ok () t :=
     ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, by unfold initRest; exact h⟩
   clear h
-  refine ⟨_, _, _, u7, ?_, a2, rest⟩
-  unfold initHead
-  repeat with_reducible first
-    | assumption
-    | exact (bind_ok_iff ..).mpr ⟨(), _, by assumption, by assumption⟩
-    | refine (bind_ok_iff ..).mpr ⟨(), _, by assumption, ?_⟩
+  exact ⟨_, _, _, u7, by
+    unfold initHead
+    repeat with_reducible first
+      | assumption
+      | exact (bind_ok_iff ..).mpr ⟨(), _, by assumption, by assumption⟩
+      | refine (bind_ok_iff ..).mpr ⟨(), _, by assumption, ?_⟩, a2, rest⟩
 
 /-! ### 4. Nobody opens after the end -/
 
