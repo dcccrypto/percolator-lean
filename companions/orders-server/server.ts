@@ -51,7 +51,7 @@ function watch(k: PublicKey, fits: (a: { owner: PublicKey; data: Buffer }) => bo
   const p = (async () => {
     // an account that is not what it should be costs one question and no subscription; and of one that should be a seat no more is read than a seat has, for anybody can name one of 10 MB
     if (!keep) { const a = await conn.getAccountInfo(k, fits === isSeat ? { commitment: "processed", dataSlice: { offset: 0, length: ord.SEAT_SIZE + 1 } } : "processed"); if (!a || !fits(a as any)) throw new No("seat", "no such account"); }
-    const y = await conn.getAccountInfoAndContext(k, "processed"), r = recent.get(id), a = r && r.slot >= y.context.slot ? r.a : y.value; if (!a || !fits(a as any)) throw new No("seat", "no such account"); acc.set(id, { a: a as any, at: r && r.a === a ? r.slot : 0, fits, used: now(), keep, wake: new Set() });
+    const y = await conn.getAccountInfoAndContext(k, "processed"), r = recent.get(id), a = r && r.slot >= y.context.slot ? r.a : y.value; if (!a || !fits(a as any)) throw new No("seat", "no such account"); acc.set(id, { a: a as any, at: r && r.a === a && !(y.value && r.a.data.equals(y.value.data as Buffer)) ? r.slot : 0, fits, used: now(), keep, wake: new Set() });
   })().catch((e) => { if (fits === isSeat && e.code === "seat") listed.drop(id); throw e; }).finally(() => { loading.delete(id); aside.delete(id); }); loading.set(id, p); if (own) aside.add(id); return p;
 }
 /** News of every account of a program, over one subscription, however many seats and markets there are. What nobody has asked for here is kept five seconds, and as long as a first read of it is on its way: that read may be older.

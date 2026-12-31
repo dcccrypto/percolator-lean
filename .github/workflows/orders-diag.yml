@@ -14,8 +14,8 @@ jobs:
       fail-fast: false
       max-parallel: 10
       matrix:
-        case: [head-old-price, live-head, live-head-listdown, live-head-norobots, live-old-suite]
-        try: [1, 2]
+        case: [head-twice, live-head, live-patched]
+        try: [1, 2, 3]
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     name: ${{ matrix.case }} ${{ matrix.try }}
@@ -35,7 +35,7 @@ jobs:
         run: |
           export CORE_SO=$GITHUB_WORKSPACE/elfs/percolator.so RISK_SO=$GITHUB_WORKSPACE/elfs/risk_controller.so LTV_SO=$GITHUB_WORKSPACE/elfs/long_tail_vault.so RELAY_SO=$GITHUB_WORKSPACE/elfs/feed_relay.so
           live=db2877d567a07184696929c1bbbd5250199a4718; srv=$PWD/orders-server/server.ts; only=old-price; c=${{ matrix.case }}
-          if [ $c != head-old-price ]; then mkdir orders-server-live; for f in $(git -C "$GITHUB_WORKSPACE" ls-tree --name-only $live companions/orders-server/); do git -C "$GITHUB_WORKSPACE" show "$live:$f" > orders-server-live/$(basename $f); done; srv=$PWD/orders-server-live/server.ts; only=twice; fi
-          case $c in live-head-listdown) export LIST=down;; live-head-norobots) export NOROBOTS=1;; live-old-suite) git -C "$GITHUB_WORKSPACE" show $live:companions/e2e/rw/orders-servers.ts > e2e/rw/orders-servers.ts;; esac
+          if [ $c != head-twice ]; then mkdir orders-server-live; for f in $(git -C "$GITHUB_WORKSPACE" ls-tree --name-only $live companions/orders-server/); do git -C "$GITHUB_WORKSPACE" show "$live:$f" > orders-server-live/$(basename $f); done; srv=$PWD/orders-server-live/server.ts; only=twice; else only=twice; fi
+          if [ $c = live-patched ]; then python3 -I -c "p='orders-server-live/server.ts'; s=open(p).read(); a='at: r && r.a === a ? r.slot : 0'; assert s.count(a)==1; open(p,'w').write(s.replace(a,'at: r && r.a === a && !(y.value && r.a.data.equals(y.value.data as Buffer)) ? r.slot : 0'))"; fi
           r=0; ONLY=$only SERVER=$srv timeout 900 e2e/rw/run.sh orders-servers > /tmp/rows.log 2>&1 || r=$?
           echo "== exit $r"; grep -E '^FAIL|^NUM| ok / |rror' /tmp/rows.log | cut -c1-2500 | tail -30; exit $r
