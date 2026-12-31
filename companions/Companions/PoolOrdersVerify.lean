@@ -1185,7 +1185,8 @@ private theorem overOr0_ok {a b r : UInt64} {s t : SvmState} (h : overOr0 a b s 
     exact ⟨rfl, UInt64.toNat_sub_of_le _ _ (UInt64.le_iff_toNat_le.mpr c)⟩
 
 /-- **When the mark counts as having followed the source**: both ends of the source's price are at most a hundredth from it. Op 22 closes a seat that has Core's
-    margin at the mark only then (`isUnder`), and op 23 goes down to half of the pool's money only then. -/
+    margin at the mark only then (`isUnder`), and op 23 goes down to half of the pool's money only then; from a day after a pool's end on neither asks it
+    (`dueNow_last`, `lastShare_ok`). -/
 theorem markBehind_ok {mark lo hi r : UInt64} {s t : SvmState} (h : markBehind mark lo hi s = .ok r t) : r = 1 ∨ r = 0 ∧
     hi.toNat ≤ mark.toNat + mark.toNat * 100 / 10000 ∧ mark.toNat ≤ lo.toNat + mark.toNat * 100 / 10000 := by
   have e1 : ORDER_GAP.toNat = 100 := by decide
@@ -1208,7 +1209,8 @@ theorem markBehind_ok {mark lo hi r : UInt64} {s t : SvmState} (h : markBehind m
       have c2 : ¬ most.toNat < b.toNat := fun x => c2 (UInt64.lt_iff_toNat_lt.mpr x)
       exact .inr ⟨(bpure h).1, by omega⟩
 
-/-- **A side is cut to half of the pool's money only at a mark that has followed the source**: both ends of the source's price are at most a hundredth from it.
+/-- **`pairShare` gives half of the pool's money only at a mark that has followed the source** (`lastShare` asks it until a day after a pool's end):
+    both ends of the source's price are at most a hundredth from it.
     Otherwise it may be worth all of it (the divisor is 1), so a jump that the mark does not show yet is not handed from the seat that wins to the one that loses. -/
 theorem pairShare_ok {mark lo hi r : UInt64} {s t : SvmState} (h : pairShare mark lo hi s = .ok r t) : r = 1 ∨ r = POOL_SHARE ∧
     hi.toNat ≤ mark.toNat + mark.toNat * 100 / 10000 ∧ mark.toNat ≤ lo.toNat + mark.toNat * 100 / 10000 := by
