@@ -41,7 +41,7 @@ jobs:
           "$S/bin/lean-svm" build Percolator.TestCore Percolator.TestCore.entry -o out/test_core.so 2>&1 | tail -5
           "$S/bin/lean-svm" build Percolator.Reward.Impl.Module Percolator.Reward.Handlers.entrypoint -o out/reward_module.so --certify > /tmp/r.log 2>&1 & r=$!
           "$S/bin/lean-svm" build Percolator.InsuranceModule Percolator.InsuranceModule.entrypoint -o out/insurance_module.so --certify > /tmp/i.log 2>&1 & i=$!
-          x=0; wait $r || x=1; wait $i || x=1; tail -25 /tmp/r.log /tmp/i.log
+          x=0; wait $r || x=1; wait $i || x=1; tail -n 25 /tmp/r.log; tail -n 25 /tmp/i.log
           cd out; ls -l; sha256sum *.so; test -s test_core.so; [ $x = 0 ]
           now=$(sha256sum reward_module.so | cut -c1-64); [ "$now" = "$LIVE_REWARD" ] && echo changed=no >> "$GITHUB_OUTPUT" || echo changed=yes >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@v4
