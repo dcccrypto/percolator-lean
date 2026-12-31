@@ -126,13 +126,15 @@ jobs:
       - run: curl -sSfL --retry 8 --retry-all-errors -o /tmp/e.sh https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh && sh /tmp/e.sh -y --default-toolchain none && echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
       - uses: actions/cache/restore@v4
         with: { path: .lake, key: rewardp-none, restore-keys: "rewardp-\nclosedp-" }
-      - name: The reward and the insurance first
-        run: set -o pipefail; timeout 320m lake build $(git ls-files 'Percolator/Reward/*.lean' 'Percolator/Insurance/*.lean' | sed 's#/#.#g; s#\.lean$##') 2>&1 | tee /tmp/first.log | grep -v "^. \[.*Built\|Replayed" | tail -60
+      - name: The reward first
+        run: set -o pipefail; timeout 320m lake build $(git ls-files 'Percolator/Reward/*.lean' | sed 's#/#.#g; s#\.lean$##') 2>&1 | tee /tmp/reward.log | grep -v "^. \[.*Built\|Replayed" | tail -60
+      - name: Then the insurance
+        run: set -o pipefail; timeout 320m lake build $(git ls-files 'Percolator/Insurance/*.lean' | sed 's#/#.#g; s#\.lean$##') 2>&1 | tee /tmp/insurance.log | grep -v "^. \[.*Built\|Replayed" | tail -60
       - name: Every module
         run: set -o pipefail; timeout 320m lake build Percolator 2>&1 | tee /tmp/build.log | grep -v "^. \[.*Built\|Replayed" | tail -40
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: proofs-log, path: "/tmp/first.log\n/tmp/build.log" }
+        with: { name: proofs-log, path: "/tmp/reward.log\n/tmp/insurance.log\n/tmp/build.log" }
       - uses: actions/cache/save@v4
         if: always()
         with: { path: .lake, key: "rewardp-${{ github.run_id }}-${{ github.run_attempt }}" }
