@@ -82,6 +82,7 @@ def USER_MAX_FUND_8H  : UInt64 := 5     -- per 10,000 of a position in 8 hours
 def USER_MAX_FADE     : UInt64 := 3_600 -- slots
 def USER_MAX_MIN_MM   : UInt64 := 1_000 -- collateral atoms ($0.001)
 def USER_MAX_LIQ_FEE  : UInt64 := 100   -- bps of the position
+def USER_MAX_MM_BPS   : UInt64 := 1_000 -- bps of the position; with `USER_MIN_MM_BPS`: exactly this
 def USER_SOURCE_AGE   : UInt64 := 150  -- slots
 def USER_CONF_BPS     : UInt64 := 200
 
@@ -2130,12 +2131,18 @@ def stateErr (r : UInt64) : UInt64 := if r == 1 then RErr.badSource else if r ==
 @[noinline] def checkUserLiqFee (mData : Ptr) : SolanaM Unit := do
   SolanaM.require ((← loadU64 mData MktOff.liqFeeBps) <= USER_MAX_LIQ_FEE) RErr.userTerms
 
+/-- And what a price far from the mark may take from it. Under the least margin at the mark op 22 closes a seat at the source's price, however far off that is, and at most at what the seat has left
+    (`PoolOrders.isUnder`, `underNear`). That is less than the least margin, so this is the bound: with one of 97 % a seat lost half of its position to one price 50 % off (council of 31 Dec, N1). -/
+@[noinline] def checkUserMm (mData : Ptr) : SolanaM Unit := do
+  SolanaM.require ((← loadU64 mData MktOff.mmBps) <= USER_MAX_MM_BPS) RErr.userTerms
+
 /-- The terms of a user's market. `InitRelay` asks for them, and so does the RiskController when it makes the pool (`userPool`): then no pool is born locked on a market whose relay
     is of an older version of this program and took other terms. -/
 @[noinline] def checkUserTerms (mData : Ptr) : SolanaM Unit := do
   SolanaM.require (userTermsU (← loadU64 mData MktOff.maxMoveBps) (← loadU64 mData MktOff.imBps) (← loadU64 mData MktOff.mmBps)
     (← loadU64 mData MktOff.maxStaleness) (← loadU64 mData MktOff.fundingCfg)) RErr.userTerms
   checkUserLiqFee mData
+  checkUserMm mData
   checkUserFunding mData
 
 /-- `InitRelay`: the market has the user terms, and its open-interest limit at the price of now is inside the feed's `capUsd`. Neither the

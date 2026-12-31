@@ -4,6 +4,7 @@ Usage, in companions/ of a throwaway copy (it edits the sources and puts them ba
 import os, re, shutil, subprocess, sys
 C = "Companions/"; R, K, O, F = C + "RiskController.lean", C + "PoolLock.lean", C + "PoolOrders.lean", C + "FeedRelay.lean"
 LOCK, WAYS, OLD = "creator-lock", "creator-lock-ways", "creator-lock-old"
+PROOF = "proof"  # no row can see it: the theorem named must fail instead
 GATE = "  lockGate cData -- first of all, for both ways out of the pool below\n"
 OPEN = "  openEnded cData (← loadU64 sim Sim.opening) -- from a locked pool's end on nothing opens; right after `pfgRec`, so that nothing stands between the two\n"
 M = [  # name, file, [(old, new)], suite, parts, row that must fail, what the real program answers, what a missing guard allows
@@ -35,6 +36,12 @@ M = [  # name, file, [(old, new)], suite, parts, row that must fail, what the re
  ("fr_least_margin", F, [("  SolanaM.require ((← loadU64 mData MktOff.minMm) <= USER_MAX_MIN_MM) RErr.userTerms\n", "")], WAYS, "FUNDING", "FUNDING.a-large-least-margin-is-refused", "982", "the last seats of a small pool cannot be closed"),
  ("fr_liq_fee", F, [("  checkUserLiqFee mData\n", "")], WAYS, "FUNDING", "FUNDING.a-liquidation-fee-over-1-percent-is-refused", "982", "op 22 takes nine tenths of a seat's money for the creator's pool"),
  ("up_liq_fee", F, [("  checkUserLiqFee mData\n", "")], WAYS, "ORDER", "ORDER.no-pool-on-a-high-liquidation-fee", "982", "the same on a market that an older relay took"),
+ ("fr_mm", F, [("  checkUserMm mData\n", "")], WAYS, "FUNDING", "FUNDING.a-least-margin-over-10-percent-is-refused", "982", "one price far from the mark takes half of a seat's position"),
+ ("up_mm", F, [("  checkUserMm mData\n", "")], WAYS, "ORDER", "ORDER.no-pool-on-a-high-least-margin", "982", "the same on a market that an older relay took"),
+ ("up_margin", F, [("  SolanaM.require (userTermsU (← loadU64 mData MktOff.maxMoveBps) (← loadU64 mData MktOff.imBps) (← loadU64 mData MktOff.mmBps)\n    (← loadU64 mData MktOff.maxStaleness) (← loadU64 mData MktOff.fundingCfg)) RErr.userTerms\n", "")], WAYS, "ORDER", "ORDER.no-pool-on-a-thin-margin", "982", "a pool on a market with any opening margin, step or staleness"),
+ ("lk_end_at_once", K, [("  if ts < e then return 0\n", "")], LOCK, "NOTICE", "NOTICE.flat-but-too-early", "1056", "the money leaves in the moment of the notice"),
+ ("lk_all_born", K, [("  if (← loadU64 mData MktOff.maxMoveBps) != USER_MOVE_BPS then return ()\n  storeU8", "  storeU8")], LOCK, "PYTH", "PYTH.a-key-and-no-lock", "no lock", "a pool on a public feed is locked too"),
+ ("lk_cap_with_bit", R, [("def capOfByte (b : UInt8) : UInt64 := b.toUInt64 &&& 3", "def capOfByte (b : UInt8) : UInt64 := b.toUInt64")], PROOF, "", "cap_kept", "the proof", "the bit counts as part of the cap; no row can see it, for the cap counts only with a report and a locked pool has none"),
  ("fr_limit", F, [("def USER_MAX_FUND_8H  : UInt64 := 5 ", "def USER_MAX_FUND_8H  : UInt64 := 100 "), ("((f >>> 32) &&& 0xFFFF).toNat ≤ 5 := by", "((f >>> 32) &&& 0xFFFF).toNat ≤ 100 := by")], WAYS, "FUNDING", "FUNDING.a-limit-over-5-is-refused", "982", "twenty times the funding"),
 ]
 S = os.environ.get("S", "")
@@ -46,6 +53,11 @@ def one(name, f, subs, suite, parts, row, code, allows):
     out = f"/tmp/mutant-{name}"; shutil.rmtree(out, ignore_errors=True); shutil.copytree("build", out); line = src[:src.index(subs[0][0])].count("\n") + 1
     try:
         open(f, "w").write(new)
+        if suite == PROOF:
+            v = C + "PoolLockVerify.lean"; text = open(v).read().split("\n"); a = next(i for i, l in enumerate(text) if l.startswith(f"theorem {row} ")) + 1; b = next(i for i in range(a, len(text)) if not text[i]) + 1
+            r = subprocess.run(["lake", "build", "Companions.PoolLockVerify"], capture_output=True, text=True); bad = [int(x) for x in re.findall(r"error: \S*PoolLockVerify\.lean:(\d+):", r.stdout + r.stderr)]; hit = [x for x in bad if a <= x <= b]
+            print("sha256 " + subprocess.run(["sha256sum", v, f], capture_output=True, text=True).stdout.replace("\n", "  "))
+            print(f"{'killed' if hit else 'SURVIVED'}: {name} at {f}:{line} by the proof of {row}, the real program answers {code}; mutant: {'the proof fails at line ' + str(hit[0]) if hit else (r.stdout + r.stderr)[-400:]!r}; {len(set(bad))} proofs failed; allows: {allows}", flush=True); return bool(hit)
         for mod, so in (("PoolOrders", "risk_controller"), ("FeedRelay", "feed_relay")):
             if mod == "FeedRelay" and f != F: continue
             for cmd in (["lake", "build", f"Companions.{mod}"], [S + "/bin/lean-svm", "build", f"Companions.{mod}", f"Companions.{mod}.entrypoint", "-o", f"{out}/{so}.so"]):

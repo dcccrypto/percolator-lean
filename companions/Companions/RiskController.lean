@@ -814,6 +814,9 @@ def reportFresh (cData : Ptr) (now : UInt64) : SolanaM Bool := do
   if rs == 0 || now < rs then return false
   return now - rs <= (← loadU64 cData CfgOff.reportTtl)
 
+/-- The cap of the attested tier, whose byte is also the one of `LOCK_BIT` (`PoolLockVerify.cap_kept`). -/
+def capOfByte (b : UInt8) : UInt64 := b.toUInt64 &&& 3
+
 /-- Live target ceiling (x100) from capital C, mark price and stress. -/
 def liveTarget (cData mData : Ptr) (c now : UInt64) : SolanaM UInt64 := do
   let lam ← loadU64 cData CfgOff.lambdaBps
@@ -825,7 +828,7 @@ def liveTarget (cData mData : Ptr) (c now : UInt64) : SolanaM UInt64 := do
   let bookTier := tierOf bookDepth t0 t1 t2
   let fresh ← reportFresh cData now
   let vm ← loadU8 cData CfgOff.venueMode
-  let attMax := (← loadU8 cData CfgOff.attMaxTier).toUInt64 &&& 3 -- without `LOCK_BIT`
+  let attMax := capOfByte (← loadU8 cData CfgOff.attMaxTier)
   let attTier := tierOf (← loadU64 cData CfgOff.repDepth) t0 t1 t2
   let venueTier : UInt64 :=
     if vm == 0 then 3 else if fresh then (if attTier < attMax then attTier else attMax) else 0
