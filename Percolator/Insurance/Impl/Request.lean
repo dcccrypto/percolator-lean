@@ -9,6 +9,9 @@ import Percolator.Insurance.Impl.Records
 
 Op 4 `RequestWithdraw`, as one declared handler: `requestRead` checks the pool, the receipt and the market,
 `requestPlan` computes the limit and the slot from which the shares can leave.
+
+Ours, not upstream: for a buffer pool the fees that wait in the market count as money, as in `Forfeit`. Whoever asks
+before our Launcher's `Distribute` has paid them out gets their part of them too, if it comes in time.
 -/
 
 namespace Percolator.InsuranceModule
@@ -28,6 +31,8 @@ structure RequestRead where
   /-- Insurance cash that is lent to winners at the moment. -/
   lent : UInt64
   buffer : UInt64
+  /-- Fees that wait in the market. A part of them may come into the buffer. -/
+  fees : UInt64
 
 structure RequestPlan where
   limit : UInt64
@@ -51,13 +56,14 @@ open Request LeanSVM.Verify.Query in
            total := ← Pool.q.totalShares pool
            insurance := ← Percolator.Rec.Market.q.insurance mkt
            lent := ← Percolator.Rec.Market.q.insFronted mkt
-           buffer := ← Percolator.Rec.Market.q.buffer mkt }
+           buffer := ← Percolator.Rec.Market.q.buffer mkt
+           fees := ← Percolator.Rec.Market.q.rewardAccrued mkt }
 
 open LeanSVM.Verify.Query in
-/-- The limit is the shares' part of the pool's money, with what is lent, rounded down. A limit of 0 is refused.
+/-- The limit is the shares' part of the pool's money, with what is lent or waits, rounded down. A limit of 0 is refused.
     `satAdd`: a sum that does not fit in 64 bits must not block requests. -/
 @[inline] def requestPlan (a : RequestRead) (slot : UInt64) : Scalar RequestPlan := do
-  let money ← Scalar.ite (a.kind == 0) (Scalar.satAdd a.insurance a.lent) (return a.buffer)
+  let money ← Scalar.ite (a.kind == 0) (Scalar.satAdd a.insurance a.lent) (Scalar.satAdd a.buffer a.fees)
   let limit ← Scalar.mulDiv a.amount money a.total
   Scalar.require (limit > 0) IErr.poolWipedOut
   let unlock ← Scalar.add slot a.delay

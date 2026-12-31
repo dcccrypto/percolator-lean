@@ -103,6 +103,43 @@ theorem lent_not_forfeited : ¬ (forfeit 3).ok := by
     ((RequestPromises.only_and_always.2 _).mp lent_requested).1 ?_ ?_ ?_ ?_ ?_ ?_).mp lent_requested
   all_goals decide +kernel
 
+/-- A buffer pool with an empty buffer, in a market where 300 of fees wait. -/
+def feesWorld : Chain :=
+  let a := mkInsMktAcct insMktId 0 0
+  mkInsChain 50 [withKind (mkInsPoolAcct 2_000 100 insMktId) 1, mkInsReceiptAcct insOwnerKey 1_000 0 0 0 10,
+    mkSysAcct insOwnerKey 500_000,
+    { a with data := patchBytes a.data Percolator.Rec.Market.rewardAccruedOff.toNat (u64ToLeBytes 300) }]
+
+theorem fees_small : ∀ m ∈ metas, (feesWorld.acctOrEmpty m.key).data.size ≤ 10_000 := by decide +kernel
+
+def forfeitWithFees : Audit.Forfeit where
+  c := feesWorld
+  pid := insPid
+  sg := [insOwnerKey]
+  ix := ⟨#[6]⟩
+  metas := metas
+  cpi := defaultCpiHandler
+  linked := []
+  returns := fun _ _ => none
+  enough := Nat.le_refl 4
+  fits := TxBuilderAuto.agaveTxBounds_of_slot_sizes (show 4 ≤ _ by decide) (by decide) fun m member =>
+    Nat.le_trans (fees_small m member) (by decide)
+  opcode := by decide +kernel
+  policy := defaultCpiHandler_satisfies_cpiPolicyNested insPid
+  unlinked := unlinked_nil
+
+theorem fees_not_lost : Forfeit.WaitingFeesAreNotLost := by
+  have there : IsMarketOf forfeitWithFees.pool.before forfeitWithFees.mkt := by
+    unfold IsMarketOf
+    decide +kernel
+  refine ⟨forfeitWithFees, ?_, there, by decide +kernel, by decide +kernel, fun ok => ?_⟩
+  · unfold Forfeit.WellFormed Attempt.Distinct IsRecord
+    exact ⟨rfl, by decide +kernel, .head _, rfl, rfl, by decide +kernel, by decide +kernel, by decide +kernel,
+      by decide +kernel, by decide +kernel⟩
+  · have less := ForfeitPromises.no_fees_are_given_up _ ok there (by decide +kernel)
+    revert less
+    decide +kernel
+
 theorem request_promises : Request.Promises :=
   ⟨RequestPromises.only_and_always, RequestPromises.is_queued, RequestPromises.nothing_else,
     ⟨_, requested false, by decide +kernel, by decide +kernel⟩, _, requested true, by decide +kernel⟩
@@ -113,7 +150,8 @@ theorem forfeit_promises : Forfeit.Promises :=
     ⟨⟨_, gone, by decide +kernel⟩, _, empty, by
       unfold IsMarketOf
       decide +kernel⟩, ForfeitPromises.request_or_forfeit,
-    forfeit 3, request false 3 1_000, rfl, by decide +kernel, lent_requested, lent_not_forfeited⟩
+    ⟨forfeit 3, request false 3 1_000, rfl, by decide +kernel, lent_requested, lent_not_forfeited⟩,
+    ForfeitPromises.no_fees_are_given_up, fees_not_lost⟩
 
 end Percolator.Insurance.Proofs.ExitExamples
 

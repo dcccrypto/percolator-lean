@@ -2,7 +2,7 @@
 name: closed-dex-proofs
 on:
   push:
-    branches: ['rw/closed-dex']
+    branches: ['rw/closed-dex', 'rw/core-bufferfix']
 permissions:
   contents: read
   statuses: write
@@ -22,7 +22,9 @@ jobs:
       - uses: actions/cache/restore@v4
         with: { path: .lake, key: closedp-none, restore-keys: "closedp-\ncore457p-\ncore73-51708291465-b" }
       - name: Every module
-        run: set -o pipefail; timeout 320m lake build Percolator 2>&1 | grep -v "^. \[.*Built\|Replayed" | tail -80
+        run: set -o pipefail; timeout 320m lake build Percolator 2>&1 | tee /tmp/build.log | grep -v "^. \[.*Built\|Replayed" | tail -80
+      - if: failure()
+        run: grep -nE "^error|error:" -A25 /tmp/build.log | head -400
       - uses: actions/cache/save@v4
         if: always()
         with: { path: .lake, key: "closedp-${{ github.run_id }}" }

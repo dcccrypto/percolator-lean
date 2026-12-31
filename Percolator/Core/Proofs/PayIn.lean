@@ -77,11 +77,15 @@ def Goal.dexOf (kind : Goal) (data : ByteArray) : Pubkey :=
   | .portfolio => (Rec.Portfolio.readBytes data).dex
   | _ => (Rec.Market.readBytes data).dex
 
-/-- A market that is not resolved; a portfolio is always open. -/
+/-- A market that is not resolved; a buffer with a key also after that; a portfolio is always open. -/
 def Goal.IsOpen (kind : Goal) (data : ByteArray) : Prop :=
   match kind with
   | .portfolio => True
-  | _ => (Rec.Market.readBytes data).status = STATUS_ACTIVE ∨ (Rec.Market.readBytes data).status = STATUS_WINDDOWN
+  | .insurance =>
+      (Rec.Market.readBytes data).status = STATUS_ACTIVE ∨ (Rec.Market.readBytes data).status = STATUS_WINDDOWN
+  | .buffer =>
+      (Rec.Market.readBytes data).status = STATUS_ACTIVE ∨ (Rec.Market.readBytes data).status = STATUS_WINDDOWN ∨
+        (Rec.Market.readBytes data).status = STATUS_RESOLVED ∧ (Rec.Market.readBytes data).bufferAuth ≠ Pubkey.zero
 
 theorem takes_iff (kind : Goal) (a : ChainAcct) (pid dex : Pubkey) :
     kind.Takes a pid dex ↔ IsRecord a pid kind.size kind.marker ∧ kind.dexOf a.data = dex ∧ kind.IsOpen a.data := by
@@ -123,7 +127,7 @@ theorem bounded (kind : Goal) (now : UInt64) : (kind.handler now).toUpdateN.Boun
     · have dexSize : UInt64.ofNat (x.acct Deposit.dex).data.size = 80 :=
         (sat _ (.tail _ (.head _))).exactSize 80 rfl
       have goalSize := (sat _ (.tail _ (.tail _ (.head _)))).exactSize _ rfl
-      simp only [Goal.handler, collateral, insurance, buffer, pay, notResolved]
+      simp only [Goal.handler, collateral, insurance, buffer, pay, notResolved, bufferOpen]
       repeat' first
         | exact trivial
         | apply And.intro
@@ -166,7 +170,9 @@ theorem read_iff (kind : Goal) (now : UInt64) (x : Inputs (Fin Deposit.count)) (
       0 < byteArrayReadU64 x.ix 1 ∧ seen kind x = v := by
     cases kind
     all_goals
-      simp only [Goal.handler, collateral, insurance, buffer, pay, notResolved, Query.query_bind, Query.query_pure,
+      simp only [Goal.handler, collateral, insurance, buffer, pay, notResolved, bufferOpen, Query.query_bind,
+        Query.query_pure, DslPubkeyQuery.keyIsZero, Rec.Market.q.bufferAuth, Bool.and_eq_true, Bool.not_eq_true',
+        decide_eq_false_iff_not, or_assoc,
         Query.check_ok, Query.same, Query.byte, Query.word, Query.arg, Query.lamports, Query.requireLamports,
         Query.key_account, Query.key_field, Rec.Market.q.dex, Rec.Market.q.status, Rec.Market.q.insurance,
         Rec.Market.q.buffer, Rec.Portfolio.q.dex, Rec.Portfolio.q.capital, Rec.Dex.q.quoteMint, Rec.Dex.q.vaultPda,

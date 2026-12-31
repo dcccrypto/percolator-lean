@@ -66,12 +66,14 @@ structure ReadOk (x : Query.Inputs (Fin 4)) (a : RequestRead) : Prop where
   held : byteArrayReadU64 x.ix 1 ≤ (receiptOf x).shares
   value : a = { amount := byteArrayReadU64 x.ix 1, delay := (poolOf x).withdrawDelaySlots, kind := (poolOf x).poolKind
                 total := (poolOf x).totalShares, insurance := (marketOf x).insurance
-                lent := (marketOf x).insFronted, buffer := (marketOf x).buffer }
+                lent := (marketOf x).insFronted, buffer := (marketOf x).buffer
+                fees := (marketOf x).rewardAccrued }
 
 theorem read_iff : requestRead.eval x = .ok a ↔ ReadOk x a := by
   svm_query_ok [requestRead, Rec.Pool.q.withdrawDelaySlots, Rec.Pool.q.marketId, Rec.Pool.q.poolKind,
     Rec.Pool.q.totalShares, Rec.Receipt.q.pendingWithdrawShares, Rec.Receipt.q.shares, Percolator.Rec.Market.q.marketId,
-    Percolator.Rec.Market.q.insurance, Percolator.Rec.Market.q.insFronted, Percolator.Rec.Market.q.buffer]
+    Percolator.Rec.Market.q.insurance, Percolator.Rec.Market.q.insFronted, Percolator.Rec.Market.q.buffer,
+    Percolator.Rec.Market.q.rewardAccrued]
   constructor
   · rintro ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, rfl⟩
     exact ⟨of_decide_eq_true h1, of_decide_eq_true h2, (of_decide_eq_true h3).symm, of_decide_eq_true h4, h5, h6, h7,
@@ -81,7 +83,7 @@ theorem read_iff : requestRead.eval x = .ok a ↔ ReadOk x a := by
 
 /-- The pool's money as `requestPlan` adds it up. -/
 def moneyOf (a : RequestRead) : Nat := if a.kind = 0 then
-  min (a.insurance.toNat + a.lent.toNat) (2 ^ 64 - 1) else a.buffer.toNat
+  min (a.insurance.toNat + a.lent.toNat) (2 ^ 64 - 1) else min (a.buffer.toNat + a.fees.toNat) (2 ^ 64 - 1)
 
 theorem add_iff {u v r : UInt64} : (Query.Scalar.add u v).eval = .ok r ↔ r.toNat = u.toNat + v.toNat := by
   unfold Query.Scalar.add
@@ -107,17 +109,13 @@ theorem sat_iff {u v r : UInt64} : (Query.Scalar.satAdd u v).eval = .ok r ↔
   exact eq_comm
 
 theorem money_iff {m : UInt64} : (if a.kind = 0 then (Query.Scalar.satAdd a.insurance a.lent).eval else
-    (Pure.pure a.buffer : Query.Scalar UInt64).eval) = .ok m ↔ m.toNat = moneyOf a := by
+    (Query.Scalar.satAdd a.buffer a.fees).eval) = .ok m ↔ m.toNat = moneyOf a := by
   unfold moneyOf
   split
-  · exact sat_iff
-  · change Except.ok a.buffer = Except.ok m ↔ _
-    rw [Except.ok.injEq, ← UInt64.toNat_inj]
-    exact eq_comm
+  all_goals exact sat_iff
 
 theorem money_small (a : RequestRead) : moneyOf a < 2 ^ 64 := by
   unfold moneyOf
-  have := a.buffer.toNat_lt
   split
   all_goals omega
 
