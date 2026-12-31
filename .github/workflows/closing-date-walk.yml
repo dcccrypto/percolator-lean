@@ -1,0 +1,67 @@
+# Not to be merged. One walk of a market with a closing date: the site's screens and reads (two heads) on the program files (two RiskController builds).
+name: closing-date-walk
+on:
+  push:
+    branches: ['walk/closing-date-0101']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: closing-date-walk
+  cancel-in-progress: true
+jobs:
+  walk:
+    name: site ${{ matrix.site }}, controller ${{ matrix.rc }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        site: [base, next]
+        rc: [live, update2]
+    steps:
+      - uses: actions/checkout@v4
+        with: { path: kit }
+      - uses: actions/checkout@v4
+        with: { repository: dcccrypto/percolator-launch, ref: 81d11beb3fab302ce10da602665f5f5b30025c24, path: site, fetch-depth: 0 }
+      - uses: actions/checkout@v4
+        with: { repository: dcccrypto/percolator-sdk, ref: 853c2993cde0995fc215b07ee5e5099ecfd7a7dc, path: sdk }
+      - uses: actions/download-artifact@v4
+        with: { name: core-elfs, path: elf/core, run-id: 52934165589, github-token: '${{ github.token }}' }
+      - uses: actions/download-artifact@v4
+        with: { pattern: elf-*, path: elf/addons, merge-multiple: true, run-id: 52934165589, github-token: '${{ github.token }}' }
+      - if: matrix.rc == 'update2'
+        uses: actions/download-artifact@v4
+        with: { name: elf-RiskController, path: elf/update2, run-id: 53036206726, github-token: '${{ github.token }}' }
+      - if: matrix.site == 'next'
+        run: |
+          git -C site -c user.name=walk -c user.email=walk@invalid merge -q --no-edit 865f555cef9dbf2be9746ea15e8a63a4cd48cf6c
+      - name: Program files
+        run: |
+          want=b2caba494a366e7289ee564d79badfa54f8b27e20ef02e067e0157900a4d8414
+          if [ "${{ matrix.rc }}" = update2 ]; then cp elf/update2/risk_controller.so elf/addons/; want=e6019585dfe8bebf503255c0538084e2513e2ce438ebb69eb550b40e09c23d4c; fi
+          cp kit/walk/opening_stake.so elf/
+          sha256sum elf/core/*.so elf/addons/*.so elf/opening_stake.so
+          echo "$want  elf/addons/risk_controller.so" | sha256sum -c -
+          echo "e0e3b826ca7d9dfbcf8b0e8454d79362bc88192a68146cb3f0dfbf3f9c09f0b6  elf/opening_stake.so" | sha256sum -c -
+          git -C site log --oneline -3
+      - run: npm install -g pnpm@9
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: pnpm install --frozen-lockfile
+        working-directory: site
+      - run: pnpm install --frozen-lockfile
+        working-directory: sdk/lean
+      - name: The walk
+        working-directory: site/app
+        env:
+          NEXT_PUBLIC_LEAN_INDEXER_URL: http://indexer.test
+        run: |
+          mkdir -p __tests__/walk && cp ../../kit/walk/closing-date-walk.it.test.tsx __tests__/walk/
+          export LEAN_SDK=$GITHUB_WORKSPACE/sdk/lean LEAN_ELF_DIR=$GITHUB_WORKSPACE/elf/core LEAN_ADDON_ELF_DIR=$GITHUB_WORKSPACE/elf/addons LEAN_ORDERS_ELF_DIR=$GITHUB_WORKSPACE/elf/addons LEAN_LOCK_ELF=$GITHUB_WORKSPACE/elf/opening_stake.so WALK_OUT=/tmp/walk.txt
+          pnpm exec vitest run __tests__/walk/closing-date-walk.it.test.tsx --retry=0 --silent=false > /tmp/vitest.log 2>&1; r=$?
+          grep -v "^$" /tmp/vitest.log | grep -E "Test Files|Tests |✓|✗|×|Error|error" | cut -c1-600 | tail -60
+          exit $r
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: 'walk-${{ matrix.site }}-${{ matrix.rc }}', path: "/tmp/walk.txt\n/tmp/vitest.log" }
