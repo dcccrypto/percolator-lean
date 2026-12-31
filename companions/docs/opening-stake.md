@@ -1,7 +1,7 @@
-# OpeningStake: the first money in a market's buffer stays until the market ends
+# OpeningStake: the first money in a market's buffer stays while the market runs
 
 Program: `Companions/OpeningStake.lean`. Promises: `Companions/OpeningStakePromises.lean`. Proofs: `Companions/OpeningStakeVerify.lean`.
-Client: `client/opening-stake.ts`. Test: `e2e/litesvm/openingstake.ts`. Not deployed.
+Client: `client/opening-stake.ts`. Tests: `e2e/litesvm/openingstake.ts`, `e2e/rw/opening-stake-end.ts`. Not deployed. First version by Squid (#126).
 
 ## Why
 
@@ -11,51 +11,93 @@ leave it.
 
 ## The rule
 
-The opening stake leaves only after the market is RESOLVED: trading has ended and every position is closed. Then its creator gets what is
-left of it. Losses are paid from it as before. What he deposits later has a receipt of its own and is not locked.
+The opening stake is free
+1. when the market is **RESOLVED**: trading has ended and every position is closed; or
+2. when the **creator's notice** for his pool has run out (7 days, `creator-lock.md`) and nobody holds a position against the pool.
+
+Then its creator asks, waits as long as every staker does, and gets what is left of it. Losses are paid from it as before. What he deposits
+later has a receipt of its own and is not locked.
+
+So one notice frees both of the creator's stakes: his pool and this one. From the end of the notice on nobody opens a position against the
+pool (1057), and anybody may close every one (op 22 of the RiskController).
+
+**Why not RESOLVED alone**, as in #126. A market is RESOLVED only after its price has stopped. While the token's price is posted, for a second
+market of the same token say, anybody can pass it on to the first one for cents a day. The creator has given notice, closed every seat and
+taken his pool, and the stake stays in for as long as a stranger likes (`opening-stake-end.ts`, HELD: red on the program of #126).
+"No position in the market at all" would not do either: two wallets of one stranger can trade with each other in Core, without the pool.
+
+**Only a market of a user** (`maxMoveBps` 90) can take a lock (1410 for any other): only its pool has a notice.
+
+| | the pool (`creator-lock.md`) | the opening stake |
+|---|---|---|
+| the market runs, no notice | locked | locked |
+| the notice has run out, nobody holds a position against the pool | free | free |
+| the price died, RESOLVED, no notice | locked until 7 days after a notice | free: nobody has a position that it could protect |
+
+A creator can kill the price of his own token and end the market in under an hour. Then the stake is free early, and the pool is not.
 
 ## How
 
-The receipt belongs to the lock, an address of this program: `["opst", market, creator]`. No change to Core, the InsuranceModule or the Launcher.
+The receipt belongs to the lock, an address of this program: `["opst", market, creator]`. No change to Core, the InsuranceModule, the Launcher or
+the RiskController.
 
 | op | name | when | what |
 |---|---|---|---|
-| 0 | `Open` | before the launch | makes the record. The creator signs and pays the rent |
+| 0 | `Open` | before the launch | makes the record, with the RiskController whose notice counts. The creator signs and pays the rent |
 | 1 | `Lock` | in the launch, in the place of the deposit | deposits the creator's approved money with the lock as the owner. Once |
-| 2 | `Ask` | RESOLVED, creator signs | starts the waiting time of the pool |
-| 3 | `Take` | RESOLVED, creator signs, after the wait | pays to the token account that he names |
+| 2 | `Ask` | free, creator signs | starts the waiting time of the buffer, for the whole stake |
+| 3 | `Take` | free, creator signs, after the wait | pays the stake or a part of it to the token account that he names |
+
+`Ask` and `Take` get the creator's pool account and the chain's clock as their last two accounts. When the market is RESOLVED they are not read.
+
+`Ask` is for all shares. There is no way to take a request back, and one for a few shares that lose their last unit would hold the rest.
 
 There is no instruction that changes or removes a lock, and no key that can. A launch sends `Open` and an SPL Token `Approve` of exactly the
-stake with the transaction that makes the empty accounts. The transaction that makes the market has 1,210 bytes of 1,232 (1,144 with the plain
-deposit of today), with a heap request, a compute limit and a price.
+stake with the transaction that makes the empty accounts.
+
+| code | |
+|---|---|
+| 1400 | the stake is locked |
+| 1401 to 1404, 1407 | another creator, market, pool, program or receipt than the record's |
+| 1405, 1406 | the lock holds a stake already; it holds none |
+| 1408 | the notice has run out, but somebody holds a position against the pool |
+| 1409 | the last account is not the chain's clock |
+| 1410 | `Lock`: not a market of a user |
 
 ## What is proved
 
 For any sequence of instructions of any programs, on the source that the certified ELF is built from:
 
 * `LockStaysForever`: once a lock holds a stake, no byte of it changes.
-* `StakeStays`: a receipt that a lock owns stays byte for byte, unless this program is called with the signature of the recorded creator while
-  the recorded market is RESOLVED. It uses the InsuranceModule's own `MyReceiptStaysMine`.
-* `OpenIsEmpty`, `LocksOnce`, `AsksOnlyAtTheEnd`, `TakesOnlyAtTheEnd`: what each instruction needs, writes and calls.
+* `StakeStays`: a receipt that a lock owns stays byte for byte, unless this program is called with the signature of the recorded creator while the
+  stake is free (`StakeFree`, the two cases above). It uses the InsuranceModule's own `MyReceiptStaysMine`.
+* `OpenIsEmpty`, `LocksOnce`, `AsksOnlyWhenFree`, `TakesOnlyWhenFree`: what each instruction needs, writes and calls.
 
 Not proved, and said here so that nobody reads more into it:
 
-* That a call which is allowed also succeeds. The test shows it on the real programs.
+* That a call which is allowed also succeeds. The tests show it on the real programs.
 * That the deposit which `Lock` makes gives the receipt to the lock. `LocksOnce` proves what is asked for; that the InsuranceModule does it is its
   own promise, and the test reads it.
 * That the receipt keeps its value. It does not: losses are paid from the buffer.
-* That Core writes RESOLVED only when all positions are closed. That is Core's promise.
-* Anything after an upgrade of this program, the InsuranceModule or Core by who holds the key.
+* That Core writes RESOLVED only when all positions are closed. That is Core's promise. That a notice ends 7 days after it was given and that
+  nobody opens against the pool afterwards is the RiskController's (`PoolLockVerify`: `notice_ok`, `only_closes_after_the_end`).
+* Anything after an upgrade of this program, the InsuranceModule, Core or the RiskController by who holds the key.
 
 ## What a page that shows a lock has to do
 
-The program stores the InsuranceModule, the Core and the pool that `Lock` was given, and does not know which are the right ones. Use
-`lockedStake` of the client: it compares them with the market and answers 0 for a lock that does not count. A launch without a lock, or
-with a smaller one, is still possible: whether such a market is listed is for the page to decide.
+The program stores the InsuranceModule, the Core, the RiskController and the pool that it was given, and does not know which are the right ones.
+Whoever names a RiskController of his own can free his stake at any time. Use `lockedStake` of the client: it compares them with the market and
+answers 0 for a lock that does not count. `stakeFree` says whether the creator can ask now, and what is missing. A launch without a lock, or with
+a smaller one, is still possible: whether such a market is listed is for the page to decide.
 
 ## Limits
 
+* **It holds the door, not the amount.** The stake pays losses, and a second wallet of the creator is a trader like any other.
 * It works for new markets only. A stake that was deposited before belongs to its owner's receipt and cannot be moved into a lock.
-* The rent of the record and of the receipt (together about 0.004 SOL) stays: there is no instruction that closes them.
+* A creator who loses his key loses the stake: it stays in the buffer and pays losses. Nobody else can free it, we neither.
+* After the notice has run out two wallets that trade with each other in Core, without the pool, do not hold the stake. They then trade with
+  a smaller buffer.
+* Somebody else can lock money in a market too. The notice of the market's creator, or RESOLVED, frees it, not his own.
+* The rent of the record and of the receipt stays: there is no instruction that closes them.
 * As for every pool, 0.001 USDC of the first deposit stays in the pool.
-* If a market never ends, the stake never leaves.
+* The program has to come after the RiskController of the update (`update-1.md`, step 5): older pools have no notice.
