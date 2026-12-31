@@ -36,7 +36,7 @@ Pay out first (`Distribute`; 909 means that nothing waits, and is no obstacle). 
 | What the limit held back from the last one, if they leave **before** the resolve | Theirs. They were told, and could cancel and ask again. As long as the market runs it still covers losses. | known limit |
 | Fees that nobody paid out before the last one left | The last one's 16 %; they go to the creator's side. | the app pays out in front |
 | Gifts to a buffer without stakes | The giver's; and from $0.001 on, the creator's 16 % while nobody has a stake (BE8). | known limit |
-| The rent of the market account, 0.0014 SOL, if the buffer keeps one unit or more | The creator's. That is so after every stake, and after any gift. | known limit |
+| The rent of the market account, as much as was paid in (0.0038 SOL with `core2/create.ts`), if the buffer keeps one unit or more | The creator's. That is so after every stake, and after any gift. | known limit |
 
 ## Cases that were open
 
@@ -47,4 +47,4 @@ Pay out first (`Distribute`; 909 means that nothing waits, and is no obstacle). 
 | Given up while fees wait | the staker, their part | closed (BE3) |
 | Asked while fees wait | the staker, their part | closed (BE4) |
 | Asked, then the market ended, with fees that came in between or only with the last claim | the last staker, 16 % of those fees ($80 of $500 in the test) | closed (BE5): no limit after the resolve |
-| Whoever was first in gives the buffer money, so that shares are dear, and leaves with 95 % of it | those who stay, all later fees, to the creator's side: $1,000 lent and $50 spent shut out stakes of up to $949 | closed (BE7): the line is at 2,000 shares instead of 20,000. Now it costs at least as much as the one or few stakes that it shuts out are worth. With many stakes that each round down to one share: 999 stakes of one share each, $299 paid in and $199 worth, are shut out for $99.90, half of their worth and a third of what they put in (`buffer-model.ts`, MANY); one more share ends it. |
+| Whoever was first in gives the buffer money, so that shares are dear, and leaves with 95 % of it | those who stay, all later fees, to the creator's side: $1,000 lent and $50 spent shut out stakes of up to $949 | closed (BE7): the line is at 2,000 shares instead of 20,000. Now it costs at least as much as the one or few stakes that it shuts out are worth. Only for stakes that each round down to one share or a few it can be nearly nothing: what their rounding costs them goes to whoever is in, and that is he. 999 stakes of one share each, worth $100 to $200, are shut out for $99.90 if his own first stake was $0.001, for $9.19 if it was $0.011, for $1.09 if it was $0.101; he has to lend $100, $1,100 and $10,100 for it (`buffer-model.ts`, MANY); one more share ends it. |

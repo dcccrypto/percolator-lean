@@ -37,8 +37,9 @@ def Marked (s : SvmState) (k : Ptr) : Prop := s.readU64 (k + 16) = LOCK_A ∧ s.
 /-- The pool whose data is at `c` was born locked. -/
 def Locked (s : SvmState) (c : Ptr) : Prop := LOCK_BIT ≤ s.readU8 (c + CfgOff.attMaxTier) ∧ Marked s (c + LockOff.end_)
 
-/-- **The bit does not touch the cap that it shares a byte with**: what `liveTarget` reads out of the byte (`&&& 3`) is the cap that InitRisk stored, with the bit or without. -/
-theorem cap_kept (cap : UInt8) (h : cap ≤ 3) : (cap ||| LOCK_BIT).toUInt64 &&& 3 = cap.toUInt64 ∧ cap.toUInt64 &&& 3 = cap.toUInt64 := by
+/-- **The bit does not touch the cap that it shares a byte with**: what `liveTarget` takes out of the byte (`capOfByte`, its only use of it) is the cap that InitRisk stored, with the bit or without. -/
+theorem cap_kept (cap : UInt8) (h : cap ≤ 3) : capOfByte (cap ||| LOCK_BIT) = cap.toUInt64 ∧ capOfByte cap = cap.toUInt64 := by
+  unfold capOfByte
   revert h; revert cap; decide
 
 /-- **A pool of an older program is not locked, whatever key its maker chose.** The launch's InitRisk takes at most 3 for this byte, and no op of it writes there again. -/
@@ -415,9 +416,9 @@ theorem initLock_ok {m c : Ptr} {s t : SvmState} (h : initLock m c s = .ok () t)
         MemBytes.readU64_writeU64_disj _ _ _ _ (by omega) (by omega) (by omega), rd_self]
 
 /-- The terms of a user's market that keep its pool while the price stands still: the least margin is at most $0.001, and funding has no base rate, is at most 5 per 10,000 in 8 hours and fades
-    within 3,600 slots, or there is none. And a liquidation costs a trader at most 1 % of the position. -/
+    within 3,600 slots, or there is none. And what a trader who is closed can lose: the liquidation fee is at most 1 % of the position, the least margin at most 10 %. -/
 abbrev GoodTerms (s : SvmState) (m : Ptr) : Prop :=
-  (s.readU64 (m + MktOff.liqFeeBps)).toNat ≤ 100 ∧ (s.readU64 (m + MktOff.minMm)).toNat ≤ 1000 ∧ ((s.readU64 (m + MktOff.fundingCfg) >>> 32) &&& 0xFFFF).toNat ≤ 5 ∧
+  (s.readU64 (m + MktOff.liqFeeBps)).toNat ≤ 100 ∧ (s.readU64 (m + MktOff.mmBps)).toNat ≤ 1000 ∧ (s.readU64 (m + MktOff.minMm)).toNat ≤ 1000 ∧ ((s.readU64 (m + MktOff.fundingCfg) >>> 32) &&& 0xFFFF).toNat ≤ 5 ∧
     (s.readU64 (m + MktOff.fundingCfg) = 0 ∨
       (s.readU64 (m + MktOff.fundingCfg) &&& 0xFFFF = 0 ∧ 1 ≤ (s.readU64 (m + MktOff.fundingCfg) >>> 48).toNat ∧ (s.readU64 (m + MktOff.fundingCfg) >>> 48).toNat ≤ 3600))
 
@@ -432,6 +433,12 @@ theorem userTerms_ok {m : Ptr} {s t : SvmState} (h : FeedRelay.checkUserTerms m 
   obtain ⟨fee, e1⟩ := (require_ok_iff ..).mp h1
   rw [e1] at h
   have cheap : (s.readU64 (m + MktOff.liqFeeBps)).toNat ≤ 100 := UInt64.le_iff_toNat_le.mp (by simpa using fee)
+  obtain ⟨⟨⟩, s2, h2, h⟩ := (bind_ok_iff ..).mp h
+  unfold FeedRelay.checkUserMm at h2
+  replace h2 := SvmPeel.bind_loadU64_ok h2
+  obtain ⟨line, e2⟩ := (require_ok_iff ..).mp h2
+  rw [e2] at h
+  have low : (s.readU64 (m + MktOff.mmBps)).toNat ≤ 1000 := UInt64.le_iff_toNat_le.mp (by simpa using line)
   unfold FeedRelay.checkUserFunding at h
   replace h := SvmPeel.bind_loadU64_ok h
   obtain ⟨mm, h⟩ := SvmPeel.bind_require_ok h
@@ -439,10 +446,10 @@ theorem userTerms_ok {m : Ptr} {s t : SvmState} (h : FeedRelay.checkUserTerms m 
   have least : (s.readU64 (m + MktOff.minMm)).toNat ≤ 1000 := UInt64.le_iff_toNat_le.mp (by simpa using mm)
   split at h <;> rename_i z
   · obtain ⟨-, e⟩ := bpure h
-    exact ⟨e, cheap, least, most, .inl (by simpa using z)⟩
+    exact ⟨e, cheap, low, least, most, .inl (by simpa using z)⟩
   · obtain ⟨r, e⟩ := (require_ok_iff ..).mp h
     simp only [Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq, ge_iff_le, UInt64.le_iff_toNat_le] at r
-    exact ⟨e, cheap, least, most, .inr ⟨r.1.1, r.1.2, r.2⟩⟩
+    exact ⟨e, cheap, low, least, most, .inr ⟨r.1.1, r.1.2, r.2⟩⟩
 
 /-- **The relay of a user's market is made only with these terms.** `userTermsU_iff` has the other terms. Core never changes them. -/
 theorem userMarket_ok {m fd : Ptr} {lim : UInt64} {s t : SvmState} (h : FeedRelay.checkUserMarket m fd lim s = .ok () t) : GoodTerms s m := by

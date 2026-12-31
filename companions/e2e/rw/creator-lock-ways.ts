@@ -5,6 +5,7 @@ import { Keypair, PublicKey } from "@solana/web3.js";
 import { check, finish, packFunding } from "@litesvm/world.js";
 import { Case, U, core, rc, usd, type Seat } from "./empty-kit.js";
 import * as ord from "../../client/orders.js";
+import { termsDrain, userTermsOk } from "../../client/feedrelay.js";
 
 const P0 = 100n * U, DAY = 86_400n, abs = (x: bigint) => (x < 0n ? -x : x), ONLY = process.env.PARTS?.split(",");
 const part = (name: string, f: () => void) => { if (ONLY && !ONLY.includes(name)) return; const t = Date.now(); try { f(); } catch (e: any) { check(`${name}.runs-to-the-end`, false, String(e?.message ?? e).slice(0, 300)); } console.log(`TIME ${name} ${((Date.now() - t) / 1000).toFixed(1)} s`); };
@@ -19,11 +20,13 @@ const stand = (c: Case, px: bigint, slots: number, every = 7_200) => { for (let 
 const APP = packFunding({ max: 5n, decay: 3600n });
 part("FUNDING", () => {
   const c0 = new Case({ pool: 1_000n * U, stakes: [] }), W0 = c0.W, feed = c0.p.src.key;
-  const relay = (id: string, terms: any, want: number | null) => { const x = W0.launched(feed, terms), r = W0.send(W0.oracleIx(x, W0.relayOpts()), [x.oracleCfg]); check(id, want === null ? r.ok : !r.ok && r.code === want, r.ok ? "LANDED" : `refused with ${r.code}`); };
+  const relay = (id: string, terms: any, want: number | null) => { const x = W0.launched(feed, terms), r = W0.send(W0.oracleIx(x, W0.relayOpts()), [x.oracleCfg]); check(id, want === null ? r.ok : !r.ok && r.code === want, r.ok ? "LANDED" : `refused with ${r.code}`);
+    const t = core.parseMarket(W0.data(x.market.publicKey)), name = id.replace(" [RED]", ""); check(`${name}.the-client-says-the-same`, userTermsOk(t) === (want === null)); check(`${name}.and-whether-it-drains`, termsDrain(t) === (want !== null && !/fades/.test(id))); };
   relay("FUNDING.a-base-rate-is-refused [RED]", { fundingCfg: packFunding({ base: 1n, max: 5n, decay: 3600n }) }, 982); relay("FUNDING.the-reading-s-terms-are-refused [RED]", { fundingCfg: packFunding({ base: 10_000n, max: 100n }) }, 982);
   relay("FUNDING.a-limit-over-5-is-refused [RED]", { fundingCfg: packFunding({ max: 6n, decay: 3600n }) }, 982); relay("FUNDING.one-that-never-fades-is-refused [RED]", { fundingCfg: packFunding({ max: 5n }) }, 982);
   relay("FUNDING.one-that-fades-late-is-refused [RED]", { fundingCfg: packFunding({ max: 5n, decay: 3601n }) }, 982); relay("FUNDING.a-large-least-margin-is-refused [RED]", { minMm: 1_001n }, 982);
   relay("FUNDING.a-liquidation-fee-over-1-percent-is-refused [RED]", { liqFeeBps: 101n }, 982); relay("FUNDING.one-of-1-percent", { liqFeeBps: 100n }, null);
+  relay("FUNDING.a-least-margin-over-10-percent-is-refused [RED]", { mmBps: 1_001n }, 982); relay("FUNDING.one-of-97-percent-is-refused [RED]", { imBps: 10_000n, mmBps: 9_700n }, 982); relay("FUNDING.an-opening-margin-of-100-percent", { imBps: 10_000n }, null);
   relay("FUNDING.what-our-app-sends", { fundingCfg: APP, minMm: 1_000n }, null); relay("FUNDING.none", { fundingCfg: 0n, minMm: 1_000n }, null);
   // the same wallet, the same seven days, the price never moves: on a market as it could be made before, and on one as it can be made now
   const drain = (terms: any) => { const c = new Case({ pool: 10_000n * U, stakes: [500n * U], terms }), W = c.W, s = c.sit("s", 2_000n * U); const r = trade(c, s, -19n * U); if (!r.ok) throw new Error(`opens: ${r.code}`); const was = W.money(s.pfl) as bigint; say(c); stand(c, P0, 1_440_000); W.money(c.p.lp); return { pool: 10_000n * U - (W.money(c.p.lp) as bigint), got: (W.money(s.pfl) as bigint) - was, book: W.data(c.p.rcfg).readBigUInt64LE(392) as bigint }; };
@@ -45,7 +48,7 @@ part("KEYS", () => {
 // ================================================================ the controller is upgraded before the relay: a market that an older relay took gets no pool, so it never shows a lock
 part("ORDER", () => {
   const c = new Case({ pool: 1_000n * U, stakes: [] }), W = c.W, make = (relayed: any) => { try { const u = W.userMarket(c.p.src.key, 1_000n * U, {}, { spreadBps: 100n }, relayed); return { code: null, lock: rc.lockOf(W.data(u.rcfg)) !== null }; } catch (e: any) { return { code: Number(/refused with (\d+)/.exec(String(e.message))?.[1] ?? -1), lock: false }; } };
-  for (const [id, t] of [["a-base-rate", { fundingCfg: packFunding({ base: 10_000n, max: 100n }) }], ["a-limit-over-5", { fundingCfg: packFunding({ max: 6n, decay: 3600n }) }], ["funding-that-stays", { fundingCfg: packFunding({ max: 5n }) }], ["a-large-least-margin", { minMm: 10n * U }], ["a-high-liquidation-fee", { liqFeeBps: 101n }], ["a-thin-margin", { imBps: 1_999n }]] as [string, any][]) { const r = make(t); check(`ORDER.no-pool-on-${id} [RED]`, r.code === 982, r.code === null ? `LANDED${r.lock ? ", with a lock" : ""}` : `refused with ${r.code}`); }
+  for (const [id, t] of [["a-base-rate", { fundingCfg: packFunding({ base: 10_000n, max: 100n }) }], ["a-limit-over-5", { fundingCfg: packFunding({ max: 6n, decay: 3600n }) }], ["funding-that-stays", { fundingCfg: packFunding({ max: 5n }) }], ["a-large-least-margin", { minMm: 10n * U }], ["a-high-liquidation-fee", { liqFeeBps: 101n }], ["a-high-least-margin", { mmBps: 1_001n }], ["a-thin-margin", { imBps: 1_999n }]] as [string, any][]) { const r = make(t); check(`ORDER.no-pool-on-${id} [RED]`, r.code === 982, r.code === null ? `LANDED${r.lock ? ", with a lock" : ""}` : `refused with ${r.code}`); }
   const g = make({ fundingCfg: APP }); check("ORDER.a-pool-on-what-our-app-sends", g.code === null && g.lock, `${g.code}`);
 });
 

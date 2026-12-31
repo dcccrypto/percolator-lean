@@ -19,7 +19,8 @@ const codes = new Map<string, number>(), count = (k: string) => codes.set(k, (co
 for (let seed = FROM_; seed <= TO_; seed++) {
   const r = rng(seed * 7919), pick = <T,>(a: T[]) => a[Math.floor(r() * a.length)];
   const im = pick([2000n, 2000n, 3000n, 10000n]), fee = pick([0n, 10n, 50n, 300n]), spread = 2n * fee > 100n ? 2n * fee : 100n, gap = spread + 101n;
-  const mm = pick([1000n, im - gap > 1000n ? im - gap : 1000n]), liq = pick([0n, 50n, min(((mm - 460n) * 10n) / 11n - 10n, 100n)]), money = pick([20n, 1_000n, 10_000n]) * U, tier = 1_000_000n / im;
+  // (a least margin over 10 % makes no market any more; the draw stays, so that a seed is the same market as before)
+  pick([0n, 0n]); const mm = 1000n, liq = pick([0n, 50n, min(((mm - 460n) * 10n) / 11n - 10n, 100n)]), money = pick([20n, 1_000n, 10_000n]) * U, tier = 1_000_000n / im;
   const terms: any = { imBps: im, mmBps: mm, liqFeeBps: liq, tradeFeeBps: fee, minMm: pick([1n, 1000n]), fundingCfg: pick([0n, APP]), maxStaleness: pick([1500n, 4500n, 9000n]) };
   const lam = 100_000_000n / (im + fee), dials: any = { spreadBps: spread, utilMaxBps: 100n, lLaunch: tier, lev: [tier, tier, tier], lambdaBps: lam < 10_000n ? lam : 10_000n };
   const tag = `seed ${seed} im ${im} mm ${mm} liq ${liq} fee ${fee} spread ${spread} pool ${usd(money)} minMm ${terms.minMm} fund ${terms.fundingCfg !== 0n}`;
@@ -93,11 +94,20 @@ part("LAST", () => {
   }
 });
 
-part("TRAP", () => { // the liquidation fee: with 88 % a seat that had lost 2.4 % kept $91.80 of $1,008.12 (F2). Now at most 1 % passes, at the relay and at the pool (rows FUNDING and ORDER of creator-lock-ways.ts)
+part("TRAP", () => { // the liquidation fee: with 88 % a seat that had lost 2.4 % kept $91.80 of $1,008.12 (F2). It stood on a least margin of 97 %. Neither passes any more, at the relay or at the pool (rows FUNDING and ORDER of creator-lock-ways.ts, each alone)
   const run = (liq: bigint) => { const c = new Case({ pool: 10_000n * U, stakes: [100n * U], terms: { imBps: 10_000n, mmBps: 9_700n, liqFeeBps: liq, tradeFeeBps: 10n }, dials: { lLaunch: 100n, lev: [100n, 100n, 100n], lambdaBps: 9_000n } }), W = c.W, s = c.sit("s", 1_020n * U), o = go(c, s, -9_900_000n); settle(c); const was = worth(c, s.pfl), pool = worth(c, c.p.lp);
     for (let i = 0; i < 60 && size(c, s) !== 0n; i++) { W.step(c.p, 103n * U, 6); W.under(c.p, [s]); } settle(c); const now = worth(c, s.pfl); console.log(`NUM TRAP fee ${liq}: opened ${o.code ?? "ok"}, a short of $990 with ${usd(was)}; closed at a mark of ${usd(W.markOf(c.p))}; it keeps ${usd(now)}, the pool has ${usd(worth(c, c.p.lp) - pool)} more`); return { now, was, flat: size(c, s) === 0n }; };
   let code = "landed"; try { const r = run(8_800n); code = `landed: ${usd(r.now)} of ${usd(r.was)}`; } catch (e: any) { code = /refused with (\d+)/.exec(String(e.message))?.[1] ?? String(e.message).slice(0, 80); } check("TRAP.a-fee-of-88-percent-makes-no-market [RED]", code === "982", code);
-  const r = run(100n); check("TRAP.with-the-largest-fee-a-seat-that-lost-two-percent-keeps-most", r.flat && r.now > (r.was * 95n) / 100n, `${usd(r.now)} of ${usd(r.was)}`);
+});
+part("GAP", () => { // the PRICE of such a close (council of 31 Dec, N1): under the least margin at the mark a seat goes at the source's price, however far off. So the least margin is the bound, and it is at most 10 %
+  const run = (im: bigint, mm: bigint, money: bigint, to: bigint, jump: bigint, ended = false, liq = 50n) => { const t = 1_000_000n / im, lam = 100_000_000n / (im + 10n), c = new Case({ pool: 10_000n * U, stakes: [100n * U], terms: { imBps: im, mmBps: mm, liqFeeBps: liq, tradeFeeBps: 10n }, dials: { lLaunch: t, lev: [t, t, t], lambdaBps: lam < 9_000n ? lam : 9_000n } }), W = c.W;
+    const s = c.sit("s", money), o = go(c, s, -9_900_000n); settle(c); for (let i = 0; i < 400 && W.markOf(c.p) !== to; i++) W.step(c.p, to, 6); if (ended) { W.must(rc.notice(W.rc, { cfg: c.p.rcfg, creator: c.C.publicKey }), [c.C]); W.days(7); for (let i = 0; i < 3; i++) W.step(c.p, to, 6); }
+    settle(c); const had = worth(c, s.pfl), m = W.markOf(c.p) as bigint, pos = (99n * m) / 10n, pool = worth(c, c.p.lp); W.wait(2); W.all(c.p.src.key, (m * (100n + jump)) / 100n); W.under(c.p, [s]); settle(c); const now = worth(c, s.pfl), flat = size(c, s) === 0n;
+    console.log(`NUM GAP ${im}/${mm} fee ${liq}, the source ${jump} % over the mark${ended ? ", after the end" : ""}: opened ${o.code ?? "ok"}, a short of ${usd(pos)} at ${usd(m)} with ${usd(had)}; closed ${flat}, it keeps ${usd(now)}, the pool has ${usd(worth(c, c.p.lp) - pool)} more`); return { had, now, flat, pos, m, lost: had - now }; };
+  { let code = "landed"; try { const r = run(10_000n, 9_700n, 1_020n * U, (1_027n * U) / 10n, 50n); code = `landed: ${usd(r.lost)} of ${usd(r.had)} taken`; } catch (e: any) { code = /refused with (\d+)/.exec(String(e.message))?.[1] ?? String(e.message).slice(0, 80); } check("GAP.a-least-margin-of-97-percent-makes-no-market [RED]", code === "982", code); }
+  for (const [im, j, end] of [[2_000n, 50n, false], [2_000n, 90n, false], [10_000n, 90n, false], [10_000n, 90n, true]] as [bigint, bigint, boolean][]) { const r = run(im, 1_000n, 1_020n * U, (1_027n * U) / 10n, j, end); check(`GAP.a-seat-with-its-margin-keeps-all.${im}-${j}${end ? "-after-the-end" : ""}`, !r.flat && r.lost === 0n, `${usd(r.lost)} of ${usd(r.had)}`); }
+  for (const [j, end] of [[20n, false], [90n, false], [90n, true]] as [bigint, boolean][]) { const r = run(2_000n, 1_000n, 207n * U, (1_102n * U) / 10n, j, end); check(`GAP.under-it-a-far-price-takes-at-most-a-tenth-of-the-position.${j}${end ? "-after-the-end" : ""}`, r.flat && r.lost > 0n && r.lost * 10n <= r.pos + 10n && r.now >= 0n, `${usd(r.lost)} of ${usd(r.had)}, the position ${usd(r.pos)}`); }
+  { const r = run(2_000n, 1_000n, 207n * U, (1_079n * U) / 10n, 0n, false, 100n); check("GAP.near-the-mark-the-largest-fee-is-1-percent", r.flat && r.lost > 0n && r.lost * 100n <= r.pos + 100n * 10n, `${usd(r.lost)} of ${usd(r.had)}, the position ${usd(r.pos)}`); }
 });
 
 part("UNITS", () => { // a full call at the end: 6 and 8 seats, with a payout, size and units
