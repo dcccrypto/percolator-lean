@@ -2,7 +2,7 @@
 """Mutants of OpeningStake: each takes one guard away, and a NAMED row of opening-stake-end.ts or litesvm/openingstake.ts must fail.
 Usage, in companions/ of a throwaway copy (it edits the source and puts it back): opening-stake-mutants.py NAME ..|all|list. Env: CORE_SO, S (lean-svm's .lake/build), LEAN_PATH. Builds are not certified.
 PROVE=1 also builds the proof on each mutant and says whether it still passes."""
-import os, subprocess, sys
+import hashlib, os, subprocess, sys
 F, END, OWN = "Companions/OpeningStake.lean", "end", "own"
 def gone(line): return [(line, "")]
 P = "  check "
@@ -43,9 +43,11 @@ def one(name, subs, suite, row, allows):
     cmd = ["e2e/rw/run.sh", "opening-stake-end"] if suite == END else ["node_modules/.bin/tsx", "e2e/litesvm/openingstake.ts"]
     r = subprocess.run(cmd, capture_output=True, text=True, env={**os.environ, "OPENING_STAKE_SO": out, "VERBOSE": "1"})
     fails = [l for l in r.stdout.splitlines() if l.startswith("FAIL")]; hit = [l for l in fails if l.startswith("FAIL " + row)]
+    print("sha256", hashlib.sha256(open(out, "rb").read()).hexdigest(), out)
     print(f"{'killed' if hit else 'SURVIVED'}: {name} at {F}:{line} by {row}; mutant: {hit[0][len('FAIL ' + row):].strip(' :')[:160] if hit else (r.stdout + r.stderr)[-400:]!r}; {len(fails)} rows failed{proof}; allows: {allows}", flush=True)
     return bool(hit)
 if __name__ == "__main__":
     a = sys.argv[1:]
     if a == ["list"]: print(" ".join(m[0] for m in M)); sys.exit()
+    print("sources of", subprocess.run(["git", "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()); subprocess.run(["sha256sum", "e2e/rw/opening-stake-end.ts", "e2e/litesvm/openingstake.ts", F, os.environ["CORE_SO"]])
     sys.exit(0 if all([one(*m) for m in M if a == ["all"] or m[0] in a]) else 1)
