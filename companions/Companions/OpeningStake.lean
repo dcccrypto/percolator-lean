@@ -43,7 +43,8 @@ open LeanSVM LeanSVM.Input Percolator
 open LeanSVM.Verify LeanSVM.Verify.VerifiedHandler LeanSVM.Verify.DslMultiWrite LeanSVM.Verify.DslPdaExt
 open LeanSVM.Verify.Query LeanSVM.Verify.DslPubkeyQuery LeanSVM.Verify.DslBoundCpiExt
 open Percolator.InsuranceModule.Rec (Pool Receipt)
-open Companions.RiskController (CfgOff LockOff LOCK_BIT LOCK_A LOCK_B NEVER MAGIC_RCFG USER_MOVE_BPS)
+open Companions.RiskController (LOCK_BIT LOCK_A LOCK_B NEVER MAGIC_RCFG)
+open Companions.FeedRelay (USER_MOVE_BPS)
 
 /-- "opst" -/
 def TAG_LOCK : UInt32 := 0x7473706F
@@ -218,22 +219,22 @@ def CLOCK : Pubkey := ⟨0xc974c71817d5a706, 0xb65e1d6998635628, 0x5c6d4b9ba3b85
     a position against the pool is open. From the end on nobody opens one (RiskController, 1057) and anybody may close every one. -/
 @[inline] def poolEnd {n : Nat} {l : Nat} (lock mkt risk clock : Fin n) : Query (Fin n) l Unit := do
   check (← same (.owner risk) (Record.q.controller lock)) OErr.locked
-  check ((← size risk) == CfgOff.size) OErr.locked
-  check ((← tag risk CfgOff.magic) == MAGIC_RCFG) OErr.locked
-  check (← same (.field risk CfgOff.percProg) (Record.q.core lock)) OErr.locked
-  check (← same (.field risk CfgOff.dex) (Record.q.dex lock)) OErr.locked
-  check (← same (.field risk CfgOff.market) (.account mkt)) OErr.locked
-  check ((← word risk CfgOff.marketId) == (← Record.q.marketId lock)) OErr.locked
-  check (LOCK_BIT <= (← byte risk CfgOff.attMaxTier)) OErr.locked
-  check ((← word risk LockOff.markA) == LOCK_A) OErr.locked
-  check ((← word risk LockOff.markB) == LOCK_B) OErr.locked
+  check ((← size risk) == RiskController.CfgOff.size) OErr.locked
+  check ((← tag risk RiskController.CfgOff.magic) == MAGIC_RCFG) OErr.locked
+  check (← same (.field risk RiskController.CfgOff.percProg) (Record.q.core lock)) OErr.locked
+  check (← same (.field risk RiskController.CfgOff.dex) (Record.q.dex lock)) OErr.locked
+  check (← same (.field risk RiskController.CfgOff.market) (.account mkt)) OErr.locked
+  check ((← word risk RiskController.CfgOff.marketId) == (← Record.q.marketId lock)) OErr.locked
+  check (LOCK_BIT <= (← byte risk RiskController.CfgOff.attMaxTier)) OErr.locked
+  check ((← word risk RiskController.LockOff.markA) == LOCK_A) OErr.locked
+  check ((← word risk RiskController.LockOff.markB) == LOCK_B) OErr.locked
   check (← keyEqConst (.account clock) CLOCK) OErr.wrongClock
   check ((← size clock) == 40) OErr.wrongClock
-  let last ← word risk LockOff.end_
+  let last ← word risk RiskController.LockOff.end_
   check (last != NEVER) OErr.locked
   check (last <= (← word clock 32)) OErr.locked
-  check ((← word risk CfgOff.rcLong) == 0) OErr.holders
-  check ((← word risk CfgOff.rcShort) == 0) OErr.holders
+  check ((← word risk RiskController.CfgOff.rcLong) == 0) OErr.holders
+  check ((← word risk RiskController.CfgOff.rcShort) == 0) OErr.holders
 
 /-- The stake is free: the market is RESOLVED, or its pool has ended. -/
 @[inline] def free {n : Nat} {l : Nat} (lock mkt risk clock : Fin n) : Query (Fin n) l Unit := do

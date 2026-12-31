@@ -31,7 +31,8 @@ open LeanSVM LeanSVM.Verify Companions.OpeningStake Percolator
 open Percolator.InsuranceModule.Rec (Pool Receipt)
 open Percolator.Rec (Market Dex)
 open Percolator.Insurance.Audit (IsReceipt receiptAt)
-open Companions.RiskController (CfgOff LockOff LOCK_BIT LOCK_A LOCK_B NEVER MAGIC_RCFG USER_MOVE_BPS)
+open Companions.RiskController (LOCK_BIT LOCK_A LOCK_B NEVER MAGIC_RCFG)
+open Companions.FeedRelay (USER_MOVE_BPS)
 
 svm_call OpenCall accounts OpeningStake.Open entry OpeningStake.dispatch opcode 0 records lock : Record
 svm_call LockCall accounts OpeningStake.Lock entry OpeningStake.dispatch opcode 1 records lock : Record, pool : Pool, mkt : Market
@@ -60,16 +61,16 @@ def timeOf (c : Chain) : UInt64 := byteArrayReadU64 (c.acctOrEmpty CLOCK).data 3
 /-- `a` is the RiskController's account of the pool of the market that the lock names: made by the recorded program, for this Core, DEX,
     market and number, and born locked. -/
 def IsPoolOf (a : ChainAcct) (r : Record) : Prop :=
-  a.owner = r.controller ∧ UInt64.ofNat a.data.size = CfgOff.size ∧ byteArrayReadU32 a.data CfgOff.magic.toNat = MAGIC_RCFG ∧
-  byteArrayReadPubkey a.data CfgOff.percProg.toNat = r.core ∧ byteArrayReadPubkey a.data CfgOff.dex.toNat = r.dex ∧
-  byteArrayReadPubkey a.data CfgOff.market.toNat = r.market ∧
-  byteArrayReadU64 a.data CfgOff.marketId.toNat = r.marketId ∧ LOCK_BIT ≤ byteArrayRead a.data CfgOff.attMaxTier.toNat ∧
-  byteArrayReadU64 a.data LockOff.markA.toNat = LOCK_A ∧ byteArrayReadU64 a.data LockOff.markB.toNat = LOCK_B
+  a.owner = r.controller ∧ UInt64.ofNat a.data.size = RiskController.CfgOff.size ∧ byteArrayReadU32 a.data RiskController.CfgOff.magic.toNat = MAGIC_RCFG ∧
+  byteArrayReadPubkey a.data RiskController.CfgOff.percProg.toNat = r.core ∧ byteArrayReadPubkey a.data RiskController.CfgOff.dex.toNat = r.dex ∧
+  byteArrayReadPubkey a.data RiskController.CfgOff.market.toNat = r.market ∧
+  byteArrayReadU64 a.data RiskController.CfgOff.marketId.toNat = r.marketId ∧ LOCK_BIT ≤ byteArrayRead a.data RiskController.CfgOff.attMaxTier.toNat ∧
+  byteArrayReadU64 a.data RiskController.LockOff.markA.toNat = LOCK_A ∧ byteArrayReadU64 a.data RiskController.LockOff.markB.toNat = LOCK_B
 
 /-- The end that the notice set has come at `now`, and no position against the pool is open. -/
 def PoolOver (a : ChainAcct) (now : UInt64) : Prop :=
-  byteArrayReadU64 a.data LockOff.end_.toNat ≠ NEVER ∧ byteArrayReadU64 a.data LockOff.end_.toNat ≤ now ∧
-  byteArrayReadU64 a.data CfgOff.rcLong.toNat = 0 ∧ byteArrayReadU64 a.data CfgOff.rcShort.toNat = 0
+  byteArrayReadU64 a.data RiskController.LockOff.end_.toNat ≠ NEVER ∧ byteArrayReadU64 a.data RiskController.LockOff.end_.toNat ≤ now ∧
+  byteArrayReadU64 a.data RiskController.CfgOff.rcLong.toNat = 0 ∧ byteArrayReadU64 a.data RiskController.CfgOff.rcShort.toNat = 0
 
 /-- **When the stake is free:** Core says RESOLVED, or the pool's end has come and nobody holds a position against it. -/
 def StakeFree (c : Chain) (r : Record) : Prop :=

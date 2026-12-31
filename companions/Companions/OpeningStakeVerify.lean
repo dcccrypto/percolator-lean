@@ -22,7 +22,8 @@ open LeanSVM.Verify.ConstructiveChainAuto LeanSVM.Verify.HandlerContract
 open Percolator Companions.OpeningStake Companions.OpeningStake.Audit
 open Percolator.InsuranceModule.Rec (Pool Receipt)
 open Percolator.Rec (Market Dex)
-open Companions.RiskController (CfgOff LockOff LOCK_BIT LOCK_A LOCK_B NEVER MAGIC_RCFG USER_MOVE_BPS)
+open Companions.RiskController (LOCK_BIT LOCK_A LOCK_B NEVER MAGIC_RCFG)
+open Companions.FeedRelay (USER_MOVE_BPS)
 
 /-! ### The rows -/
 
