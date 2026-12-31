@@ -13,9 +13,9 @@ import * as C from "../../core2/index.js";
 const E = OS.OSERR, P = 100_000_000n, STAKE = 200n * U, DELAY = 1500, SO = process.env.OPENING_STAKE_SO ?? path.join(OURS_DIR, "opening_stake.so"), os = Keypair.generate().publicKey, usd = (x: bigint) => `$${(Number(x) / 1e6).toFixed(6)}`;
 const W = new LauncherWorld(), A = W.feed(1); W.oldPools = false; /* no pools here; its helper takes some of the instructions below for the controller's */ W.program(os, path.dirname(SO), path.basename(SO));
 const budget = [CB.requestHeapFrame({ bytes: 131_072 }), CB.setComputeUnitLimit({ units: 1_400_000 }), CB.setComputeUnitPrice({ microLamports: 1000 })];
-/** `f` with `k` as the one who pays the fee, as in the app */
 const shut = (closed: number) => W.patch(W.dex, (b) => { b[7] = closed; }); // `Lock` takes a market of a closed dex only; wallets trade here, so the dex is a closed one for `Lock` alone. opening-stake-end.ts runs in a real one
 const lockIn = <T>(f: () => T): T => { shut(1); try { return f(); } finally { shut(0); } };
+/** `f` with `k` as the one who pays the fee, as in the app */
 const paidBy = <T>(k: Keypair, f: () => T): T => { const was = W.payer; W.payer = k; try { return f(); } finally { W.payer = was; } };
 const status = (l: Launch) => Number(W.of(l.market.publicKey, "status")), buffer = (l: Launch) => W.of(l.market.publicKey, "buffer");
 

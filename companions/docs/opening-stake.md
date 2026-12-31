@@ -72,7 +72,7 @@ the RiskController.
 
 `Ask` and `Take` get the creator's pool account and the chain's clock as their last two accounts. When the market is RESOLVED they are not read.
 
-`Ask` fixes the most that he gets while the market runs: what the shares are worth at that moment, as for every staker (`buffer-exits.md`).
+`Ask` fixes the most that he gets while the market runs or winds down: what the shares are worth at that moment, with their part of the fees that wait then, as for every staker (`buffer-exits.md`).
 `Ask` is for all shares. There is no way to take a request back, and one for a few shares that lose their last unit would hold the rest.
 
 There is no instruction that changes or removes a lock, and no key that can, short of the program's upgrade key. A launch sends `Open` and an SPL Token `Approve` of exactly the
@@ -120,7 +120,7 @@ Not proved, and said here so that nobody reads more into it:
 ## What a page that shows a lock has to do
 
 The program stores the InsuranceModule, the Core, the RiskController and the pool that it was given, and does not know which are the right ones.
-Whoever names a RiskController of his own can free his stake at any time. Use `lockedStake` of the client. It compares the programs with the ids
+Whoever names a RiskController of his own needs no notice: he can free his stake at any moment at which no position is open in Core. Use `lockedStake` of the client. It compares the programs with the ids
 that the page gives it (its own, never the ones that stand in the lock) and the pool, the dex and the number with the market. It answers 0 for a lock
 that does not count, and from the moment when the creator has asked for his stake.
 
@@ -128,7 +128,7 @@ Two more things before a page says "locked":
 * the four checks of `creator-lock.md` for the pool hold: a record of our Launcher, `onePool`, our dex, **our relay**. On a relay of his own the
   creator sets the price, and can win the stake or end the market when he likes.
 * `stakeFree` does not answer "free". It says whether the market is RESOLVED or the pool has ended without positions, and reads neither the lock nor
-  the receipt. A stake that is put in after a notice has run out is counted by `lockedStake` and is free at once.
+  the receipt. A stake that is put in after a notice has run out is counted by `lockedStake` and is free without a new notice, as soon as no position is open.
 
 A launch without a lock, or with
 a smaller one, is still possible: whether such a market is listed is for the page to decide.
