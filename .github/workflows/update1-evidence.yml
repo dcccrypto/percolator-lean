@@ -1,0 +1,60 @@
+# TEMPORARY, only on this branch: suites of the first program update, and the scripts of the council's seats as they were, on named sets of files, with the sha256 of every file.
+# side: red = the launch's files; r1 and r2 = the files that the council saw in its rounds (run 52819156036, #132 at 0b1033201; run 52859377179, #132 at 51fbb3817, for orders-servers its server.ts too); new = the files of NEW_RUN. A suite *-old begins on the launch's files and goes over to the side's.
+name: update1-evidence
+on:
+  push:
+    branches: ['rw/update1-evidence']
+permissions:
+  contents: read
+  actions: read
+env:
+  CORE_REV: 39e23e76ab5791ab434e624874b5980b65c0cad0
+  PIN: src/percolator-lean-a653dcf   # the directory companions/lakefile.toml names
+  RUN_red: "52241844354"
+  RUN_r1: "52819156036"
+  RUN_r2: "52859377179"
+  RUN_new: "52885733898"
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        what: ["new atk-live", "new atk-premark", "new atk2 PARTS=PERM,BYTE FROM_LAUNCH=1 N=6", "new atk2 PARTS=RENT,HAND,TWOPOOL,SIDES,FAR", "new clerk_be4to8", "new r2-far", "new r2-gap", "new r2-many", "new seat-buf", "new seat-end LAZY=1", "new seat-end OFF=-95", "new seat-end OFF=0", "new seat-end OFF=95", "new seat-last", "new seat-terms", "new vc-premark", "new vc-seat-last"]
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+        working-directory: companions
+      - name: Suite
+        env:
+          WHAT: ${{ matrix.what }}
+        run: |
+          set +e
+          read SIDE SUITE ARGS <<< "$WHAT"; for a in $ARGS; do export "$a"; done; V=RUN_$SIDE; RUN=${!V}; L="/tmp/$(echo "$WHAT" | tr ' =,' '----').log"; echo "LOG=$L" >> $GITHUB_ENV
+          gh run download $RUN -R $GITHUB_REPOSITORY -p 'elf-*' -D /tmp/elf; gh run download $RUN -R $GITHUB_REPOSITORY -n core-elfs -D /tmp/core
+          mkdir -p companions/build $PIN/build; cp /tmp/elf/*/*.so companions/build/; cp /tmp/core/*.so $PIN/build/
+          git init -q /tmp/c; git -C /tmp/c fetch -q --depth 1 https://github.com/dcccrypto/percolator-lean $CORE_REV; git -C /tmp/c checkout -q FETCH_HEAD; cp -rn /tmp/c/. $PIN/ || true
+          export CORE_SO=$GITHUB_WORKSPACE/$PIN/build/percolator.so VERBOSE=1 J=4 OUT=/tmp; cd companions; mkdir -p /tmp/launch; e2e/rw/launch-files.sh /tmp/launch || exit 1
+          f=e2e/rw/$SUITE.ts; [ -f $f ] || f=e2e/litesvm/$SUITE.ts
+          { echo "$WHAT: suite $f at $GITHUB_SHA, programs of run $RUN"; sha256sum $(printf "%s\n" $f e2e/rw/creator-lock{,-ways,-old,-seats,-cu}.ts e2e/rw/{usermarket,empty-kit}.ts e2e/litesvm/{bufferend,buffer-model,exits,feesplit,poolwaits,feedrelay,launch-mix,world,userworld,orderworld}.ts | sort -u) client/*.ts build/{launcher,feed_relay,risk_controller,push_feed}.so ../$PIN/build/{percolator,insurance_module}.so | grep -v _mut_; } > $L
+          # the seats' scripts that begin on the launch's files
+          case $SUITE in atk-premark|atk-live|vc-premark) export NEW_RISK=$PWD/build/risk_controller.so NEW_OURS=$PWD/build NEW_CORE=$GITHUB_WORKSPACE/$PIN/build OURS_DIR=/tmp/launch CORE_DIR=/tmp/launch CORE_SO=/tmp/launch/percolator.so RISK_SO=/tmp/launch/risk_controller.so;; esac
+          [ "$SUITE" = atk2 ] && [ -n "$FROM_LAUNCH" ] && export NEW_OURS=$PWD/build NEW_CORE=$GITHUB_WORKSPACE/$PIN/build OURS_DIR=/tmp/launch CORE_DIR=/tmp/launch CORE_SO=/tmp/launch/percolator.so RISK_SO=/tmp/launch/risk_controller.so
+          if [ "$SIDE $SUITE" = "r2 orders-servers" ]; then git fetch -q --depth 1 origin 51fbb38172b41c33779cb4a4fbd825ff4de117d5 && git show FETCH_HEAD:companions/orders-server/server.ts > orders-server/server.ts; fi; [ "$SUITE" = orders-servers ] && sha256sum orders-server/*.ts >> $L
+          case $SUITE in
+            creator-lock) e2e/rw/creator-lock.sh > /dev/null 2>&1; r=$?; cat /tmp/creator-lock-parts/*.log >> $L;;
+            creator-lock-old) e2e/rw/creator-lock-old.sh >> $L 2>&1; r=$?;;
+            *) if [ ${f#e2e/rw} != $f ]; then e2e/rw/run.sh $SUITE >> $L 2>&1; r=$?; else node_modules/.bin/tsx $f >> $L 2>&1; r=$?; fi;;
+          esac
+          echo "exit $r" >> $L; grep -cE '^ok' $L; grep -E '^FAIL|ok / |^NUM|^exit' $L | cut -c1-300 | tail -90; echo "NAME=$(basename $L .log)" >> $GITHUB_ENV
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: log-${{ env.NAME }}
+          path: ${{ env.LOG }}
