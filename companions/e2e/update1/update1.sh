@@ -19,7 +19,8 @@ for v in RPC_URL AUTH MAN PL WORK CI_FILES; do [ -n "${!v:-}" ] || { echo "STOP:
 export CLUSTER WORK RPC_URL RPC AUTH MAN PL WEB3=${WEB3:-$PL/node_modules/@solana/web3.js}; TSX=${TSX:-$PL/node_modules/.bin/tsx}; PLAN=${PLAN:-$H/plan.tsv}
 mkdir -p "$WORK/keys" "$WORK/tmp" "$WORK/done"; chmod 700 "$WORK" "$WORK/keys"; CFG=$WORK/solana.yml; [ -f "$CFG" ] || : > "$CFG"
 log() { echo "$(date -u +%T) $*" | tee -a "$WORK/run.log"; }; NOW="Nothing was changed by this call."; die() { log "STOP: $* ${NOW}"; exit 2; }
-LOCK=$WORK/lock; if ! mkdir "$LOCK" 2>/dev/null; then p=$(cut -d' ' -f1 "$LOCK/pid" 2>/dev/null); [ -n "$p" ] && kill -0 "$p" 2>/dev/null && { echo "STOP: another call is running (pid $p)"; exit 2; }; fi
+# a call that was killed leaves its mark; its number may belong to another program by now, so its name is looked at too
+LOCK=$WORK/lock; if ! mkdir "$LOCK" 2>/dev/null; then p=$(cut -d' ' -f1 "$LOCK/pid" 2>/dev/null); [ -n "$p" ] && ps -o stat= -o command= -p "$p" 2>/dev/null | grep -v '^Z' | grep -q 'update1\.sh' && { echo "STOP: another call is running (pid $p)"; exit 2; }; fi
 # the mark of this run. chain.mjs looks at it before every send, so what a stopped call left running sends nothing once its mark is gone
 mkdir -p "$LOCK"; export SNAP= RUN="$$ $RANDOM$RANDOM$RANDOM"; echo "$RUN" > "$LOCK/pid" || { echo "STOP: cannot write $LOCK/pid"; exit 2; }
 mine() { [ "$(cat "$LOCK/pid" 2>/dev/null)" = "$RUN" ] && kill -0 $$ 2>/dev/null; }; trap '[ "$(cat "$LOCK/pid" 2>/dev/null)" = "$RUN" ] && rm -rf "$LOCK"' EXIT
