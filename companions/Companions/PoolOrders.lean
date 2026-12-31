@@ -1487,19 +1487,33 @@ A seat with enough margin is left out and does not refuse the transaction, so no
 
 /-! ### After the pool's end
 
-From the end of a locked pool on (docs/creator-lock.md) op 22 closes any seat, as if its margin were too small, while the mark is at most `ORDER_GAP` from the source. The owner did not ask
-for it and did nothing wrong, so there is no liquidation fee: the worse of mark and source, never further than the seat's money goes. While the two are further apart, op 22 is what it was. -/
+From the end of a locked pool on (docs/creator-lock.md) op 22 closes any seat, as if its margin were too small, while the mark is at most `ORDER_GAP` from the source; from `LAST_CALL` after the end on
+whatever the distance is. The owner did not ask for it and did nothing wrong, so there is no liquidation fee: the worse of mark and source, never further from the mark than `ORDER_GAP` nor than the seat's
+money goes. On the first day, while the two are further apart, op 22 is what it was. -/
+
+/-- 1 day of the chain's clock. -/
+def LAST_CALL : UInt64 := 86400
+
+/-- 0 before a pool's end and without a lock, 1 from the end on, 2 from `LAST_CALL` later on. -/
+@[noinline] def endStage (cData ts : UInt64) : SolanaM UInt64 := do
+  if (← pastEnd cData ts) == 0 then return 0
+  if ts < LAST_CALL then return 1
+  if (← pastEnd cData (ts - LAST_CALL)) == 0 then return 1
+  return 2
 
 /-- 1 if op 22 may close every seat now. `c`: its table. -/
 @[noinline] def dueNow (mData c : UInt64) : SolanaM UInt64 := do
-  if (← loadU64 c 72) == 0 then return 0
+  let stage ← loadU64 c 72
+  if stage == 0 then return 0
+  if stage == 2 then return 1
   if (← markBehind (← loadU64 mData MktOff.markPrice) (← loadU64 c 56) (← loadU64 c 64)) == 1 then return 0
   return 1
 
 /-- The price for such a seat: from 1 to `MAX_PRICE`, as `underPx`. -/
 @[noinline] def duePx (mData q : Ptr) (can qty : UInt64) (buys : Bool) : SolanaM UInt64 := do
   let mark ← loadU64 mData MktOff.markPrice
-  let most ← perOne can qty
+  let gap ← mulDiv64 mark ORDER_GAP BPS_DEN
+  let most ← lowerOf gap (← perOne can qty)
   let top ← lowerOf MAX_PRICE (← nearer mark (baseU mark (← loadU64 q 0) (← loadU64 q 8) buys) most buys)
   if top == 0 then return 1
   return top
@@ -1530,7 +1544,7 @@ for it and did nothing wrong, so there is no liquidation fee: the worse of mark 
   log64 EVT_UNDER how px qty (← loadU64 s SeatOff.pfl)
 
 /-! The accounts of the pool are in a table `c`: percProg, dex, mkt, lp, rcPda, rcfg, then the slot of now, then the lowest and the highest price of the
-    source, then 1 from the pool's end on (`pastEnd`), else 0. Those of one seat are in `t`: its portfolio, the seat, the record. The compiler takes at most five parameters without copying the function. -/
+    source, then where the pool's end is (`endStage`). Those of one seat are in `t`: its portfolio, the seat, the record. The compiler takes at most five parameters without copying the function. -/
 
 /-- A seat that owes more than it has. The pool looks at its book first, because Core may cut its position. -/
 @[noinline] def closeBroke (c t : Ptr) (qty : UInt64) : SolanaM Unit := do
@@ -1802,7 +1816,7 @@ def handleCloseUnder (input : Ptr) : SolanaM Unit := do
   storeU64 c 40 rcfg
   storeU64 c 48 now
   sourceNow (AccountView.dataPtr relay) source now ts (c + 56)
-  storeU64 c 72 (← pastEnd (AccountView.dataPtr rcfg) ts)
+  storeU64 c 72 (← endStage (AccountView.dataPtr rcfg) ts)
   if (← loadU8 ix.ptr 0) == 23 then closeTwo source rcfg progId c n
   else closeSeats source rcfg progId c n
 

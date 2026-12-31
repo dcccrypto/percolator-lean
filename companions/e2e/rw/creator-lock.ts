@@ -1,5 +1,5 @@
 /** The creator's lock (docs/creator-lock.md), on real programs in the local simulator: birth, notice, the one door out, no opening after the end, op 22 on every seat, and what stays as it was.
- *  Rows marked RED fail on the files of the launch. PARTS=BIRTH,DOOR runs only those parts; FROM, TO: the random markets of the last one. creator-lock.sh runs them side by side. */
+ *  Rows marked RED fail on the files of the launch, those marked NEW on the first program with the lock (b2caba49). PARTS=BIRTH,DOOR runs only those parts; FROM, TO: the random markets of the last one. creator-lock.sh runs them side by side. */
 import { Keypair, PublicKey } from "@solana/web3.js";
 // @ts-ignore a directory chosen by run.sh
 import { check, finish } from "@litesvm/world.js";
@@ -84,6 +84,27 @@ part("FAR", () => { // more than 1 % apart: op 22 is what it was. The second att
   const c = new Case({ pool: 20_000n * U, stakes: [500n * U] }), W = c.W, a = c.sit("a", 2_000n * U, 5n * U); toEnd(c, P0); const m = W.markOf(c.p) as bigint;
   post(c, (m * 90n) / 100n); let r = W.under(c.p, [a]); yes("FAR.no-error", r); check("FAR.a-dip-takes-nothing", size(c, a) === 5n * U); post(c, (m * 10_102n) / 10_000n); yes("FAR.just-over-one-percent", W.under(c.p, [a])); check("FAR.takes-nothing", size(c, a) === 5n * U);
   c.walk((m * 90n) / 100n, 200); const m2 = W.markOf(c.p) as bigint, e0 = eq(c, a.pfl); check("FAR.the-mark-lives-after-the-end", m2 === (m * 90n) / 100n, `${usd(m2)}`); yes("FAR.now", W.under(c.p, [a])); check("FAR.closed-near-the-mark [RED]", size(c, a) === 0n && e0 - eq(c, a.pfl) <= (5n * m2) / 100n + 2n * U, `${usd(e0 - eq(c, a.pfl))}`);
+});
+/** `n` looks at a price that is 1.5 % from the mark, on one side and then on the other; stops when no record is open. How many it took */
+const apart = (c: Case, l: Seat[], n: number) => { let i = 0; for (; i < n && recs(c) !== 0n && c.M().status === 0; i++) { const m = c.W.markOf(c.p) as bigint; post(c, (m * (i % 2 ? 10_150n : 9_850n)) / 10_000n); c.W.under(c.p, l); c.W.send(c.W.priceIxs(c.p.l)); c.W.under(c.p, l); } return i; };
+part("LAST", () => { // from a day after the end on op 22 closes every seat, however far the source is, at most 1 % from the mark
+  { const c = new Case({ pool: 10_000n * U, stakes: [500n * U] }), W = c.W, a = c.sit("a", 2_000n * U, 5n * U), b = c.sit("b", 2_000n * U, -3n * U), d = c.sit("d", U, 5_000n), l = [a, b, d]; toEnd(c, P0); const end = lock(c)!.end!;
+    const n = apart(c, l, 40); check("LAST.the-first-day-as-before", n === 40 && l.every((s) => size(c, s) !== 0n)); no("LAST.held", c.lpOut(), 1036);
+    W.clock(W.slot, end + 86_300n); W.step(c.p, W.markOf(c.p), 2); const m = W.markOf(c.p) as bigint; W.clock(W.slot + 5n, end + 86_399n); W.all(c.p.src.key, (m * 9_850n) / 10_000n); yes("LAST.a-second-before", W.under(c.p, l)); check("LAST.a-second-before.nobody", l.every((s) => size(c, s) !== 0n));
+    W.clock(W.slot + 2n, end + 86_400n); const e = l.map((s) => eq(c, s.pfl)); yes("LAST.a-day-after", W.under(c.p, l)); check("LAST.a-day-after.all-closed [NEW]", l.every((s) => size(c, s) === 0n) && recs(c) === 0n);
+    const lost = l.map((s, i) => e[i] - eq(c, s.pfl)), f = c.M().tradeFeeBps + 1n; check("LAST.one-percent-and-the-fee [NEW]", lost[0] >= (5n * m) / 100n && lost[0] <= (5n * m * (100n + f)) / 10_000n && lost[1] <= (3n * m * f) / 10_000n && lost[2] <= (5_000n * m * (100n + f)) / 10_000n / U + 2n, `mark ${usd(m)}, source 1.5 % below: long of 5 pays ${usd(lost[0])}, short of 3 ${usd(lost[1])}, the small one ${usd(lost[2])}`);
+    const o = got(c, () => c.lpOut()); check("LAST.the-creator-takes-the-rest [NEW]", o.r?.ok && c.F(c.p.lp)!.capital === 0n && W.conserved(), `${usd(o.got)}, ${o.r?.code ?? "landed"}`); for (const s of l) yes(`LAST.${l.indexOf(s)}-takes-its-money`, W.takeOut(s, c.F(s.pfl)!.capital)); }
+  for (const far of [-5_000n, -1_000n, 1_000n, 5_000n]) { const c = new Case({ pool: 10_000n * U, stakes: [500n * U] }), W = c.W, a = c.sit("a", 2_000n * U, 5n * U), b = c.sit("b", 2_000n * U, -3n * U); toEnd(c, P0); W.days(1); W.step(c.p, P0, 2); const m = W.markOf(c.p) as bigint; post(c, (m * (10_000n + far)) / 10_000n);
+    const ea = eq(c, a.pfl), eb = eq(c, b.pfl), p0 = eq(c, c.p.lp), r = W.under(c.p, [a, b]), la = ea - eq(c, a.pfl), lb = eb - eq(c, b.pfl), p1 = eq(c, c.p.lp), f = c.M().tradeFeeBps + 1n, top = (q: bigint, x: bigint) => (q * m * (x + f)) / 10_000n;
+    check(`LAST.source-${far}`, !!r?.ok && recs(c) === 0n && la <= top(5n, far < 0n ? 100n : 0n) && lb <= top(3n, far > 0n ? 100n : 0n) && p1 >= p0, `[NEW] source ${Number(far) / 100} % from the mark: long of 5 pays ${usd(la)}, short of 3 ${usd(lb)}, the pool ${usd(p1 - p0)} more`); }
+  { const c = new Case({ pool: 10_000n * U, stakes: [500n * U] }), W = c.W, a = c.sit("a", 2_000n * U, 5n * U); W.days(30); W.step(c.p, P0, 2); yes("LAST.no-notice", W.under(c.p, [a])); check("LAST.no-notice.nobody", size(c, a) !== 0n); }
+});
+part("PAUSE", () => { // no price for 4,400 slots around that day, and the token's price ran meanwhile: who is closed at the first price leaves at the old mark. The other side has to go at the same look, or it wins what he did not lose
+  for (const x of [-2_500n, 2_500n]) for (const wait of [0, 20, 400]) {
+    const c = new Case({ pool: 10_000n * U, stakes: [500n * U] }), W = c.W, up = x > 0n, q = 20n * U, lose = c.sit("lose", 4_000n * U, up ? -q : q), win = c.sit("win", 4_000n * U, up ? q : -q); toEnd(c, P0); W.days(1); W.step(c.p, P0, 2); const p0 = eq(c, c.p.lp), m = W.markOf(c.p) as bigint, real = (m * (10_000n + x)) / 10_000n;
+    W.wait(4_400n); W.all(c.p.src.key, real); yes(`PAUSE.${x}.${wait}.one-side`, W.under(c.p, [lose])); for (let t = 0; t < wait; t += 5) { W.wait(5); W.all(c.p.src.key, real); W.send(W.priceIxs(c.p.l)); } W.under(c.p, [win]); for (let i = 0; i < 2; i++) for (const k of [lose.pfl, win.pfl, c.p.lp]) eq(c, k);
+    const d = eq(c, c.p.lp) - p0, all = 20n * m, ran = abs((W.markOf(c.p) as bigint) - m) * 20n; check(`PAUSE.${x}.${wait}.the-pool`, recs(c) === 0n && c.M().status === 0 && W.conserved() && d >= all / 100n - ran - (all * 3n) / 1_000n, `[NEW] the price ran ${Number(x) / 100} %, the other side goes ${wait} slots later: the pool of $10,000 has ${usd(d)} more, with two positions of ${usd(all)}; the mark went ${usd(ran)} on them`);
+  }
 });
 part("THIN", () => { // a seat under its margin while mark and source are apart: closed as today, with the fee, also after the end
   const c = new Case({ pool: 20_000n * U, stakes: [500n * U] }), W = c.W, a = c.sit("a", 460n * U, 12n * U); toEnd(c, P0); let i = 0; for (; i < 120 && size(c, a) !== 0n; i++) { W.step(c.p, 60n * U, 6); W.under(c.p, [a]); }
