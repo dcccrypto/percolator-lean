@@ -1,0 +1,41 @@
+# Which server file makes the close for an unknown seat slow through the relay. Throwaway.
+name: orders-red
+on:
+  push:
+    branches: ['rw/orders-stock-red']
+permissions:
+  contents: read
+  actions: read
+env:
+  ELF_RUN: '52950730458'
+jobs:
+  rows:
+    strategy:
+      fail-fast: false
+      max-parallel: 12
+      matrix:
+        server: [head, merged135, live]
+        relay: ['yes', 'no']
+        try: [1, 2]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    name: ${{ matrix.server }} relay-${{ matrix.relay }} ${{ matrix.try }}
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: companions/package-lock.json }
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+        working-directory: companions
+      - uses: actions/download-artifact@v4
+        with: { pattern: '*elf*', path: elfs, merge-multiple: true, run-id: '${{ env.ELF_RUN }}', github-token: '${{ github.token }}' }
+      - name: Core source (the scene reads its records)
+        run: git init -q src/percolator-lean-a653dcf && git -C src/percolator-lean-a653dcf fetch -q --depth 1 https://github.com/dcccrypto/percolator-lean 39e23e76ab5791ab434e624874b5980b65c0cad0 && git -C src/percolator-lean-a653dcf checkout -q FETCH_HEAD && mkdir -p src/percolator-lean-a653dcf/build companions/build && cp elfs/*.so src/percolator-lean-a653dcf/build/ && cp elfs/*.so companions/build/
+      - name: rows
+        working-directory: companions
+        run: |
+          export CORE_SO=$GITHUB_WORKSPACE/elfs/percolator.so RISK_SO=$GITHUB_WORKSPACE/elfs/risk_controller.so LTV_SO=$GITHUB_WORKSPACE/elfs/long_tail_vault.so RELAY_SO=$GITHUB_WORKSPACE/elfs/feed_relay.so
+          case ${{ matrix.server }} in head) srv=$PWD/orders-server/server.ts;; *) c=0d134f8041dd63edf675bb99c07b258ff05ae74a; [ ${{ matrix.server }} != live ] || c=db2877d567a07184696929c1bbbd5250199a4718; mkdir orders-server-other; for f in $(git -C "$GITHUB_WORKSPACE" ls-tree --name-only $c companions/orders-server/); do git -C "$GITHUB_WORKSPACE" show "$c:$f" > orders-server-other/$(basename $f); done; srv=$PWD/orders-server-other/server.ts;; esac
+          [ ${{ matrix.relay }} != yes ] || export RELAY=orders-relay/relay.mjs
+          r=0; ONLY=unknown SERVER=$srv timeout 900 e2e/rw/run.sh orders-servers > /tmp/rows.log 2>&1 || r=$?
+          echo "== exit $r"; grep -E '^FAIL| ok / |^NUM|unknown-seat' /tmp/rows.log | cut -c1-600 | head -30; exit $r
