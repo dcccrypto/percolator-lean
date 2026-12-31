@@ -1,5 +1,6 @@
 import Percolator.Reward.Proofs.HistoryStart
 import Percolator.Reward.Proofs.StartEpochWorks
+import Percolator.Reward.Proofs.CollectPromises
 import Percolator.Reward.Proofs.HistoryRest
 import Percolator.Reward.Proofs.HistoryReceipts
 import Percolator.Reward.Proofs.HistoryBlank
@@ -25,13 +26,13 @@ theorem step_blank {dep : Deployment} (same : dep.entrypoint = Percolator.Reward
   | ours ms sg ix calls =>
     revert inv
     refine ours_cases (P := fun c c' => Inv dep.progId c → Blank dep.progId c c') same
-      (entryStepWhere_true.mpr run) fun _ => ⟨?_, ?_, ?_, ?_, ?_⟩
+      (entryStepWhere_true.mpr run) fun _ => ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
     · intro d _ is ok _
       rw [← is]
       exact init_blank d ok
-    · intro d _ is _ _ ok inv
-      rw [← is] at inv ⊢
-      exact start_blank d ok inv
+    · intro d _ is ok _
+      rw [← is]
+      exact start_blank d ok
     · intro d _ is _ ok _
       rw [← is]
       exact bid_blank d ok
@@ -41,6 +42,9 @@ theorem step_blank {dep : Deployment} (same : dep.entrypoint = Percolator.Reward
     · intro d _ is _ ok _
       rw [← is]
       exact claim_blank d ok
+    · intro d _ is _ _ ok inv
+      rw [← is] at inv ⊢
+      exact collect_blank d ok inv
   | other p =>
     cases run with
     | other notOurs rules _ => exact other_blank notSystem notOurs rules
@@ -55,13 +59,13 @@ theorem step_fine {dep : Deployment} (same : dep.entrypoint = Percolator.Reward.
   | ours ms sg ix calls =>
     revert inv own
     refine ours_cases (P := fun c c' => Inv dep.progId c → (c.acctOrEmpty k).owner = dep.progId →
-      Fine dep.progId c c' k) same (entryStepWhere_true.mpr run) fun _ => ⟨?_, ?_, ?_, ?_, ?_⟩
+      Fine dep.progId c c' k) same (entryStepWhere_true.mpr run) fun _ => ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
     · intro d _ is ok inv own
       rw [← is] at inv ⊢
       exact init_fine d ok inv k
-    · intro d _ is _ _ ok inv own
-      rw [← is] at inv own ⊢
-      exact start_fine d ok inv k own
+    · intro d _ is ok _ _
+      rw [← is]
+      exact start_fine d ok k
     · intro d _ is _ ok inv own
       rw [← is] at inv own program ⊢
       exact bid_fine d ok program k own
@@ -71,6 +75,9 @@ theorem step_fine {dep : Deployment} (same : dep.entrypoint = Percolator.Reward.
     · intro d _ is _ ok inv own
       rw [← is] at inv own program notSystem ⊢
       exact claim_fine d ok program notSystem k own
+    · intro d _ is _ _ ok inv own
+      rw [← is] at inv own ⊢
+      exact collect_fine d ok inv k own
   | other p =>
     cases run with
     | other notOurs rules _ =>
@@ -125,13 +132,13 @@ theorem step_books {dep : Deployment} (same : dep.entrypoint = Percolator.Reward
   | ours ms sg ix calls =>
     revert inv books
     refine ours_cases (P := fun c c' => Inv dep.progId c → Books dep.progId c → Books dep.progId c') same
-      (entryStepWhere_true.mpr run) fun _ => ⟨?_, ?_, ?_, ?_, ?_⟩
+      (entryStepWhere_true.mpr run) fun _ => ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
     · intro d _ is ok inv books
       rw [← is] at books ⊢
       exact books_init d ok books (init_blank d ok)
-    · intro d _ is _ _ ok inv books
-      rw [← is] at inv books ⊢
-      exact books_start d ok inv books (start_blank d ok inv)
+    · intro d _ is ok _ books
+      rw [← is] at books ⊢
+      exact books_start d ok books (start_blank d ok)
     · intro d _ is _ ok inv books
       rw [← is] at books program ⊢
       exact books_bid d ok program books (bid_blank d ok)
@@ -141,6 +148,9 @@ theorem step_books {dep : Deployment} (same : dep.entrypoint = Percolator.Reward
     · intro d _ is _ ok inv books
       rw [← is] at books program notSystem ⊢
       exact books_claim d ok program notSystem books (claim_blank d ok)
+    · intro d _ is _ _ ok inv books
+      rw [← is] at inv books notSystem ⊢
+      exact books_collect d ok inv books (collect_blank d ok inv)
   | other p =>
     cases run with
     | other notOurs rules _ =>
@@ -271,13 +281,13 @@ theorem bidsCounted : BidsCounted := by
 
 theorem escrowNeverHanded : EscrowNeverHanded := by
   intro dep d began program is ok call member writable signer has
-  have allowed := StartEpoch.onlyIf.1 d ok
+  have allowed := Collect.onlyIf.1 d ok
   have sound : Sound d.pid d.config.key d.config.before := by
     rw [program]
     exact (inv_of_began began d.config.key).2 ⟨is.2.1, is.2.2.1, is.2.2.2⟩
   have escrow : (rewardAt d.c d.config.key).targetEscrow = d.config.before.targetEscrow := rfl
   rw [escrow] at has
-  have claims := StartEpoch.claimsWhatAccrued d ok
+  have claims := Collect.claimsWhatAccrued d ok
   split at claims
   · rw [claims] at member
     exact nomatch member
@@ -288,16 +298,14 @@ theorem escrowNeverHanded : EscrowNeverHanded := by
   rw [accounts] at has
   obtain ⟨a, listed, same⟩ := List.mem_map.mp has
   have key : a.1 = d.config.before.targetEscrow := pubkeyToBytes_injective (congrArg Prod.fst same)
-  simp only [List.mem_cons, List.not_mem_nil, or_false] at listed
+  simp only [Audit.Collect.Call.coreAccounts, List.mem_cons, List.not_mem_nil, or_false] at listed
   obtain ⟨-, dex, market, quoteMint, quoteVault, token⟩ := allowed.accounts
   rcases listed with rfl | rfl | rfl | rfl | rfl | rfl | rfl
   · exact sound.dex (key.symm.trans dex)
   · exact sound.market (key.symm.trans market)
-  · have matched := allowed.authority
-    rw [show d.authority.key = d.config.before.targetEscrow from key, sound.authority] at matched
-    exact Bool.false_ne_true matched
+  · exact allowed.notEscrow.2 key
   · exact sound.quoteMint (key.symm.trans quoteMint)
-  · exact allowed.notEscrow key
+  · exact allowed.notEscrow.1 key
   · exact sound.quoteVault (key.symm.trans quoteVault)
   · exact sound.token (key.symm.trans token)
 

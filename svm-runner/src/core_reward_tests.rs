@@ -6,12 +6,16 @@ use crate::world::*;
 const SLOTS: u64 = 32;
 /// The lowest rate the reward of these stories is set up with: 0.3 target atoms per quote atom.
 const LOWEST: u64 = 300_000;
+/// The calls of one story: set up, collect the fees, start an epoch, bid 10 tokens, settle, claim.
+pub(crate) const STORY: [u8; 6] = [0, 5, 1, 2, 3, 4];
 
 pub(crate) struct Reward {
     pub(crate) w: World,
     pub(crate) program: Address,
     pub(crate) config: Keypair,
     pub(crate) authority: Address,
+    /// The address that the market pays, and that signs `Collect`'s call to the Core.
+    pub(crate) claim: Address,
     pub(crate) mkt: Address,
     pub(crate) quote: Address,
     pub(crate) target: Address,
@@ -24,7 +28,7 @@ pub(crate) struct Reward {
 }
 
 /// The operation that asks the Core for the fees of the market.
-pub(crate) const ASKS: u8 = 1;
+pub(crate) const ASKS: u8 = 5;
 /// The place of `pendingClaims` in the config.
 pub(crate) const PENDING: usize = 344;
 
@@ -36,7 +40,8 @@ impl Reward {
         w.svm.add_program(program, &elf("reward_module.so")).unwrap();
         let config = create_prog_acc_kp(&mut w.svm, &program, REW_SIZE);
         let authority = Address::find_program_address(&[b"rewm", config.pubkey().as_ref()], &program).0;
-        let terms = Terms { trade_fee_bps: 20, reward_recipient: authority, ..w.terms() };
+        let claim = Address::find_program_address(&[b"rewc", config.pubkey().as_ref()], &program).0;
+        let terms = Terms { trade_fee_bps: 20, reward_recipient: claim, ..w.terms() };
         let mkt = w.market_with(&terms);
         let (ann, bob) = (w.owner(100 * U), w.owner(100 * U));
         w.trade(mkt, &ann, &bob, U).unwrap();
@@ -53,19 +58,20 @@ impl Reward {
         let paid = create_tok_acc(&mut w.svm, &w.mint, &bidder.pubkey(), 0);
         let epoch = create_prog_acc_kp(&mut w.svm, &program, EPOCH_SIZE);
         let receipt = create_prog_acc_kp(&mut w.svm, &program, BID_SIZE);
-        Reward { w, program, config, authority, mkt, quote, target, escrow, epoch, bidder, source, paid, receipt }
+        Reward { w, program, config, authority, claim, mkt, quote, target, escrow, epoch, bidder, source, paid, receipt }
     }
 
-    /// The five calls: set up, start an epoch, bid 10 tokens, settle, claim.
+    /// The calls of the program. `STORY` is the order in which they go.
     pub(crate) fn ix(&self, op: u8) -> Instruction {
         let (w, config, bidder) = (&self.w, self.config.pubkey(), self.bidder.pubkey());
         let (changed, read) = (|k| AccountMeta::new(k, false), |k| AccountMeta::new_readonly(k, false));
         let accounts = match op {
             0 => vec![AccountMeta::new(config, true), read(w.core), read(w.dex), read(self.mkt), read(self.authority),
                 read(w.mint), read(self.quote), read(self.target), read(self.escrow), read(TOKEN_PROGRAM_ID)],
-            1 => vec![changed(config), AccountMeta::new(self.epoch.pubkey(), true), changed(w.dex), changed(self.mkt),
-                read(self.authority), read(w.mint), changed(w.vault), changed(self.quote), read(TOKEN_PROGRAM_ID),
-                read(w.core)],
+            1 => vec![changed(config), AccountMeta::new(self.epoch.pubkey(), true), read(self.mkt), read(self.claim),
+                read(self.quote), read(TOKEN_PROGRAM_ID)],
+            5 => vec![read(config), changed(self.mkt), read(self.claim), read(w.dex), read(w.mint), changed(w.vault),
+                changed(self.quote), read(TOKEN_PROGRAM_ID), read(w.core)],
             2 => vec![read(config), changed(self.epoch.pubkey()), AccountMeta::new(self.receipt.pubkey(), true),
                 AccountMeta::new_readonly(bidder, true), changed(self.source), changed(self.escrow),
                 changed(self.target), read(TOKEN_PROGRAM_ID)],
@@ -86,6 +92,7 @@ impl Reward {
 
     /// The market is asked for its fees and the next epoch starts.
     pub(crate) fn open(&mut self) -> Sent {
+        self.send(ASKS)?;
         self.send(1)
     }
 
@@ -114,7 +121,7 @@ fn fees_are_sold_and_the_bid_is_burned() {
     let mut r = Reward::new();
     let fee = r.w.of_market(r.mkt, "rewardAccrued");
     assert!(fee > 0);
-    for op in 0..=2 {
+    for op in [0, 5, 1, 2] {
         r.step(op);
     }
     assert_eq!((r.w.of_market(r.mkt, "rewardAccrued"), token_amount(&r.w.svm, &r.quote)), (0, fee));
@@ -136,6 +143,7 @@ fn fees_are_sold_and_the_bid_is_burned() {
 fn the_rate_stops_at_the_lowest() {
     let mut r = Reward::new();
     r.step(0);
+    r.step(5);
     let mut rates = vec![];
     for _ in 0..3 {
         r.epoch = create_prog_acc_kp(&mut r.w.svm, &r.program, EPOCH_SIZE);
@@ -146,12 +154,55 @@ fn the_rate_stops_at_the_lowest() {
     assert_eq!(rates, [U / 2, LOWEST, LOWEST]);
 }
 
+/// Without money in the vault no epoch starts, and a second `Collect` moves nothing.
+#[test]
+fn only_money_that_is_there_is_sold() {
+    let mut r = Reward::new();
+    r.step(0);
+    r.send(1).expect_err("the vault is empty");
+    r.step(5);
+    let held = token_amount(&r.w.svm, &r.quote);
+    // While the market is live, a pot below the smallest batch waits.
+    let full = r.w.svm.get_account(&r.quote).unwrap();
+    let mut small = full.clone();
+    small.data[64..72].copy_from_slice(&999u64.to_le_bytes());
+    r.w.svm.set_account(r.quote, small).unwrap();
+    r.send(1).expect_err("smaller than a batch");
+    r.w.svm.set_account(r.quote, full).unwrap();
+    r.w.svm.expire_blockhash();
+    r.w.svm.expire_blockhash();
+    r.step(5);
+    assert_eq!(token_amount(&r.w.svm, &r.quote), held);
+    r.step(1);
+    assert_eq!(read_u64(&r.w.svm, &r.epoch.pubkey(), 48), held, "the pot is what the vault holds");
+}
+
+/// What bidders have not claimed yet is not sold again: the next pot is the rest, and the claim is paid in full.
+#[test]
+fn a_claim_that_is_owed_is_not_in_the_next_pot() {
+    let mut r = Reward::new();
+    for op in [0, 5, 1, 2, 3] {
+        r.step(op);
+    }
+    let owed = read_u64(&r.w.svm, &r.config.pubkey(), PENDING);
+    let held = token_amount(&r.w.svm, &r.quote);
+    assert!(owed > 0 && owed < held);
+    let next = create_prog_acc_kp(&mut r.w.svm, &r.program, EPOCH_SIZE);
+    let first = std::mem::replace(&mut r.epoch, next);
+    r.step(1);
+    assert_eq!(read_u64(&r.w.svm, &r.epoch.pubkey(), 48), held - owed);
+    let second = std::mem::replace(&mut r.epoch, first);
+    r.step(4);
+    assert_eq!(token_amount(&r.w.svm, &r.paid), owed);
+    assert_eq!(token_amount(&r.w.svm, &r.quote), read_u64(&r.w.svm, &second.pubkey(), 48));
+}
+
 /// Each account of the reward, the Core or the token program is too short or too long, with the right bytes as far as
 /// it goes. The call is refused; nothing crashes. (#235)
 #[test]
 fn accounts_of_a_wrong_length() {
     let mut r = Reward::new();
-    for op in 0..=4 {
+    for op in STORY {
         if op == 3 {
             r.w.wait(SLOTS);
         }
@@ -159,7 +210,15 @@ fn accounts_of_a_wrong_length() {
         for account in accounts {
             let ours = [r.program, r.w.core, TOKEN_PROGRAM_ID];
             let Some(right) = r.w.svm.get_account(&account).filter(|a| ours.contains(&a.owner)) else { continue };
+            // A market of the wrong length is not this reward's market: `StartEpoch` and `Collect` take it as gone.
+            if account == r.mkt && (op == 1 || op == 5) {
+                continue;
+            }
             for length in [0, 1, 7, 8, right.data.len() - 1, right.data.len() + 1] {
+                // `StartEpoch` only reads the vault's amount; the token program makes no longer account.
+                if op == 1 && account == r.quote && length > right.data.len() {
+                    continue;
+                }
                 let mut wrong = right.clone();
                 wrong.data.resize(length, 0);
                 r.w.svm.set_account(account, wrong).unwrap();
@@ -179,6 +238,9 @@ fn accounts_of_a_wrong_length() {
 fn new_records_need_sol() {
     let mut r = Reward::new();
     for (op, size) in [(0, REW_SIZE), (1, EPOCH_SIZE), (2, BID_SIZE)] {
+        if op == 1 {
+            r.step(5);
+        }
         let (key, signers) = match op {
             0 => (&r.config, vec![]),
             1 => (&r.epoch, vec![]),

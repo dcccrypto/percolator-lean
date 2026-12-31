@@ -19,7 +19,7 @@ open Percolator Percolator.Reward Percolator.Reward.Audit.History
 def SameReward (a b : Reward.Rec.Reward) : Prop :=
   b = { a with
     activeEpochAcc := b.activeEpochAcc, rate := b.rate, activeEpochId := b.activeEpochId,
-    activeQuote := b.activeQuote, rollover := b.rollover, pendingClaims := b.pendingClaims }
+    activeQuote := b.activeQuote, pendingClaims := b.pendingClaims }
 
 theorem SameReward.refl (a : Reward.Rec.Reward) : SameReward a a := rfl
 
@@ -44,7 +44,7 @@ theorem isReward_iff (c : Chain) (pid k : Pubkey) : IsReward c pid k ↔ (c.acct
 def RateOk (r : Reward.Rec.Reward) : Prop := r.minRate.toNat ≤ r.rate.toNat ∧ r.rate.toNat ≤ MAX_RATE_E6.toNat
 
 /-- What every config of this program holds: another program as its Core, a target escrow that is none of the
-accounts that `StartEpoch` hands to the Core, but for the one it takes unchecked, and a rate within its range. -/
+accounts that `Collect` hands to the Core, but for the DEX vault, which it checks itself, and a rate within its range. -/
 structure Sound (pid k : Pubkey) (r : Reward.Rec.Reward) : Prop where
   core : r.percProg ≠ pid
   dex : r.targetEscrow ≠ r.dex

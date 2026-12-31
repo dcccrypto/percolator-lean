@@ -54,12 +54,12 @@ def chain (kind : PoolKind) : Chain :=
     sourceAccount, abiMintAcct, openVaultAcct]
 
 def metas : List TxAccMeta :=
-  [⟨poolKey, true⟩, ⟨insReceiptKey, true⟩, ⟨insOwnerKey, false⟩, ⟨abiDexKey, true⟩, ⟨abiWMktKey, true⟩,
+  [⟨poolKey, true⟩, ⟨insReceiptKey, true⟩, ⟨insOwnerKey, false⟩, ⟨abiDexKey, false⟩, ⟨abiWMktKey, true⟩,
    ⟨abiWDestKey, true⟩, ⟨abiWMintKey, false⟩, ⟨abiVaultKey, true⟩, ⟨splTokenProgId, false⟩, ⟨abiVaultPid, false⟩]
 
 /-- What Core is asked. -/
 def asked : List (Pubkey × Bool × Bool) :=
-  [(abiDexKey, true, false), (abiWMktKey, true, false), (insOwnerKey, false, true), (abiWDestKey, true, false),
+  [(abiDexKey, false, false), (abiWMktKey, true, false), (insOwnerKey, false, true), (abiWDestKey, true, false),
    (abiWMintKey, false, false), (abiVaultKey, true, false), (splTokenProgId, false, false)]
 
 def request (kind : PoolKind) : List UInt8 := (goalOf kind).op :: u64ToLeBytes 5_000
@@ -220,7 +220,7 @@ theorem allowed (kind : PoolKind) : (attempt kind).Allowed := by
   all_goals
     intro used
     exact ⟨⟨rfl, by decide +kernel, by decide +kernel, .head _, by decide +kernel, .inr used, by decide +kernel,
-      ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl⟩, by decide +kernel, by decide +kernel, by decide +kernel,
+      ⟨rfl, rfl, rfl, rfl, rfl⟩, rfl⟩, by decide +kernel, by decide +kernel, by decide +kernel,
       by decide +kernel, by decide +kernel, by decide +kernel⟩
 
 theorem accepts (kind : PoolKind) : (attempt kind).CoreAccepts := by

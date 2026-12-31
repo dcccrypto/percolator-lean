@@ -230,10 +230,10 @@ theorem claiming (vault : ∀ seeds, DslPdaQuery.pdaMatchesBytes seeds wPid abiV
       exact mintFacts.2.2.2.2.2.2.1
     · exact .inr (state.vault_.program ▸ spl)
     · exact .inr (state.quote_.program ▸ spl)
-  obtain ⟨step, path, time, owns⟩ := advance claim state ok vault rfl rfl rfl (fun k listed => by
+  obtain ⟨step, path, time, owns⟩ := advance claim state ok vault rfl rfl (fun k listed => by
       change k ∈ [wBidder] at listed
       obtain rfl := List.mem_singleton.mp listed
-      simp) facts.2.2.2.2.1 [wConfig, r, wBidder, abiWDestKey, wBidderQuote] frame mine
+      simp) [wConfig, r, wBidder, abiWDestKey, wBidderQuote] frame mine
   have closedNot : ¬ IsReward claim.committed wPid r := fun is => is.1 closes.1.1
   have otherNot (k : Pubkey) (ourReceipt : k = wReceipt ∨ k = wReceipt2) (was : ¬ IsReward c wPid k) :
       ¬ IsReward claim.committed wPid k := by
@@ -251,7 +251,7 @@ theorem claiming (vault : ∀ seeds, DslPdaQuery.pdaMatchesBytes seeds wPid abiV
   refine ⟨claim, rfl, rfl, rfl, rfl, rfl, state.backed, reward, state.alone, isEpoch, settled, isReceipt, pays, ok,
     step, ?_, ⟨_, bidderKept, sum⟩, frame⟩
   exact
-    { path := path, time := time,
+    { path := path, time := time, bump := state.bump,
       sized := sized_of configIs epochIs vaultNow (state.escrow_.same (others _ (by simp)))
         (state.source_.same (others _ (by simp))) quoteNow fun k listed => by
         simp only [List.mem_cons, List.not_mem_nil, or_false] at listed

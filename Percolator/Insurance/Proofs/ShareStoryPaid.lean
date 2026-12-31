@@ -52,7 +52,7 @@ theorem small_unpaid (kind : PoolKind) : Small (unpaid kind) := by
 /-! ### Core's part -/
 
 def asked : List (Pubkey × Bool × Bool) :=
-  [(dex, true, false), (market, true, false), (saver, false, true), (poolTokens, true, false), (mint, false, false),
+  [(dex, false, false), (market, true, false), (saver, false, true), (poolTokens, true, false), (mint, false, false),
     (vault, true, false), (splTokenProgId, false, false)]
 def request (kind : PoolKind) : List UInt8 := (DepositArrives.goalOf kind).op :: u64ToLeBytes (amount kind)
 
@@ -92,7 +92,7 @@ noncomputable def real (kind : PoolKind) : Percolator.Core.Proofs.RealCall where
 /-! ### The deposit -/
 
 def depositMetas (kind : PoolKind) : List TxAccMeta :=
-  [⟨poolKey kind, true⟩, ⟨receiptKey kind, true⟩, ⟨saver, false⟩, ⟨dex, true⟩, ⟨market, true⟩, ⟨poolTokens, true⟩,
+  [⟨poolKey kind, true⟩, ⟨receiptKey kind, true⟩, ⟨saver, false⟩, ⟨dex, false⟩, ⟨market, true⟩, ⟨poolTokens, true⟩,
     ⟨mint, false⟩, ⟨vault, true⟩, ⟨splTokenProgId, false⟩, ⟨program, false⟩]
 def depositData (kind : PoolKind) : ByteArray := ⟨⟨1 :: (u64ToLeBytes (amount kind) ++ u64ToLeBytes 1)⟩⟩
 
@@ -137,7 +137,7 @@ theorem pay_allowed (kind : PoolKind) : (pay kind).Allowed := by
   all_goals
     intro fresh once
     exact ⟨⟨rfl, by decide +kernel, once, .head _, by decide +kernel, .inl fresh, by decide +kernel,
-      ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl⟩, by decide +kernel, by decide +kernel, by decide +kernel,
+      ⟨rfl, rfl, rfl, rfl, rfl⟩, rfl⟩, by decide +kernel, by decide +kernel, by decide +kernel,
       by decide +kernel, by decide +kernel, by decide +kernel⟩
 
 theorem turn_shared (kind : PoolKind) : Turns (unpaid kind) (shared kind)

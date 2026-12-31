@@ -167,13 +167,21 @@ theorem books_init (d : Audit.InitReward.Call) (ok : d.ok) (books : Books d.pid 
     rw [((bids r).2 was).2, (epochs _).2 (books.home r was).1]
     exact books.stamped r was
 
+/-- `Collect`: no account of the program changes but for lamports it does not lose. -/
+theorem books_collect (d : Audit.Collect.Call) (ok : d.ok) (inv : Inv d.pid d.c)
+    (books : Books d.pid d.c) (zeroed : Blank d.pid d.c d.committed) : Books d.pid d.committed := by
+  refine books_calm books fun k => ?_
+  by_cases own : (d.c.acctOrEmpty k).owner = d.pid
+  case neg => exact calm_foreign own zeroed
+  exact (collect_rest d ok inv k own).calm (books.live k)
+
 /-- `StartEpoch`: a new epoch without bids for a reward that has no epoch running. -/
-theorem books_start (d : Audit.StartEpoch.Call) (ok : d.ok) (inv : Inv d.pid d.c) (books : Books d.pid d.c)
+theorem books_start (d : Audit.StartEpoch.Call) (ok : d.ok) (books : Books d.pid d.c)
     (zeroed : Blank d.pid d.c d.committed) : Books d.pid d.committed := by
   have allowed := StartEpoch.onlyIf.1 d ok
   have changes := StartEpoch.nothingElseChanges d ok
   have opened := StartEpoch.opensTheNextEpoch d ok
-  have conserved := StartEpoch.potIsConserved d ok
+  have sells := StartEpoch.sellsOnlyWhatIsThere d ok
   have configNow : d.committed.acctOrEmpty d.config.key = d.config.new := (d.after_survivor ok changes.2.2.1.1).symm
   have epochNow : d.committed.acctOrEmpty d.epoch.key = d.epoch.new := (d.after_survivor ok opened.2.1).symm
   have configNew : IsReward d.committed d.pid d.config.key := by
@@ -197,7 +205,7 @@ theorem books_start (d : Audit.StartEpoch.Call) (ok : d.ok) (inv : Inv d.pid d.c
   have noEpoch : ¬ IsEpoch d.c d.pid d.epoch.key := fun is => absurd (one_kind blank is) (by decide)
   have out : Outside d.pid d.c d.committed [d.config.key, d.epoch.key] := outside books zeroed fun k free own => by
     simp only [List.mem_cons, List.not_mem_nil, or_false, not_or] at free
-    exact start_rest d ok inv k own free.1 free.2
+    exact start_rest d ok k free.1 free.2
   have free : ∀ k, k ≠ d.config.key → k ≠ d.epoch.key → k ∉ [d.config.key, d.epoch.key] := fun k a b => by
     simp only [List.mem_cons, List.not_mem_nil, or_false, not_or]
     exact ⟨a, b⟩
@@ -302,7 +310,7 @@ theorem books_start (d : Audit.StartEpoch.Call) (ok : d.ok) (inv : Inv d.pid d.c
       have cfg : (epochAt d.committed d.epoch.key).cfg = d.config.key := by rw [epochIs, opened.1]
       rw [cfg, configIs]
       refine ⟨by rw [changes.1], fun zero => ?_, ?_⟩
-      · have pot := conserved.1
+      · have pot := sells.1
         rw [zero] at pot
         have := allowed.pot.2.2.2.1
         change 0 = d.pot at pot

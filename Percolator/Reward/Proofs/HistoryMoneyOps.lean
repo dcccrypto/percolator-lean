@@ -236,7 +236,7 @@ theorem settle_money (d : Audit.SettleEpoch.Call) (ok : d.ok) (start : Before d.
       have burned := SettleEpoch.tokensAreBurned d ok bids
       rcases burned.allowed with owner | ⟨delegate, -⟩
       · have key : auth = d.authority.key := held.owner.symm.trans owner
-        exact mine (start.alone was _ _ allowed.config.1 isMine (key ▸ isAuth))
+        exact mine ((start.alone was).1 _ _ allowed.config.1 isMine (key ▸ isAuth))
       · exact absurd (held.noDelegate.symm.trans delegate) (by decide)
     refine funds.mono (record.2 was) (fun e isE ofCfg open_ => ?_)
       (.same (unchanged _ _ heldV (notBurned _ _ heldV))) (.same (unchanged _ _ heldE (notBurned _ _ heldE)))
@@ -297,7 +297,7 @@ theorem settle_money (d : Audit.SettleEpoch.Call) (ok : d.ok) (start : Before d.
     have activeZero : (rewardAt d.committed d.config.key).activeQuote = 0 := by
       rw [after, changes.1]
     rw [vaultSame, vaultKept, activeZero, after, shared.2.1]
-    have rolled := shared.2.2
+    have claims := shared.2.2
     have pot := old.2
     rw [before] at owed pot ⊢
     change _ + _ + 0 ≤ _

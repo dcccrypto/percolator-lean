@@ -2,21 +2,21 @@ import LeanSVM.Verify.DslCalleeCompRouterInv
 import Percolator.Core.Proofs.ClaimReward
 import Percolator.Core.Proofs.Program
 import Percolator.Reward.Audit.ClaimArrives
-import Percolator.Reward.Proofs.StartEpochPromises
+import Percolator.Reward.Proofs.CollectPromises
 
 /-!
 # Percolator.Reward.Proofs.ClaimArrives
 
-`ClaimArrives` and `ClaimEmptiesTheMarket`: the quote vault, the market and the DEX vault after a `StartEpoch` whose
+`ClaimArrives` and `ClaimEmptiesTheMarket`: the quote vault, the market and the DEX vault after a `Collect` whose
 call ran Percolator Core.
 -/
 set_option autoImplicit false
 
-namespace Percolator.Reward.Proofs.StartEpoch
+namespace Percolator.Reward.Proofs.Collect
 
 open LeanSVM LeanSVM.Input LeanSVM.Verify LeanSVM.Verify.VerifiedHandler
 open LeanSVM.Verify.DslBoundCpiExt LeanSVM.Verify.ConstructiveChainAuto
-open Percolator Percolator.Reward Percolator.Reward.Handlers Percolator.Reward.Audit.StartEpoch
+open Percolator Percolator.Reward Percolator.Reward.Handlers Percolator.Reward.Audit.Collect
 
 theorem claimAsked {ix : ByteArray} {v : UInt64} (data : ix.data.toList = IxOp.claimReward :: u64ToLeBytes v) :
     byteArrayReadU64 ix 1 = v ∧ 0 < ix.size ∧ byteArrayRead ix 0 = IxOp.claimReward := by
@@ -35,7 +35,7 @@ private def Same (a b : ChainAcct) : Prop := b.lamports = a.lamports ∧ b.owner
 private theorem corePays {core dex market authority mint vault dest token : Pubkey} {amount : UInt64}
     {c c' : Chain}
     (ran : CalleeRan core Percolator.Core.program (IxOp.claimReward :: u64ToLeBytes amount)
-      [(dex, true, false), (market, true, false), (authority, false, true), (mint, false, false),
+      [(dex, false, false), (market, true, false), (authority, false, true), (mint, false, false),
         (vault, true, false), (dest, true, false), (token, false, false)] c c')
     (some_ : amount ≠ 0) :
     (c.acctOrEmpty dest).data.size = 165 ∧
@@ -51,7 +51,7 @@ private theorem corePays {core dex market authority mint vault dest token : Pubk
   obtain ⟨inner, linked, returns, signers, ix, post, policy, unlinked, data, -, bounds, run, rfl⟩ := ran
   obtain ⟨askedIs, long, byte⟩ := claimAsked data
   let d : Percolator.Core.Audit.ClaimReward.Call :=
-    ⟨c, core, signers, ix, metasOf [(dex, true, false), (market, true, false), (authority, false, true),
+    ⟨c, core, signers, ix, metasOf [(dex, false, false), (market, true, false), (authority, false, true),
         (mint, false, false), (vault, true, false), (dest, true, false), (token, false, false)],
       inner, linked, returns, (by decide : 7 ≤ 7), bounds, ⟨long, byte⟩, policy, unlinked⟩
   have entry : Percolator.Core.program ACC_MEM_LO d.start = .ok () post := run
@@ -87,7 +87,7 @@ private theorem corePays {core dex market authority mint vault dest token : Pubk
 private theorem claimRan : ∀ d : Call, d.ok → d.claim ≠ 0 → CoreIsDeployed d →
     ∃ c₀ after : Chain,
       CalleeRan d.core.key Percolator.Core.program (IxOp.claimReward :: u64ToLeBytes d.claim)
-        [(d.dex.key, true, false), (d.market.key, true, false), (d.authority.key, false, true),
+        [(d.dex.key, false, false), (d.market.key, true, false), (d.authority.key, false, true),
           (d.quoteMint.key, false, false), (d.dexVault.key, true, false), (d.quoteVault.key, true, false),
           (d.token.key, false, false)] c₀ after ∧
       ∀ k ∈ [d.market.key, d.dexVault.key, d.quoteVault.key],
@@ -96,8 +96,8 @@ private theorem claimRan : ∀ d : Call, d.ok → d.claim ≠ 0 → CoreIsDeploy
         Same (d.c.acctOrEmpty k) (c₀.acctOrEmpty k) ∧ Same (after.acctOrEmpty k) (d.committed.acctOrEmpty k) := by
   intro d ok some_ deployed
   obtain ⟨x, a, b, r⟩ := ran d ok
-  have count : 10 ≤ d.metas.length := Nat.le_of_eq r.ten.symm
-  have linkedRun : RanLinked d.linked d.cpi startEntry d.c d.metas d.sg d.ix d.pid d.committed d.calls := by
+  have count : 9 ≤ d.metas.length := Nat.le_of_eq r.nine.symm
+  have linkedRun : RanLinked d.linked d.cpi collectRun d.c d.metas d.sg d.ix d.pid d.committed d.calls := by
     obtain ⟨post, run⟩ := ok
     have committed : d.committed = commitIx d.c d.metas d.sg post := by
       unfold Attempt.committed
@@ -106,54 +106,38 @@ private theorem claimRan : ∀ d : Call, d.ok → d.claim ≠ 0 → CoreIsDeploy
       unfold Attempt.calls
       rw [run]
     rw [dispatch_eq (st := d.start) d.fits rfl d.opcode.1 d.opcode.2] at run
-    unfold startEpochEntry at run
+    unfold collectEntry at run
     have inner := (CheckedDispatch.exactly_ok (st := d.start) d.fits rfl run (by decide)).2
     rw [handle_eq] at inner
     exact ⟨d.start, post, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, d.policy, d.unlinked, inner,
       committed, calls.symm⟩
-  have program : x.key claimCall.progSlot = d.core.key := r.named.core
-  have claimed : (a.claim != 0) = true := bne_iff_ne.mpr (r.claim.symm ▸ some_)
+  have program : x.key collectCall.progSlot = d.core.key := r.named.core
+  have claimed : (a.accrued != 0) = true := bne_iff_ne.mpr (r.claim.symm ▸ some_)
   have inputs := r.isInputs count
-  have all := Handler.accepted_signed_all startEpoch (call := claimCall) (start_safe _) (start_bounded _)
-    claim_sized rfl d.fits linkedRun count (inputs ▸ r.readEval) r.computed claimed
+  have all := Handler.accepted_signed_all (fun now => (collect now).toVerifiedHandlerN) (call := collectCall)
+    (safe _) (bounded _) claim_sized rfl d.fits linkedRun count (inputs ▸ r.readEval) r.computed claimed
     (inputs ▸ program.symm ▸ deployed.1)
   dsimp only at all
   rw [← inputs] at all
-  have entries : Handler.calledWith x claimCall a d.c.slot b =
-      [(d.dex.key, true, false), (d.market.key, true, false), (d.authority.key, false, true),
+  have entries : Handler.calledWith x collectCall a d.c.slot b =
+      [(d.dex.key, false, false), (d.market.key, true, false), (d.authority.key, false, true),
         (d.quoteMint.key, false, false), (d.dexVault.key, true, false), (d.quoteVault.key, true, false),
         (d.token.key, false, false)] := by
     rw [← r.named.dex, ← r.named.market, ← r.named.authority, ← r.named.quoteMint, ← r.named.dexVault,
       ← r.named.quoteVault, ← r.named.token]
     rfl
-  have data : (claimCall.data a d.c.slot b).toBytes = IxOp.claimReward :: u64ToLeBytes d.claim := by
+  have data : (collectCall.data a d.c.slot b).toBytes = IxOp.claimReward :: u64ToLeBytes d.claim := by
     rw [← r.claim]
     rfl
   rw [program, entries, data] at all
   obtain ⟨c₁, c₀, after, wrote, same, run, holds⟩ := all.ran deployed
   refine ⟨c₀, after, run, fun k listed size bound => ?_⟩
-  have passed : (k, true, false) ∈ [(d.dex.key, true, false), (d.market.key, true, false),
+  have passed : (k, true, false) ∈ [(d.dex.key, false, false), (d.market.key, true, false),
       (d.authority.key, false, true), (d.quoteMint.key, false, false), (d.dexVault.key, true, false),
       (d.quoteVault.key, true, false), (d.token.key, false, false)] := by
     simp only [List.mem_cons, List.not_mem_nil, or_false] at listed
     rcases listed with rfl | rfl | rfl <;> simp
-  have untouched : c₁.acctOrEmpty k = d.c.acctOrEmpty k := by
-    refine wrote.others _ fun member => ?_
-    simp only [List.map_ofFn, List.mem_ofFn] at member
-    obtain ⟨i, is⟩ := member
-    have distinct := r.injective
-    simp only [List.mem_cons, List.not_mem_nil, or_false] at listed
-    rcases listed with rfl | rfl | rfl
-    all_goals
-      first
-        | rw [← r.named.market] at is
-        | rw [← r.named.dexVault] at is
-        | rw [← r.named.quoteVault] at is
-      have at_ := distinct is
-      revert at_
-      match i with
-      | 0 => exact fun h => by cases h
-      | 1 => exact fun h => by cases h
+  have untouched : c₁.acctOrEmpty k = d.c.acctOrEmpty k := wrote.others _ (by simp)
   have start := same (k, true, false) passed
   rw [untouched] at start
   have sizes : (c₀.acctOrEmpty k).data.size = (d.c.acctOrEmpty k).data.size := by
@@ -185,6 +169,14 @@ theorem claimArrives : ClaimArrives := by
   rw [later.2.2, later.2.1, later.1, ← before.2.2, ← before.2.1, ← before.1]
   exact ⟨balance, arrived⟩
 
+/-- The claim does not resize the market. -/
+theorem marketSized (d : Call) (ok : d.ok) (some_ : d.claim ≠ 0) (deployed : CoreIsDeployed d) :
+    (d.committed.acctOrEmpty d.market.key).data.size = (d.c.acctOrEmpty d.market.key).data.size := by
+  obtain ⟨c₀, after, run, carried⟩ := claimRan d ok some_ deployed
+  obtain ⟨-, -, -, -, -, -, marketSize, marketKept, -⟩ := corePays run some_
+  obtain ⟨before, later⟩ := carried d.market.key (by simp) marketKept (by rw [marketSize]; decide)
+  rw [later.2.2, marketKept, before.2.2]
+
 theorem claimEmptiesTheMarket : ClaimEmptiesTheMarket := by
   intro d ok some_ deployed
   obtain ⟨c₀, after, run, carried⟩ := claimRan d ok some_ deployed
@@ -206,6 +198,6 @@ theorem claimEmptiesTheMarket : ClaimEmptiesTheMarket := by
     rw [vault₁.2.2, ← vault₀.2.2]
     exact left
 
-#eval LeanSVM.Verify.Hygiene.auditNamespace "Percolator.Reward.Proofs.StartEpoch.claim"
+#eval LeanSVM.Verify.Hygiene.auditNamespace "Percolator.Reward.Proofs.Collect.claim"
 
-end Percolator.Reward.Proofs.StartEpoch
+end Percolator.Reward.Proofs.Collect

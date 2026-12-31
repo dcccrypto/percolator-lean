@@ -31,7 +31,6 @@ structure Checked (x : Query.Inputs (Fin 6)) (a : SettleRead) : Prop where
                endSlot := epEndSlot (x.acct Settle.epoch).data,
                rate := rewRate (x.acct Settle.config).data,
                minRate := rewMinRate (x.acct Settle.config).data,
-               rollover := rewRollover (x.acct Settle.config).data,
                pending := rewPending (x.acct Settle.config).data,
                epochId := epEpochId (x.acct Settle.epoch).data }
 
@@ -160,7 +159,6 @@ structure Priced (a : SettleRead) (slot : UInt64) (b : SettlePlan) : Prop where
   ended : a.endSlot.toNat ≤ slot.toNat
   paid : b.paid.toNat = a.pot.toNat * a.total.toNat / (a.total.toNat + a.virtBids.toNat)
   share : b.paid.toNat ≤ a.pot.toNat
-  rollover : b.rollover.toNat + b.paid.toNat = a.rollover.toNat + a.pot.toNat
   pending : b.pending.toNat = a.pending.toNat + b.paid.toNat
   rate : (nextRate a).eval = .ok b.rate
   sum : a.total.toNat + a.virtBids.toNat < 2 ^ 64
@@ -168,9 +166,8 @@ structure Priced (a : SettleRead) (slot : UInt64) (b : SettlePlan) : Prop where
 theorem priced {a : SettleRead} {slot : UInt64} {b : SettlePlan} (h : (settlePlan a slot).eval = .ok b) :
     Priced a slot b := by
   dsl_unpack settlePlan at h
-  obtain ⟨ended, bids, hBids, paid, hPaid, rest, ⟨least, rfl⟩, rollover, hRoll, pending, hPend, rate, hRate, rfl⟩ := h
+  obtain ⟨ended, bids, hBids, paid, hPaid, pending, hPend, rate, hRate, rfl⟩ := h
   have hB := add_ok hBids
-  have hR := add_ok hRoll
   have hP := add_ok hPend
   have zero : (0 : UInt64).toNat = 0 := rfl
   have share : paid.toNat = a.pot.toNat * a.total.toNat / (a.total.toNat + a.virtBids.toNat) := by
@@ -179,11 +176,11 @@ theorem priced {a : SettleRead} {slot : UInt64} {b : SettlePlan} (h : (settlePla
       cases hPaid
       rw [none, zero, Nat.mul_zero, Nat.zero_div]
     · rw [mulDiv_ok hPaid, hB.1]
-  have le := UInt64.le_iff_toNat_le.mp least
-  refine ⟨UInt64.le_iff_toNat_le.mp ended, share, le, ?_, hP.1, hRate, hB.2⟩
-  have r := hR.1
-  rw [UInt64.toNat_sub_of_le _ _ least] at r
-  dsimp only
-  omega
+  have le : paid.toNat ≤ a.pot.toNat := by
+    rw [share]
+    refine Nat.div_le_of_le_mul ?_
+    rw [Nat.mul_comm]
+    exact Nat.mul_le_mul_right _ (Nat.le_add_right ..)
+  exact ⟨UInt64.le_iff_toNat_le.mp ended, share, le, hP.1, hRate, hB.2⟩
 
 end Percolator.Reward.Proofs.SettleEpoch

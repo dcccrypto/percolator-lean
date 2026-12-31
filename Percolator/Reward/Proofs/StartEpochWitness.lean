@@ -4,7 +4,7 @@ import Percolator.Reward.Proofs.StartEpochWorks
 /-!
 # Percolator.Reward.Proofs.StartEpochWitness
 
-Op 1 `StartEpoch`: an epoch is opened from the rollover of a market that is gone.
+Op 1 `StartEpoch`: an epoch is opened from the money in the vault, for a market that is gone.
 -/
 set_option autoImplicit false
 
@@ -19,37 +19,38 @@ abbrev wConfig : Pubkey := ⟨10, 11, 12, 13⟩
 abbrev wEpoch : Pubkey := ⟨22, 21, 22, 23⟩
 abbrev wDex : Pubkey := ⟨30, 31, 32, 33⟩
 abbrev wMarket : Pubkey := ⟨40, 41, 42, 43⟩
-/-- The reward authority of `wConfig`: the address of `["rewm", wConfig]` at bump 253, the first off the curve. -/
+/-- The claim address of `wConfig`: the address of `["rewc", wConfig]` at bump 252, the first off the curve. -/
+abbrev wClaim : Pubkey :=
+  ⟨15722258745052873672, 12174127820822900895, 12467049713773204051, 9546153749358665583⟩
+/-- The vault authority of `wConfig`: the address of `["rewm", wConfig]` at bump 253, the first off the curve. -/
 abbrev wAuthority : Pubkey :=
   ⟨10653506233550282813, 9284902548692422460, 9200712524847378019, 12734492362015448453⟩
 abbrev wQuoteMint : Pubkey := ⟨60, 61, 62, 63⟩
-abbrev wDexVault : Pubkey := ⟨70, 71, 72, 73⟩
 abbrev wQuoteVault : Pubkey := ⟨80, 81, 82, 83⟩
 abbrev wCore : Pubkey := ⟨90, 91, 92, 93⟩
 
-/-- A reward with no epoch running and 500 rolled over: 100 slots, batches from 1, one token per quote. -/
-def configData : ByteArray :=
+/-- A reward with no epoch running: 100 slots, batches from 1, one token per quote, nothing owed. -/
+def wConfigData : ByteArray :=
   ⟨⟨u32ToLeBytes MAGIC_REWARD ++ [253, 0, 6, 6] ++ pubkeyToBytes wCore ++ pubkeyToBytes wDex ++
     pubkeyToBytes wMarket ++ pubkeyToBytes wQuoteMint ++ pubkeyToBytes wQuoteVault ++ List.replicate 128 0 ++
-    u64ToLeBytes 100 ++ u64ToLeBytes 1 ++ u64ToLeBytes 1000000 ++ u64ToLeBytes 0 ++ u64ToLeBytes 0 ++
-    u64ToLeBytes 500 ++ List.replicate 16 0 ++ u64ToLeBytes 1⟩⟩
+    u64ToLeBytes 100 ++ u64ToLeBytes 1 ++ u64ToLeBytes 1000000 ++ List.replicate 40 0 ++
+    u64ToLeBytes 1⟩⟩
 
-def vaultData : ByteArray :=
+/-- The vault holds 500. -/
+def wVaultData : ByteArray :=
   ⟨⟨pubkeyToBytes wQuoteMint ++ pubkeyToBytes wAuthority ++ u64ToLeBytes 500 ++ List.replicate 36 0 ++ [1] ++
     List.replicate 56 0⟩⟩
 
 /-- The market account is gone: the system owns it again. -/
 def chain : Chain :=
   WitnessAuto.mkChain 60
-    [⟨wConfig, wPid, 1000, configData, false⟩, ⟨wEpoch, wPid, 1000, ⟨⟨List.replicate 96 0⟩⟩, false⟩,
-     ⟨wDex, wCore, 1000, ByteArray.empty, false⟩, ⟨wMarket, Pubkey.zero, 0, ByteArray.empty, false⟩,
-     ⟨wAuthority, Pubkey.zero, 0, ByteArray.empty, false⟩, ⟨wQuoteMint, splTokenProgId, 1000, ByteArray.empty, false⟩,
-     ⟨wDexVault, splTokenProgId, 1000, ByteArray.empty, false⟩,
-     ⟨wQuoteVault, splTokenProgId, 1000, vaultData, false⟩]
+    [⟨wConfig, wPid, 1000, wConfigData, false⟩, ⟨wEpoch, wPid, 1000, ⟨⟨List.replicate 96 0⟩⟩, false⟩,
+     ⟨wMarket, Pubkey.zero, 0, ByteArray.empty, false⟩, ⟨wClaim, Pubkey.zero, 0, ByteArray.empty, false⟩,
+     ⟨wQuoteVault, splTokenProgId, 1000, wVaultData, false⟩]
 
 def metas : List TxAccMeta :=
-  [⟨wConfig, true⟩, ⟨wEpoch, true⟩, ⟨wDex, true⟩, ⟨wMarket, true⟩, ⟨wAuthority, false⟩, ⟨wQuoteMint, false⟩,
-    ⟨wDexVault, true⟩, ⟨wQuoteVault, true⟩, ⟨splTokenProgId, false⟩, ⟨wCore, false⟩]
+  [⟨wConfig, true⟩, ⟨wEpoch, true⟩, ⟨wMarket, false⟩, ⟨wClaim, false⟩, ⟨wQuoteVault, false⟩,
+    ⟨splTokenProgId, false⟩]
 
 def startIx : ByteArray := ⟨⟨[1]⟩⟩
 
@@ -62,16 +63,17 @@ def attempt : Call :=
     returns := fun _ _ => none, enough := by decide +kernel, fits, opcode := by decide +kernel
     policy := defaultCpiHandler_satisfies_cpiPolicyNested wPid, unlinked := unlinked_nil }
 
-/-- The epoch opens, with all of the rollover, no call, and the first epoch number. -/
-theorem opens : attempt.ok ∧ attempt.claim = 0 ∧ attempt.over ∧ attempt.pot = 500 ∧ attempt.virtBids = 500 := by
-  have run : Contract.succeeded (Percolator.Reward.Handlers.dispatch ACC_MEM_LO attempt.start) = true := by
-    decide +kernel
-  refine ⟨?_, by decide +kernel⟩
-  change ∃ post, Percolator.Reward.Handlers.dispatch ACC_MEM_LO attempt.start = .ok () post
-  cases result : Percolator.Reward.Handlers.dispatch ACC_MEM_LO attempt.start with
-  | ok u post => exact ⟨post, rfl⟩
-  | err e post =>
-    rw [result] at run
-    cases run
+/-- The epoch opens, with all that the vault holds, and the first epoch number. -/
+theorem opens : attempt.ok ∧ attempt.over ∧ attempt.total = 500 ∧ attempt.pot = 500 ∧ attempt.virtBids = 500 := by
+  have allowed : attempt.Allowed :=
+    { count := rfl, distinct := by unfold Attempt.Distinct; decide +kernel
+      writable := ⟨show metaIsWritable metas wConfig = true by decide +kernel,
+        show metaIsWritable metas wEpoch = true by decide +kernel⟩
+      signed := List.mem_singleton_self wEpoch, config := by unfold IsRecord; decide +kernel
+      blank := by unfold IsRecord; decide +kernel, accounts := by decide +kernel, vault := by decide +kernel
+      authority := ⟨252, by unfold CanonicalBump; decide +kernel⟩, pot := by decide +kernel
+      room := by decide +kernel }
+  refine ⟨works attempt allowed, ?_⟩
+  decide +kernel
 
 end Percolator.Reward.Proofs.StartEpoch

@@ -73,11 +73,12 @@ Shared words of the promises: [Accounts](Percolator/Core/Audit/Accounts.lean) 10
 * Only the program can sign for an address that it derives: nobody has a private key for it, and no other program
   passes it on as a signer ([`OnlyItSigns`](Percolator/OnlyItSigns.lean), used by the pages of Core and Governance;
   the pages of the other programs say what they ask).
-* No two rewards on the chain have the same authority address (that would be a SHA-256 collision). The promises about
-  the money of one reward ([History](Percolator/Reward/Audit/History.lean), `OwnAuthority`) assume it.
+* No two rewards on the chain have the same authority address, and no reward's authority address is another one's claim
+  address (either would be a SHA-256 collision). The promises about the money of one reward
+  ([History](Percolator/Reward/Audit/History.lean), `OwnAuthority`) assume it.
 * A call into Percolator Core that would succeed does succeed (`CoreAnswers`). The sentences that a call works with the
   real Core assume this: a pool's withdrawal ([InsuranceWithdraw](Percolator/Insurance/Audit/InsuranceWithdraw.lean)),
-  the reward's `StartEpoch` ([ClaimArrives](Percolator/Reward/Audit/ClaimArrives.lean)) and the cranks of both oracles
+  the reward's `Collect` ([ClaimArrives](Percolator/Reward/Audit/ClaimArrives.lean)) and the cranks of both oracles
   ([adapter](Percolator/Oracles/Audit/AdapterCrankProgram.lean), [EWMA](Percolator/Oracles/Audit/EwmaCrankProgram.lean)).
 * Only the owner of an account changes its data or takes lamports from it. So the promises of each program over a
   history assume that every other program leaves its accounts alone, also the other programs here: that Insurance,

@@ -60,7 +60,6 @@ open Setup LeanSVM.Verify.Query in
 @[inline] def setupRead : Query (Fin 10) 33 SetupRead := do
   check (← same (.field market Percolator.Rec.Market.dexOff) (.account dex)) RErr.mktMismatch
   check (← same (.field dex Percolator.Rec.Dex.quoteMintOff) (.account quoteMint)) RErr.mintMismatch
-  check (← same (.field market Percolator.Rec.Market.rewardRecipientOff) (.account authority)) RErr.recipientBad
   emptyVault quoteVault quoteMint
   emptyVault targetEscrow targetMint
   check ((← byte quoteMint 45) == 1) RErr.mintMismatch

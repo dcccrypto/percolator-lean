@@ -1,7 +1,7 @@
 import Percolator.Reward.Audit.Program
 import Percolator.Reward.Proofs.HistoryStep
 
-/-! # The reward program accepts only its five instructions -/
+/-! # The reward program accepts only its six instructions -/
 set_option autoImplicit false
 
 namespace Percolator.Reward.Proofs.Program

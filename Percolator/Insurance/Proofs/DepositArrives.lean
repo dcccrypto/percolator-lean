@@ -30,7 +30,7 @@ def goalOf : PoolKind → Goal
 theorem coreTakes (kind : PoolKind) {core dex market owner source mint vault token : Pubkey} {amount : UInt64}
     {c c' : Chain}
     (ran : CalleeRan core Percolator.Core.program ((goalOf kind).op :: u64ToLeBytes amount)
-      [(dex, true, false), (market, true, false), (owner, false, true), (source, true, false), (mint, false, false),
+      [(dex, false, false), (market, true, false), (owner, false, true), (source, true, false), (mint, false, false),
         (vault, true, false), (token, false, false)] c c') :
     Transferred c c' (Percolator.Rec.Dex.readBytes (c.acctOrEmpty dex).data).quoteMint source vault owner amount ∧
     mint = (Percolator.Rec.Dex.readBytes (c.acctOrEmpty dex).data).quoteMint ∧
@@ -44,7 +44,7 @@ theorem coreTakes (kind : PoolKind) {core dex market owner source mint vault tok
   obtain ⟨inner, linked, returns, signers, ix, post, policy, unlinked, data, -, bounds, run, rfl⟩ := ran
   obtain ⟨amountIs, long, byte⟩ := askedIs data
   let d : Percolator.Core.Audit.PayIn.Call (goalOf kind) :=
-    ⟨c, core, signers, ix, metasOf [(dex, true, false), (market, true, false), (owner, false, true),
+    ⟨c, core, signers, ix, metasOf [(dex, false, false), (market, true, false), (owner, false, true),
         (source, true, false), (mint, false, false), (vault, true, false), (token, false, false)],
       inner, linked, returns, (by decide : 7 ≤ 7), bounds, ⟨long, byte⟩, policy, unlinked⟩
   have entry : Percolator.Core.program ACC_MEM_LO d.start = .ok () post := run

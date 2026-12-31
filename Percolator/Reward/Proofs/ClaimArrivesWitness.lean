@@ -8,7 +8,7 @@ import Percolator.Core.Abi.Fixtures
 import Percolator.Core.Proofs.PotPayoutExample
 import Percolator.Reward.Proofs.ClaimArrives
 import Percolator.Reward.Proofs.StartEpochWitness
-import Percolator.Reward.Proofs.StartEpochWorks
+import Percolator.Reward.Proofs.CollectWorks
 
 /-!
 # Percolator.Reward.Proofs.ClaimArrivesWitness
@@ -23,33 +23,33 @@ namespace Percolator.Reward.Proofs.ClaimArrivesWitness
 
 open LeanSVM LeanSVM.Verify LeanSVM.Verify.ConstructiveChainAuto LeanSVM.Verify.HandlerContract
 open LeanSVM.Verify.HandlerCpiWriteback (acctOrEmpty_key)
-open Percolator Percolator.Reward Percolator.Reward.Audit.StartEpoch Percolator.Core.Abi
-open Percolator.Reward.Proofs.StartEpoch (wPid wConfig wEpoch wAuthority)
+open Percolator Percolator.Reward Percolator.Reward.Audit.Collect Percolator.Core.Abi
+open Percolator.Reward.Proofs.StartEpoch (wPid wConfig wEpoch wAuthority wClaim)
 open Percolator.Core.Audit.PotPayout (exampleDex)
 
 /-! ### The chain -/
 
-/-- A reward of the DEX and market of Core's example, with 500 rolled over. Its Core is that example's program. -/
+/-- A reward of the DEX and market of Core's example, with no epoch running. Its Core is that example's program. -/
 def configData : ByteArray :=
   ⟨⟨u32ToLeBytes MAGIC_REWARD ++ [253, 0, 6, 6] ++ pubkeyToBytes abiVaultPid ++ pubkeyToBytes abiDexKey ++
     pubkeyToBytes abiWMktKey ++ pubkeyToBytes abiWMintKey ++ pubkeyToBytes abiWDestKey ++ List.replicate 128 0 ++
     u64ToLeBytes 100 ++ u64ToLeBytes 1 ++ u64ToLeBytes 1000000 ++ u64ToLeBytes 0 ++ u64ToLeBytes 0 ++
-    u64ToLeBytes 500 ++ List.replicate 16 0 ++ u64ToLeBytes 1⟩⟩
+    List.replicate 24 0 ++ u64ToLeBytes 1⟩⟩
 
-/-- The market owes 500,000 to the reward authority. -/
+/-- The market owes 500,000 to the claim address. -/
 def market : ChainAcct :=
   ⟨abiWMktKey, abiVaultPid, 1, ⟨⟨[0x4D, 0x4B, 0x54, 0x50] ++ List.replicate 12 0 ++ pubkeyToBytes abiDexKey ++
-    List.replicate 32 0 ++ pubkeyToBytes wAuthority ++ List.replicate 288 0 ++ u64ToLeBytes 500000 ++
+    List.replicate 32 0 ++ pubkeyToBytes wClaim ++ List.replicate 288 0 ++ u64ToLeBytes 500000 ++
     List.replicate 16 0⟩⟩, false⟩
 
 def chain : Chain :=
   WitnessAuto.mkChain 60
     [⟨wConfig, wPid, 1000, configData, false⟩, ⟨wEpoch, wPid, 1000, ⟨⟨List.replicate 96 0⟩⟩, false⟩, exampleDex,
-     market, ⟨wAuthority, Pubkey.zero, 0, ByteArray.empty, false⟩, abiMintAcct, openVaultAcct,
+     market, ⟨wClaim, Pubkey.zero, 0, ByteArray.empty, false⟩, abiMintAcct, openVaultAcct,
      mkTokAcct abiWDestKey wAuthority 0]
 
 def claimAccounts : List (Pubkey × Bool × Bool) :=
-  [(abiDexKey, true, false), (abiWMktKey, true, false), (wAuthority, false, true), (abiWMintKey, false, false),
+  [(abiDexKey, false, false), (abiWMktKey, true, false), (wClaim, false, true), (abiWMintKey, false, false),
     (abiVaultKey, true, false), (abiWDestKey, true, false), (splTokenProgId, false, false)]
 
 def claimData : List UInt8 := IxOp.claimReward :: u64ToLeBytes 500000
@@ -59,7 +59,7 @@ def claimData : List UInt8 := IxOp.claimReward :: u64ToLeBytes 500000
 def coreCall : Percolator.Core.Audit.ClaimReward.Call where
   c := chain
   pid := abiVaultPid
-  sg := [wAuthority]
+  sg := [wClaim]
   ix := ⟨claimData.toArray⟩
   metas := metasOf claimAccounts
   cpi := defaultCpiHandler

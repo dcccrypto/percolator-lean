@@ -327,7 +327,7 @@ theorem init_fine (d : Call) (ok : d.ok) (inv : Inv d.pid d.c) (k : Pubkey) : Fi
   case neg => exact fine_same (only.2.1 k (by simpa using is))
   subst is
   have once := InitReward.setUpOnce d ok
-  have market := InitReward.marketPaysThisReward d ok
+  have market := InitReward.marketIsReal d ok
   have other : d.core.key ≠ d.pid := fun self =>
     (inv d.dex.key).1 (market.1.trans self) market.2.2.1
   obtain ⟨bump, canonical, bytes⟩ := InitReward.configRecords d ok

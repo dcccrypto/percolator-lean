@@ -78,7 +78,7 @@ theorem claim_money (d : Audit.ClaimQuote.Call) (ok : d.ok) (start : Before d.pi
       · exact absurd (held.noDelegate.symm.trans delegate) (by decide)
     rcases paid_by d ok some_ with signed | derived
     · exact absurd (key ▸ signed) (quiet auth isAuth)
-    refine start.alone was _ _ allowed.config ?_ isAuth
+    refine (start.alone was).1 _ _ allowed.config ?_ isAuth
     unfold IsAuthority
     rw [LeanSVM.Verify.DslPdaQuery.pdaMatchesBytes_eq_true_iff]
     have offCurve := ((LeanSVM.Verify.DslPdaQuery.pdaMatchesBytes_eq_true_iff ..).mp isAuth).2
@@ -205,8 +205,6 @@ theorem claim_money (d : Audit.ClaimQuote.Call) (ok : d.ok) (start : Before d.pi
     have vaultSame : (rewardAt d.committed d.config.key).quoteVault = d.vault.key := by
       rw [after, owes.1]
       exact vaultIs
-    have rolled : (rewardAt d.committed d.config.key).rollover = d.config.before.rollover := by
-      rw [after, owes.1]
     have pending : (rewardAt d.committed d.config.key).pendingClaims.toNat =
         d.config.before.pendingClaims.toNat - d.pay := by
       have small : (UInt64.ofNat d.pay).toNat = d.pay := by
@@ -219,7 +217,7 @@ theorem claim_money (d : Audit.ClaimQuote.Call) (ok : d.ok) (start : Before d.pi
       rw [after, owes.1]
       change (d.config.before.pendingClaims - UInt64.ofNat d.pay).toNat = _
       rw [UInt64.toNat_sub_of_le _ _ le, small]
-    rw [vaultSame, rolled, pending, activeSame]
+    rw [vaultSame, pending, activeSame]
     rw [vaultIs, before] at owed
     rw [before]
     have enough := allowed.owed.2

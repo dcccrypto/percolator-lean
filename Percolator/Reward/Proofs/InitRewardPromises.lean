@@ -35,14 +35,14 @@ theorem setUpOnce : SetUpOnce := by
   · exact ((saw d).writable 0).symm.trans (sat.writable rfl)
   · exact sat.owner.trans (saw d).program
 
-theorem marketPaysThisReward : MarketPaysThisReward := by
+theorem marketIsReal : MarketIsReal := by
   intro d ok
   obtain ⟨a, r⟩ := ran d ok
   have facts := checked r.read
   have dex := r.sat _ (List.mem_cons_of_mem _ (List.mem_cons_self ..))
   have market := r.sat _ (List.mem_cons_of_mem _ (List.mem_cons_of_mem _ (List.mem_cons_self ..)))
   refine ⟨dex.owner, size_of_exact d 2 (dex.exactSize _ rfl), ?magicDex, market.owner,
-    size_of_exact d 3 (market.exactSize _ rfl), ?magicMarket, ?uses, ?quote, ?recipient, _, canonical d r.address⟩
+    size_of_exact d 3 (market.exactSize _ rfl), ?magicMarket, ?uses, ?quote, _, canonical d r.address⟩
   case magicDex =>
     have word : byteArrayReadU32 (d.inputs.acct 2).data 0 = MAGIC_DEX := dex.tag 0 MAGIC_DEX rfl
     exact word.trans (show MAGIC_DEX = Percolator.Rec.Dex.marker by decide)
@@ -51,7 +51,6 @@ theorem marketPaysThisReward : MarketPaysThisReward := by
     exact word.trans (show MAGIC_MARKET = Percolator.Rec.Market.marker by decide)
   case uses => exact facts.usesDex.symm
   case quote => exact facts.quote.symm
-  case recipient => exact facts.recipient.symm
 
 /-- What `setupCheck` asks of what was read. -/
 structure Priced (a : SetupRead) : Prop where
@@ -288,8 +287,7 @@ theorem read_ok {d : Call} (R : Ready d) : setupRead.eval d.inputs = .ok (readOf
   obtain ⟨tLive, -, -, tMint, tOwner, tAmount, tDelegate, tState, tClose, tNative⟩ := R.vaults.2.2
   svm_query_ok [setupRead, emptyVault, LeanSVM.Verify.DslPubkeyQuery.readKey,
     LeanSVM.Verify.DslPubkeyQuery.pubkeyField]
-  exact ⟨decide_eq_true R.market.2.2.2.1, decide_eq_true R.dex.2.2.2,
-    decide_eq_true R.market.2.2.2.2, ⟨lamports_ok qLive, decide_eq_true qMint, decide_eq_true qOwner,
+  exact ⟨decide_eq_true R.market.2.2.2, decide_eq_true R.dex.2.2.2, ⟨lamports_ok qLive, decide_eq_true qMint, decide_eq_true qOwner,
     qAmount, qDelegate,
     qState, qClose, qNative⟩, ⟨lamports_ok tLive, decide_eq_true tMint, decide_eq_true tOwner, tAmount, tDelegate,
     tState,
@@ -443,7 +441,7 @@ theorem setUpWorks : SetUpWorks := by
     ⟨R.usual.1, R.usual.2.1, sat, _, (), read, computed⟩ ⟨trivial, trivial, trivial, trivial⟩ address
 
 theorem promises : Promises :=
-  ⟨setUpOnce, marketPaysThisReward, vaultsAreEmpty, mintsAreUsable, numbersInRange, configRecords, nothingElseChanges,
+  ⟨setUpOnce, marketIsReal, vaultsAreEmpty, mintsAreUsable, numbersInRange, configRecords, nothingElseChanges,
     nothingLeftOut, setUpWorks⟩
 
 end Percolator.Reward.Proofs.InitReward

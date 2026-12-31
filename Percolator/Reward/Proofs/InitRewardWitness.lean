@@ -72,7 +72,7 @@ theorem ready : Ready (attempt [wConfig] (Or.inl rfl)) := by
       config := ⟨List.mem_singleton.mpr rfl, by change metaIsWritable metas wConfig = true; decide +kernel,
         by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel⟩
       dex := ⟨by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel⟩
-      market := ⟨by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel⟩
+      market := ⟨by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel⟩
       authority := ⟨253, by unfold CanonicalBump; decide +kernel⟩
       vaults := ⟨by decide +kernel, ?_, ?_⟩
       mints := ?_

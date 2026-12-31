@@ -11,8 +11,9 @@ set_option autoImplicit false
 namespace Percolator.Reward.Audit.Program
 open LeanSVM LeanSVM.Verify
 
-/-- The first bytes the program accepts today: `InitReward`, `StartEpoch`, `SubmitBid`, `SettleEpoch`, `ClaimQuote`. -/
-def opcodes : List UInt8 := [0, 1, 2, 3, 4]
+/-- The first bytes the program accepts today: `InitReward`, `StartEpoch`, `SubmitBid`, `SettleEpoch`, `ClaimQuote`,
+    `Collect`. -/
+def opcodes : List UInt8 := [0, 1, 2, 3, 4, 5]
 
 /-- A call that succeeds has instruction data, and its first byte is in the list. So an empty instruction and any
 other first byte are refused, whatever the accounts and the signers are. -/

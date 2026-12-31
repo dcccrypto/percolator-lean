@@ -6,7 +6,7 @@ import Percolator.Reward.Proofs.HistoryRest
 
 No instruction hands the program an account that looks like one of its records (`Blank`). For an instruction of another
 program this is a rule of the runtime; for the program's own instructions it follows from what they change, and for
-`StartEpoch`, which calls the core, from the rule that a called program hands over blank accounts only.
+`Collect`, which calls the core, from the rule that a called program hands over blank accounts only.
 -/
 set_option autoImplicit false
 
@@ -152,38 +152,27 @@ theorem claim_blank (d : Audit.ClaimQuote.Call) (ok : d.ok) : Blank d.pid d.c d.
   simp only [List.mem_cons, List.not_mem_nil, or_false] at h
   exact h.elim isVault isToken
 
-theorem start_blank (d : Audit.StartEpoch.Call) (ok : d.ok) (inv : Inv d.pid d.c) :
-    Blank d.pid d.c d.committed := fun k before own => by
+theorem start_blank (d : Audit.StartEpoch.Call) (ok : d.ok) : Blank d.pid d.c d.committed := fun k before own => by
   have allowed := StartEpoch.onlyIf.1 d ok
-  have other : d.core.key ≠ d.pid := by
-    rw [allowed.accounts.1]
-    exact ((inv d.config.key).2 ⟨allowed.config.1.2.1, allowed.config.1.2.2⟩).core
   have isConfig : k ≠ d.config.key := fun h => before (h ▸ allowed.config.1.2.1)
   have isEpoch : k ≠ d.epoch.key := fun h => before (h ▸ allowed.blank.2.1)
-  obtain ⟨x, a, b, r⟩ := StartEpoch.ran d ok
-  have routed : RanCalling startEpochEntry d.c d.metas d.sg d.ix d.pid d.committed d.calls := by
-    obtain ⟨st, post, same, stack, now, time, none, caller, privileges, lens, rent, policy, unlinked, run, after,
-      recorded⟩ := d.ran ok
-    rw [StartEpoch.dispatch_eq d.fits same d.opcode.1 d.opcode.2] at run
-    exact ⟨st, post, same, stack, now, time, none, caller, privileges, lens, rent, policy, unlinked, run, after,
-      recorded⟩
-  obtain ⟨-, inner⟩ := RanCalling.exactly d.fits routed (by decide)
-  have called : RanCalling StartEpoch.startEntry d.c d.metas d.sg d.ix d.pid d.committed d.calls := by
-    rw [← show handleStartEpoch = StartEpoch.startEntry from funext StartEpoch.handle_eq]
-    exact inner
-  obtain ⟨count, v, new, -, -, kept⟩ := Handler.ran_signed_ours (fun _ => startEpoch) (fun _ => StartEpoch.start_safe _)
-    (fun _ => StartEpoch.start_bounded _) StartEpoch.claim_sized (unsigned := fun _ _ _ => rfl) d.fits called
+  refine blank_of_owner before (congrArg ChainAcct.owner ((StartEpoch.nothingElseChanges d ok).2.2.2.2.1 k ?_)) own
+  simp only [List.mem_cons, List.not_mem_nil, or_false, not_or]
+  exact ⟨isConfig, isEpoch⟩
+
+theorem collect_blank (d : Audit.Collect.Call) (ok : d.ok) (inv : Inv d.pid d.c) :
+    Blank d.pid d.c d.committed := fun k before own => by
+  have allowed := Collect.onlyIf.1 d ok
+  have other : d.core.key ≠ d.pid := by
+    rw [allowed.accounts.1]
+    exact ((inv d.config.key).2 ⟨allowed.config.2.1, allowed.config.2.2⟩).core
+  obtain ⟨x, a, b, r⟩ := Collect.ran d ok
+  obtain ⟨count, v, new, -, -, kept⟩ := Handler.ran_signed_ours (fun _ now => (collect now).toVerifiedHandlerN) (fun _ => Collect.safe _)
+    (fun _ => Collect.bounded _) Collect.claim_sized (unsigned := fun _ _ _ => rfl) d.fits (collect_ran d ok)
   have inputs := r.isInputs count
-  have program : x.key claimCall.progSlot = d.core.key := r.named.core
+  have program : x.key collectCall.progSlot = d.core.key := r.named.core
   obtain ⟨c₁, wrote, -, zero⟩ := kept (inputs ▸ program.symm ▸ other)
-  have same : c₁.acctOrEmpty k = d.c.acctOrEmpty k := wrote.others k fun listed => by
-    obtain ⟨p, member, is⟩ := List.mem_map.mp listed
-    obtain ⟨i, rfl⟩ := (List.mem_ofFn ..).mp member
-    rw [← inputs] at is
-    revert is
-    match i with
-    | 0 => exact fun h => isConfig (h.symm.trans r.named.config)
-    | 1 => exact fun h => isEpoch (h.symm.trans r.named.epoch)
+  have same : c₁.acctOrEmpty k = d.c.acctOrEmpty k := wrote.others k fun listed => by simp at listed
   refine marker_zero fun i inside small => ?_
   have byte := zero k (same.symm ▸ before) own i inside small
   unfold byteArrayRead

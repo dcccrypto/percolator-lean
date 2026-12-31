@@ -1,10 +1,11 @@
+import LeanSVM.Verify.MemBytesCore
 import Percolator.Reward.Proofs.StartEpochRun
 import Percolator.Reward.Proofs.SubmitBidWrites
 
 /-!
 # Percolator.Reward.Proofs.StartEpochPromises
 
-Op 1 `StartEpoch`: proofs of the promises in `Audit/StartEpoch.lean`.
+Op 1 `StartEpoch`: proofs of the promises in `Audit/StartEpoch.lean`, but that an allowed one succeeds.
 -/
 set_option autoImplicit false
 
@@ -17,78 +18,65 @@ open LeanSVM.Verify.HandlerContract LeanSVM.Verify.HandlerContract.Contract
 open LeanSVM.Verify.ConstructiveChainAuto LeanSVM.Verify.HandlerCpiWriteback
 open Percolator Percolator.Reward Percolator.Reward.Handlers Percolator.Reward.Records
 open Percolator.Reward.Audit.StartEpoch
+open Percolator.Reward.Proofs.Market (Live)
 open Percolator.Reward.Proofs.SubmitBid (patched afterWrites_eq patched_size byte_patched_outside word_patched)
 
-variable {d : Call} {x : Query.Inputs (Fin 10)} {a : StartRead} {b : StartPlan}
+variable {d : Call} {a : StartRead} {b : StartPlan}
 
-theorem Ran.data (r : Ran d x a b) (i : Fin 10) : (x.acct i).data = (d.c.acctOrEmpty (x.key i)).data :=
-  congrArg ChainAcct.data (r.saw.acct i)
-
-theorem Ran.small (r : Ran d x a b) (i : Fin 10) : (d.c.acctOrEmpty (x.key i)).data.size < 2 ^ 64 :=
-  d.key_eq r.saw i ▸ d.small i
-
-theorem Ran.configSat (r : Ran d x a b) : AccountSpec.Sat x Start.config ((startEpoch 0).specs[0]'(by decide)).2 :=
-  r.sat ((startEpoch 0).specs[0]'(by decide)) (List.getElem_mem (by
-    show _ < (startEpoch 0).specs.length
-    decide))
-
-theorem Ran.epochSat (r : Ran d x a b) : AccountSpec.Sat x Start.epoch ((startEpoch 0).specs[1]'(by decide)).2 :=
-  r.sat ((startEpoch 0).specs[1]'(by decide)) (List.getElem_mem (by
-    show _ < (startEpoch 0).specs.length
-    decide))
-
-theorem Ran.vaultSat (r : Ran d x a b) :
-    AccountSpec.Sat x Start.quoteVault ((startEpoch 0).specs[2]'(by decide)).2 :=
-  r.sat ((startEpoch 0).specs[2]'(by decide)) (List.getElem_mem (by
-    show _ < (startEpoch 0).specs.length
-    decide))
-
-theorem Ran.marketData (r : Ran d x a b) : (x.acct Start.market).data = d.marketData := by
-  rw [r.data, r.named.market]
+theorem configData (d : Call) : (d.inputs.acct Start.config).data = d.cfgData d.c := by
+  rw [acct_eq]
   rfl
 
-theorem Ran.configData (r : Ran d x a b) : (x.acct Start.config).data = d.cfgData d.c := by
-  rw [r.data, r.named.config]
+theorem marketData (d : Call) : (d.inputs.acct Start.market).data = d.marketData := by
+  rw [acct_eq]
   rfl
 
-theorem Ran.live (r : Ran d x a b) : Live x ↔ d.live := by
-  have owner : (x.acct Start.market).owner = (d.c.acctOrEmpty d.market.key).owner := by
-    rw [r.saw.acct, r.named.market]
-  unfold Live Call.live
-  rw [owner, r.named.core, r.marketData, r.named.dex, r.named.authority, r.configData]
-  exact Iff.rfl
+theorem vaultData (d : Call) : (d.inputs.acct Start.quoteVault).data = d.vaultData := by
+  rw [acct_eq]
+  rfl
 
-theorem Ran.claim (r : Ran d x a b) : a.claim = d.claim := by
-  unfold Call.claim
-  rw [r.read.claim, r.marketData]
-  by_cases live : d.live
-  · rw [ite_eq_left (r.live.mpr live), ite_eq_left live]
+theorem epochData (d : Call) : (d.inputs.acct Start.epoch).data = d.epochData d.c := by
+  rw [acct_eq]
+  rfl
+
+theorem live_iff (d : Call) : Live Start.config Start.market Start.authority d.inputs ↔ d.live := by
+  have owner : (d.inputs.acct Start.market).owner = d.market.old.owner := by
+    rw [acct_eq]
     rfl
-  · rw [ite_eq_right (fun h => live (r.live.mp h)), ite_eq_right live]
-
-theorem Ran.over (r : Ran d x a b) : a.over = true ↔ d.over := by
-  unfold Call.over
-  rw [r.read.over, r.marketData, r.live]
+  unfold Live Call.live
+  rw [owner, marketData, configData]
   exact Iff.rfl
 
-theorem Ran.total (r : Ran d x a b) : a.rollover.toNat + a.claim.toNat = d.total := by
-  unfold Call.total
-  rw [r.read.rollover, r.claim, r.configData]
+theorem Ran.over (r : Ran d a b) : a.over = true ↔ d.over := by
+  unfold Call.over
+  rw [r.read.over, marketData, live_iff]
+  exact Iff.rfl
+
+theorem Ran.minBatch (r : Ran d a b) : a.minBatch = rewMinBatch (d.cfgData d.c) := by
+  rw [r.read.minBatch, configData]
+
+theorem Ran.rate (r : Ran d a b) : a.rate = rewRate (d.cfgData d.c) := by
+  rw [r.read.rate, configData]
+
+theorem Ran.held (r : Ran d a b) : a.held.toNat = d.quoteVault.old.splAmount.toNat := by
+  rw [r.read.held, vaultData]
   rfl
 
-theorem Ran.minBatch (r : Ran d x a b) : a.minBatch = rewMinBatch (d.cfgData d.c) := by
-  rw [r.read.minBatch, r.configData]
+theorem Ran.pending (r : Ran d a b) : a.pending.toNat = d.config.before.pendingClaims.toNat := by
+  rw [r.read.pending, configData]
+  rfl
 
-theorem Ran.rate (r : Ran d x a b) : a.rate = rewRate (d.cfgData d.c) := by
-  rw [r.read.rate, r.configData]
+theorem Ran.total (r : Ran d a b) : a.held.toNat - a.pending.toNat = d.total := by
+  unfold Call.total
+  rw [r.held, r.pending]
 
-theorem Ran.dry (r : Ran d x a b) : (a.over = true ∧ (a.rollover.toNat + a.claim.toNat < a.minBatch.toNat ∨
-    a.rollover.toNat + a.claim.toNat = 1)) ↔ d.dust := by
+theorem Ran.dry (r : Ran d a b) : (a.over = true ∧ (a.held.toNat - a.pending.toNat < a.minBatch.toNat ∨
+    a.held.toNat - a.pending.toNat = 1)) ↔ d.dust := by
   unfold Call.dust
   rw [r.over, r.total, r.minBatch]
   exact Iff.rfl
 
-theorem Ran.pot (r : Ran d x a b) : b.pot.toNat = d.pot := by
+theorem Ran.pot (r : Ran d a b) : b.pot.toNat = d.pot := by
   have dry := r.dry
   rw [r.total] at dry
   rw [r.priced.pot, r.total, r.rate]
@@ -96,13 +84,33 @@ theorem Ran.pot (r : Ran d x a b) : b.pot.toNat = d.pot := by
   simp only [dry]
   rfl
 
-theorem Ran.virtBids (r : Ran d x a b) : b.virtBids.toNat = d.virtBids := by
+theorem Ran.virtBids (r : Ran d a b) : b.virtBids.toNat = d.virtBids := by
   have dry := r.dry
   rw [r.total] at dry
   rw [r.priced.virt, r.total, r.pot, r.rate]
   unfold Call.virtBids
   simp only [dry]
   rfl
+
+theorem Ran.configSat (r : Ran d a b) : AccountSpec.Sat d.inputs Start.config
+    ((startEpoch (startAuthority.gate.signer d.inputs) d.c.slot).specs[0]'(Nat.zero_lt_succ _)).2 :=
+  r.sat _ (List.mem_cons_self ..)
+
+theorem Ran.epochSat (r : Ran d a b) : AccountSpec.Sat d.inputs Start.epoch
+    ((startEpoch (startAuthority.gate.signer d.inputs) d.c.slot).specs[1]'(Nat.succ_lt_succ (Nat.zero_lt_succ _))).2 :=
+  r.sat _ (List.mem_cons_of_mem _ (List.mem_cons_self ..))
+
+theorem Ran.vaultSat (r : Ran d a b) : AccountSpec.Sat d.inputs Start.quoteVault
+    ((startEpoch (startAuthority.gate.signer d.inputs) d.c.slot).specs[2]'(Nat.succ_lt_succ (Nat.succ_lt_succ (Nat.zero_lt_succ _)))).2 :=
+  r.sat _ (List.mem_cons_of_mem _ (List.mem_cons_of_mem _ (List.mem_cons_self ..)))
+
+theorem sized (d : Call) (i : Fin 6) (k : Pubkey) (named : d.inputs.key i = k) (n : UInt64)
+    (exact_ : UInt64.ofNat (d.inputs.acct i).data.size = n) : (d.c.acctOrEmpty k).data.size = n.toNat := by
+  rw [← named, ← acct_eq]
+  exact (ofNat_eq_iff (small d i)).mp exact_
+
+theorem apart_keys (r : Ran d a b) : d.epoch.key ≠ d.config.key :=
+  (d.apart_of_distinct r.count r.distinct (i := 0) (j := 1) (by decide)).symm
 
 /-- What a successful run says about the accounts it was given. -/
 theorem accountsChecked (d : Call) (ok : d.ok) :
@@ -111,175 +119,86 @@ theorem accountsChecked (d : Call) (ok : d.ok) :
   rewActiveQuote cfg = 0 ∧ d.epoch.key ≠ d.config.key ∧
   (d.c.acctOrEmpty d.epoch.key).owner = d.pid ∧ (d.epochData d.c).size = Rec.Epoch.size.toNat ∧
   epMagic (d.epochData d.c) = 0 ∧
-  d.core.key = rewPercProg cfg ∧ d.dex.key = rewDex cfg ∧ d.market.key = rewMarket cfg ∧
-  d.quoteMint.key = rewQuoteMint cfg ∧ d.quoteVault.key = rewQuoteVault cfg ∧ d.token.key = splTokenProgId ∧
-  (d.c.acctOrEmpty d.quoteVault.key).owner = splTokenProgId ∧
-  (d.c.acctOrEmpty d.quoteVault.key).splOwner = d.authority.key ∧ d.dexVault.key ≠ rewTargetEscrow cfg := by
-  obtain ⟨x, a, b, r⟩ := ran d ok
-  obtain ⟨_, _, _, owner, _⟩ := r.saw.account r.configSat rfl
-  obtain ⟨_, _, _, epochOwner, _⟩ := r.saw.account r.epochSat rfl
-  have cfg : (x.acct Start.config).owner = d.pid := by simpa using (r.configSat.owner).trans r.saw.program
-  have epoch : (x.acct Start.epoch).owner = d.pid := by simpa using (r.epochSat.owner).trans r.saw.program
-  have vault : (x.acct Start.quoteVault).owner = x.key Start.token := r.vaultSat.owner
-  have size := fun (i : Fin 10) (k : Pubkey) (named : x.key i = k) (n : UInt64)
-      (exact_ : UInt64.ofNat (x.acct i).data.size = n) => show (d.c.acctOrEmpty k).data.size = n.toNat by
-    rw [r.data] at exact_
-    rw [← named]
-    exact (ofNat_eq_iff (r.small i)).mp exact_
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-  · rw [← r.named.config, ← r.saw.acct]
+  d.market.key = rewMarket cfg ∧ d.quoteVault.key = rewQuoteVault cfg ∧ d.token.key = splTokenProgId ∧
+  (d.c.acctOrEmpty d.quoteVault.key).owner = splTokenProgId := by
+  obtain ⟨a, b, r⟩ := ran d ok
+  have cfg : (d.inputs.acct Start.config).owner = d.pid := by
+    simpa using (r.configSat.owner).trans (saw d).program
+  have epoch : (d.inputs.acct Start.epoch).owner = d.pid := by
+    simpa using (r.epochSat.owner).trans (saw d).program
+  have vault : (d.inputs.acct Start.quoteVault).owner = d.inputs.key Start.token := r.vaultSat.owner
+  refine ⟨?_, ?_, ?_, ?_, apart_keys r, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  · rw [show d.config.key = d.inputs.key Start.config from (key_eq d 0).symm, ← acct_eq]
     exact cfg
-  · exact size _ _ r.named.config Rec.Reward.size (r.configSat.exactSize _ rfl)
-  · rw [← r.configData]
+  · exact sized d _ _ (key_eq d 0) Rec.Reward.size (r.configSat.exactSize _ rfl)
+  · rw [← configData]
     exact r.configSat.tag _ _ rfl
-  · rw [← r.configData]
+  · rw [← configData]
     exact r.read.active
-  · rw [← r.named.epoch, ← r.named.config]
-    exact r.apart.symm
-  · rw [← r.named.epoch, ← r.saw.acct]
+  · rw [show d.epoch.key = d.inputs.key Start.epoch from (key_eq d 1).symm, ← acct_eq]
     exact epoch
-  · exact size _ _ r.named.epoch Rec.Epoch.size (r.epochSat.exactSize _ rfl)
-  · unfold Call.epochData
-    rw [← r.named.epoch, ← r.data]
+  · exact sized d _ _ (key_eq d 1) Rec.Epoch.size (r.epochSat.exactSize _ rfl)
+  · rw [← epochData]
     exact r.epochSat.tag _ _ rfl
-  · rw [← r.named.core, ← r.configData]
-    exact r.read.core
-  · rw [← r.named.dex, ← r.configData]
-    exact r.read.dex
-  · rw [← r.named.market, ← r.configData]
+  · rw [← configData, show d.market.key = d.inputs.key Start.market from (key_eq d 2).symm]
     exact r.read.market
-  · rw [← r.named.quoteMint, ← r.configData]
-    exact r.read.quoteMint
-  · rw [← r.named.quoteVault, ← r.configData]
+  · rw [← configData, show d.quoteVault.key = d.inputs.key Start.quoteVault from (key_eq d 4).symm]
     exact r.read.quoteVault
-  · rw [← r.named.token]
+  · rw [show d.token.key = d.inputs.key Start.token from (key_eq d 5).symm]
     exact r.read.token
-  · rw [← r.named.quoteVault, ← r.saw.acct, vault]
+  · rw [show d.quoteVault.key = d.inputs.key Start.quoteVault from (key_eq d 4).symm, ← acct_eq, vault]
     exact r.read.token
-  · rw [← r.named.quoteVault, ← r.named.authority]
-    unfold ChainAcct.splOwner
-    rw [← r.data]
-    exact r.read.vaultOwner
-  · rw [← r.named.dexVault, ← r.configData]
-    exact r.read.notEscrow
 
-theorem claimsWhatAccrued : ClaimsWhatAccrued := by
-  intro d ok
-  obtain ⟨x, a, b, r⟩ := ran d ok
-  have called := r.called
-  rw [r.claim] at called
-  split
-  · next none =>
-    simp only [none, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte, Handler.Called] at called
-    exact called
-  · next some_ =>
-    have some' : (d.claim != 0) = true := bne_iff_ne.mpr some_
-    simp only [some', ↓reduceIte, Handler.Called] at called
-    obtain ⟨made, is, shape⟩ := called
-    refine ⟨made, is, ?_⟩
-    have program : x.key claimCall.progSlot = d.core.key := r.named.core
-    have entries : Handler.calledWith x claimCall a d.c.slot b =
-        [(d.dex.key, true, false), (d.market.key, true, false), (d.authority.key, false, true),
-          (d.quoteMint.key, false, false), (d.dexVault.key, true, false), (d.quoteVault.key, true, false),
-          (d.token.key, false, false)] := by
-      rw [← r.named.dex, ← r.named.market, ← r.named.authority, ← r.named.quoteMint, ← r.named.dexVault,
-        ← r.named.quoteVault, ← r.named.token]
-      rfl
-    have data : (claimCall.data a d.c.slot b).toBytes = IxOp.claimReward :: u64ToLeBytes d.claim := by
-      rw [← r.claim]
-      rfl
-    rw [program, entries, data] at shape
-    exact shape
-
-/-- Bytes of the config that `StartEpoch` may change: the current epoch, its number, its pot and the rollover. -/
-def cfgBytes (i : Nat) : Prop :=
-  (Rec.Reward.activeEpochAccOff.toNat ≤ i ∧ i < Rec.Reward.activeEpochAccOff.toNat + 32) ∨
-  (Rec.Reward.activeEpochIdOff.toNat ≤ i ∧ i < Rec.Reward.rolloverOff.toNat + 8 ∧
-    ¬ (Rec.Reward.pendingClaimsOff.toNat ≤ i ∧ i < Rec.Reward.pendingClaimsOff.toNat + 8))
+/-- Bytes of the config that `StartEpoch` may change: the current epoch, its number and its pot. -/
+def cfgBytes (i : Nat) : Prop := (264 ≤ i ∧ i < 296) ∨ (320 ≤ i ∧ i < 336)
 
 def configWords (a : StartRead) (b : StartPlan) : Contract.Words :=
   [(264, a.epochKey.w0), (272, a.epochKey.w1), (280, a.epochKey.w2), (288, a.epochKey.w3), (320, b.epochId),
-    (328, b.pot), (336, b.rest)]
+    (328, b.pot)]
 
 def epochWords (a : StartRead) (slot : UInt64) (b : StartPlan) : Contract.Words :=
   [(0, MAGIC_EPOCH.toUInt64), (8, a.configKey.w0), (16, a.configKey.w1), (24, a.configKey.w2),
     (32, a.configKey.w3), (40, b.epochId), (48, b.pot), (56, b.virtBids), (64, 0), (72, 0), (80, slot),
     (88, b.endSlot)]
 
-theorem Ran.injective (r : Ran d x a b) : Function.Injective x.key := by
-  have apart := List.pairwise_iff_getElem.mp r.distinct
-  intro i j same
-  rcases Nat.lt_trichotomy i.val j.val with less | equal | more
-  · exact (apart i.val j.val (by simp) (by simp) less (by
-      rw [List.getElem_ofFn, List.getElem_ofFn]
-      exact same)).elim
-  · exact Fin.ext equal
-  · exact (apart j.val i.val (by simp) (by simp) more (by
-      rw [List.getElem_ofFn, List.getElem_ofFn]
-      exact same.symm)).elim
-
-/-- The keys that the call may write. -/
-theorem passed_eq (x : Query.Inputs (Fin 10)) (a : StartRead) (slot : UInt64) (b : StartPlan) :
-    Handler.passedTo x (if a.claim != 0 then some claimCall else none) a slot b =
-      if a.claim != 0 then [x.key Start.dex, x.key Start.market, x.key Start.dexVault, x.key Start.quoteVault]
-      else [] := by
-  split
-  · rfl
-  · rfl
-
 /-- A written record of the program: the same account, with the words in its data. -/
-theorem Ran.written (r : Ran d x a b) {i : Fin 10} {spec : AccountSpec (Fin 10)} (sat : spec.Sat x i)
+theorem Ran.written (r : Ran d a b) {i : Fin 6} {spec : AccountSpec (Fin 6)} (sat : spec.Sat d.inputs i)
     (program : spec.owner = .program) {words : Contract.Words}
-    (listed : (x.key i, words) ∈ [(x.key Start.config, (startConfigWrites a b).words),
-      (x.key Start.epoch, (startEpochWrites a d.c.slot b).words)])
-    (notCalled : i ∉ [Start.dex, Start.market, Start.dexVault, Start.quoteVault]) :
-    ∃ old, d.c.accts (x.key i) = some old ∧ d.c.acctOrEmpty (x.key i) = old ∧
-      d.committed.accts (x.key i) = some { old with data := patched old.data words } := by
-  obtain ⟨old, found, same, _, _⟩ := r.saw.account sat program
-  have free : x.key i ∉ Handler.passedTo x (if a.claim != 0 then some claimCall else none) a d.c.slot b := by
-    rw [passed_eq]
-    split
-    · intro listed_
-      apply notCalled
-      simp only [List.mem_cons, List.not_mem_nil, or_false] at listed_ ⊢
-      exact listed_.imp (fun h => r.injective h) (Or.imp (fun h => r.injective h)
-        (Or.imp (fun h => r.injective h) (fun h => r.injective h)))
-    · exact List.not_mem_nil
-  have after := r.wrote.written _ listed free old found
+    (listed : (d.inputs.key i, words) ∈ [(d.config.key, (startConfigWrites a b).words),
+      (d.epoch.key, (startEpochWrites a d.c.slot b).words)]) :
+    ∃ old, d.c.accts (d.inputs.key i) = some old ∧ d.c.acctOrEmpty (d.inputs.key i) = old ∧
+      d.committed.accts (d.inputs.key i) = some { old with data := patched old.data words } := by
+  obtain ⟨old, found, same, _, _⟩ := (saw d).account sat program
+  have after := r.wrote.written _ listed old found
   rw [afterWrites_eq] at after
-  exact ⟨old, found, (r.saw.acct i).symm.trans same, after⟩
+  exact ⟨old, found, ((saw d).acct i).symm.trans same, after⟩
 
-theorem Ran.configAfter (r : Ran d x a b) :
+theorem Ran.configAfter (r : Ran d a b) :
     d.cfgData d.committed = patched (d.cfgData d.c) (configWords a b) ∧ (d.cfgData d.c).size = 368 := by
   have words : (startConfigWrites a b).words = configWords a b := rfl
   obtain ⟨old, _, before, after⟩ := r.written r.configSat rfl
     (by
-      rw [words]
-      exact List.mem_cons_self ..) (by decide)
-  rw [r.named.config] at before after
+      rw [words, show d.inputs.key Start.config = d.config.key from key_eq d 0]
+      exact List.mem_cons_self ..)
+  rw [show d.inputs.key Start.config = d.config.key from key_eq d 0] at before after
   have now : d.cfgData d.committed = patched old.data (configWords a b) := by
     unfold Call.cfgData Chain.acctOrEmpty
     rw [after]
   refine ⟨by rw [now, ← before]; rfl, ?_⟩
-  have exact_ := r.configSat.exactSize Rec.Reward.size rfl
-  rw [r.configData] at exact_
-  exact (ofNat_eq_iff (by
-    rw [← r.configData, r.data]
-    exact r.small Start.config)).mp exact_
+  exact sized d _ _ (key_eq d 0) Rec.Reward.size (r.configSat.exactSize _ rfl)
 
-theorem Ran.epochAfter (r : Ran d x a b) : ∃ old : ByteArray, old.size = 96 ∧
+theorem Ran.epochAfter (r : Ran d a b) : ∃ old : ByteArray, old.size = 96 ∧
     d.epochData d.committed = patched old (epochWords a d.c.slot b) := by
   have words : (startEpochWrites a d.c.slot b).words = epochWords a d.c.slot b := rfl
   obtain ⟨old, _, before, after⟩ := r.written r.epochSat rfl
     (by
-      rw [words]
-      exact List.mem_cons_of_mem _ (List.mem_cons_self ..)) (by decide)
-  have exact_ := r.epochSat.exactSize Rec.Epoch.size rfl
-  rw [r.data] at exact_
-  rw [r.named.epoch] at before after exact_
+      rw [words, show d.inputs.key Start.epoch = d.epoch.key from key_eq d 1]
+      exact List.mem_cons_of_mem _ (List.mem_cons_self ..))
+  have size := sized d _ _ (key_eq d 1) Rec.Epoch.size (r.epochSat.exactSize _ rfl)
+  rw [show d.inputs.key Start.epoch = d.epoch.key from key_eq d 1] at before after
   refine ⟨old.data, ?_, ?_⟩
   · rw [← before]
-    exact (ofNat_eq_iff (r.named.epoch ▸ r.small Start.epoch)).mp exact_
+    exact size
   · unfold Call.epochData Chain.acctOrEmpty
     rw [after]
 
@@ -288,9 +207,9 @@ theorem config_word (data : ByteArray) (size : data.size = 368) (a : StartRead) 
   refine word_patched data _ ?_ fun word listed => ?_
   · simp only [configWords, List.pairwise_cons, List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp,
       forall_eq, UInt64.toNat_ofNat]
-    exact ⟨by decide, by decide, by decide, by decide, by decide, by decide, fun _ h => h.elim, List.Pairwise.nil⟩
+    exact ⟨by decide, by decide, by decide, by decide, by decide, fun _ h => h.elim, List.Pairwise.nil⟩
   · simp only [configWords, List.mem_cons, List.not_mem_nil, or_false] at listed
-    rcases listed with rfl | rfl | rfl | rfl | rfl | rfl | rfl
+    rcases listed with rfl | rfl | rfl | rfl | rfl | rfl
     all_goals
       rw [size]
       dsimp only
@@ -312,24 +231,24 @@ theorem epoch_word (data : ByteArray) (size : data.size = 96) (a : StartRead) (s
       decide
 
 theorem potChecked (d : Call) (ok : d.ok) :
-  0 < d.total ∧ ((rewMinBatch (d.cfgData d.c)).toNat ≤ d.total ∨ d.over) ∧ 0 < d.pot ∧
-  (rewActiveQuote (d.cfgData d.committed)).toNat = d.pot ∧
-  (rewRollover (d.cfgData d.committed)).toNat + d.pot = d.total := by
-  obtain ⟨x, a, b, r⟩ := ran d ok
+  0 < d.total ∧ ((rewMinBatch (d.cfgData d.c)).toNat ≤ d.total ∨ d.over) ∧ 0 < d.pot ∧ d.pot ≤ d.total ∧
+  d.config.before.pendingClaims.toNat ≤ d.quoteVault.old.splAmount.toNat ∧
+  (rewActiveQuote (d.cfgData d.committed)).toNat = d.pot := by
+  obtain ⟨a, b, r⟩ := ran d ok
   obtain ⟨after, size⟩ := r.configAfter
   have word := config_word _ size a b
   have quote : rewActiveQuote (d.cfgData d.committed) = b.pot := by
     rw [after]
     exact word (328, b.pot) (by simp [configWords])
-  have roll : rewRollover (d.cfgData d.committed) = b.rest := by
-    rw [after]
-    exact word (336, b.rest) (by simp [configWords])
-  refine ⟨r.total ▸ r.priced.enough.1, ?_, r.pot ▸ r.priced.positive, ?_, ?_⟩
+  refine ⟨r.total ▸ r.priced.enough.1, ?_, r.pot ▸ r.priced.positive, ?_, ?_, ?_⟩
   · have enough := r.priced.enough.2
     rw [r.total, r.minBatch] at enough
     exact enough.imp id r.over.mp
+  · rw [← r.pot, ← r.total]
+    exact r.priced.less
+  · rw [← r.held, ← r.pending]
+    exact r.priced.covered
   · rw [quote, r.pot]
-  · rw [roll, ← r.pot, r.priced.rest, r.total]
 
 theorem epochWritten (d : Call) (ok : d.ok) :
   let e := d.epochData d.committed
@@ -339,7 +258,7 @@ theorem epochWritten (d : Call) (ok : d.ok) :
   (epQuotePot e).toNat = d.pot ∧ (epVirtBids e).toNat = d.virtBids ∧ d.virtBids ≤ MAX_VIRT_BIDS.toNat ∧
   epTotalBids e = 0 ∧ epQuotePaid e = 0 ∧ epStartSlot e = d.c.slot ∧
   (epEndSlot e).toNat = d.c.slot.toNat + (rewEpochSlots cfg).toNat ∧ rewActiveEpochAcc (d.cfgData d.committed) = d.epoch.key ∧ rewActiveEpochId (d.cfgData d.committed) = epEpochId e := by
-  obtain ⟨x, a, b, r⟩ := ran d ok
+  obtain ⟨a, b, r⟩ := ran d ok
   obtain ⟨old, size, now⟩ := r.epochAfter
   have word := epoch_word old size a d.c.slot b
   obtain ⟨cfgAfter, cfgSize⟩ := r.configAfter
@@ -355,8 +274,8 @@ theorem epochWritten (d : Call) (ok : d.ok) :
   have id : epEpochId (d.epochData d.committed) = b.epochId := at_ 40 _ (by simp [epochWords])
   have pot : epQuotePot (d.epochData d.committed) = b.pot := at_ 48 _ (by simp [epochWords])
   have virt : epVirtBids (d.epochData d.committed) = b.virtBids := at_ 56 _ (by simp [epochWords])
-  have cfgKey : a.configKey = d.config.key := r.read.configKey.trans r.named.config
-  have epochKey : a.epochKey = d.epoch.key := r.read.epochKey.trans r.named.epoch
+  have cfgKey : a.configKey = d.config.key := r.read.configKey.trans (key_eq d 0)
+  have epochKey : a.epochKey = d.epoch.key := r.read.epochKey.trans (key_eq d 1)
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, at_ 64 _ (by simp [epochWords]), at_ 72 _ (by simp [epochWords]),
     at_ 80 _ (by simp [epochWords]), ?_, ?_, ?_⟩
   · rw [now, patched_size]
@@ -390,12 +309,12 @@ theorem epochWritten (d : Call) (ok : d.ok) :
         show byteArrayReadU64 (d.epochData d.committed) (8 + 16) = a.configKey.w2 from at_ 24 _ (by simp [epochWords]),
         show byteArrayReadU64 (d.epochData d.committed) (8 + 24) = a.configKey.w3 from at_ 32 _ (by simp [epochWords])]
     exact key.trans cfgKey
-  · rw [id, r.priced.epochId, r.read.previous, r.configData]
+  · rw [id, r.priced.epochId, r.read.previous, configData]
   · rw [pot, r.pot]
   · rw [virt, r.virtBids]
   · exact r.virtBids ▸ r.priced.virtSmall
   · rw [show epEndSlot (d.epochData d.committed) = b.endSlot from at_ 88 _ (by simp [epochWords]), r.priced.endSlot,
-      r.read.slots, r.configData]
+      r.read.slots, configData]
   · have key : byteArrayReadPubkey (d.cfgData d.committed) 264 = a.epochKey := by
       unfold byteArrayReadPubkey
       rw [show byteArrayReadU64 (d.cfgData d.committed) 264 = a.epochKey.w0 from cfgAt 264 _ (by simp [configWords]),
@@ -410,16 +329,15 @@ theorem epochWritten (d : Call) (ok : d.ok) :
     exact cfgAt 320 _ (by simp [configWords])
 
 /-- A written record keeps its lamports, owner and size. -/
-theorem Ran.kept (r : Ran d x a b) {i : Fin 10} {spec : AccountSpec (Fin 10)} (sat : spec.Sat x i)
+theorem Ran.kept (r : Ran d a b) {i : Fin 6} {spec : AccountSpec (Fin 6)} (sat : spec.Sat d.inputs i)
     (program : spec.owner = .program) {words : Contract.Words}
-    (listed : (x.key i, words) ∈ [(x.key Start.config, (startConfigWrites a b).words),
-      (x.key Start.epoch, (startEpochWrites a d.c.slot b).words)])
-    (notCalled : i ∉ [Start.dex, Start.market, Start.dexVault, Start.quoteVault]) :
-    d.committed.acctOrEmpty (x.key i) =
-        { d.c.acctOrEmpty (x.key i) with data := (d.committed.acctOrEmpty (x.key i)).data } ∧
-      (d.committed.acctOrEmpty (x.key i)).data.size = (d.c.acctOrEmpty (x.key i)).data.size := by
-  obtain ⟨old, _, before, after⟩ := r.written sat program listed notCalled
-  have now : d.committed.acctOrEmpty (x.key i) = { old with data := patched old.data words } := by
+    (listed : (d.inputs.key i, words) ∈ [(d.config.key, (startConfigWrites a b).words),
+      (d.epoch.key, (startEpochWrites a d.c.slot b).words)]) :
+    d.committed.acctOrEmpty (d.inputs.key i) =
+        { d.c.acctOrEmpty (d.inputs.key i) with data := (d.committed.acctOrEmpty (d.inputs.key i)).data } ∧
+      (d.committed.acctOrEmpty (d.inputs.key i)).data.size = (d.c.acctOrEmpty (d.inputs.key i)).data.size := by
+  obtain ⟨old, _, before, after⟩ := r.written sat program listed
+  have now : d.committed.acctOrEmpty (d.inputs.key i) = { old with data := patched old.data words } := by
     unfold Chain.acctOrEmpty
     rw [after]
   rw [now, before]
@@ -431,37 +349,245 @@ theorem framed (d : Call) (ok : d.ok) :
   d.committed.acctOrEmpty d.config.key = { d.c.acctOrEmpty d.config.key with data := d.cfgData d.committed } ∧
   d.committed.acctOrEmpty d.epoch.key = { d.c.acctOrEmpty d.epoch.key with data := d.epochData d.committed } ∧
   (d.cfgData d.committed).size = (d.cfgData d.c).size ∧ (d.epochData d.committed).size = (d.epochData d.c).size ∧
-  ∀ k, k ≠ d.config.key → k ≠ d.epoch.key →
-    (d.claim ≠ 0 → k ∉ [d.dex.key, d.market.key, d.dexVault.key, d.quoteVault.key]) →
-    d.committed.acctOrEmpty k = d.c.acctOrEmpty k := by
-  obtain ⟨x, a, b, r⟩ := ran d ok
+  ∀ k, k ≠ d.config.key → k ≠ d.epoch.key → d.committed.acctOrEmpty k = d.c.acctOrEmpty k := by
+  obtain ⟨a, b, r⟩ := ran d ok
   obtain ⟨cfgAfter, _⟩ := r.configAfter
-  have config := r.kept r.configSat rfl (List.mem_cons_self ..) (by decide)
-  have epoch := r.kept r.epochSat rfl (List.mem_cons_of_mem _ (List.mem_cons_self ..)) (by decide)
-  rw [r.named.config] at config
-  rw [r.named.epoch] at epoch
-  refine ⟨fun i out => ?_, config.1, epoch.1, config.2, epoch.2, fun k notConfig notEpoch notCalled => ?_⟩
+  have config := r.kept r.configSat rfl (by
+    rw [show d.inputs.key Start.config = d.config.key from key_eq d 0]
+    exact List.mem_cons_self ..)
+  have epoch := r.kept r.epochSat rfl (by
+    rw [show d.inputs.key Start.epoch = d.epoch.key from key_eq d 1]
+    exact List.mem_cons_of_mem _ (List.mem_cons_self ..))
+  rw [show d.inputs.key Start.config = d.config.key from key_eq d 0] at config
+  rw [show d.inputs.key Start.epoch = d.epoch.key from key_eq d 1] at epoch
+  refine ⟨fun i out => ?_, config.1, epoch.1, config.2, epoch.2, fun k notConfig notEpoch => ?_⟩
   · rw [cfgAfter, byte_patched_outside]
     intro w listed
-    have bounds : Rec.Reward.activeEpochAccOff.toNat = 264 ∧ Rec.Reward.activeEpochIdOff.toNat = 320 ∧
-        Rec.Reward.rolloverOff.toNat = 336 ∧ Rec.Reward.pendingClaimsOff.toNat = 344 := by decide
-    simp only [cfgBytes, bounds.1, bounds.2.1, bounds.2.2.1, bounds.2.2.2] at out
+    unfold cfgBytes at out
     simp only [configWords, List.mem_cons, List.not_mem_nil, or_false] at listed
-    rcases listed with rfl | rfl | rfl | rfl | rfl | rfl | rfl
+    rcases listed with rfl | rfl | rfl | rfl | rfl | rfl
     all_goals
       dsimp only [UInt64.toNat_ofNat]
       simp only [UInt64.toNat_ofNat, Nat.reducePow, Nat.reduceMod]
       omega
-  · refine r.wrote.others k ?_ ?_
-    · simp only [List.map_cons, List.map_nil, List.mem_cons, List.not_mem_nil, or_false, not_or, r.named.config,
-        r.named.epoch]
-      exact ⟨notConfig, notEpoch⟩
-    · rw [passed_eq, r.claim]
-      split
-      · next yes =>
-        rw [r.named.dex, r.named.market, r.named.dexVault, r.named.quoteVault]
-        exact notCalled (bne_iff_ne.mp yes)
-      · exact List.not_mem_nil
+  · refine r.wrote.others k ?_
+    simp only [List.map_cons, List.map_nil, List.mem_cons, List.not_mem_nil, or_false, not_or]
+    exact ⟨notConfig, notEpoch⟩
 
+theorem allowed (d : Call) (ok : d.ok) : d.Allowed := by
+  obtain ⟨own, cfgSize, magic, idle, _, epochOwner, epochSize, blank, market, vault, token, vaultProgram⟩ :=
+    accountsChecked d ok
+  have pot := potChecked d ok
+  obtain ⟨a, b, r⟩ := ran d ok
+  have writable : ∀ i : Fin 6, ∀ spec : AccountSpec (Fin 6), spec.Sat d.inputs i → spec.writable = true →
+      metaIsWritable d.metas (d.inputs.key i) = true := fun i spec sat yes =>
+    ((saw d).writable i).symm.trans (sat.writable yes)
+  have funded : ∀ i : Fin 6, ∀ spec : AccountSpec (Fin 6), spec.Sat d.inputs i → spec.owner.needsLamports = true →
+      ∀ key, d.inputs.key i = key → (d.c.acctOrEmpty key).lamports ≠ 0 := fun i spec sat yes key named => by
+    rw [← named, ← acct_eq]
+    exact sat.lamports yes
+  have slot : d.c.slot.toNat + d.config.before.epochSlots.toNat < 2 ^ 64 := by
+    change d.c.slot.toNat + (rewEpochSlots (d.cfgData d.c)).toNat < 2 ^ 64
+    rw [← configData, ← r.read.slots, ← r.priced.endSlot]
+    exact b.endSlot.toNat_lt
+  have number : d.config.before.activeEpochId.toNat + 1 < 2 ^ 64 := by
+    change (rewActiveEpochId (d.cfgData d.c)).toNat + 1 < 2 ^ 64
+    rw [← configData, ← r.read.previous, ← r.priced.epochId]
+    exact b.epochId.toNat_lt
+  have floor : d.pot * d.config.before.rate.toNat / 1000000 < 2 ^ 64 := by
+    change d.pot * (rewRate (d.cfgData d.c)).toNat / 1000000 < 2 ^ 64
+    rw [← r.pot, ← configData, ← r.read.rate]
+    exact r.priced.floor
+  refine
+    { count := r.count
+      distinct := r.distinct
+      writable := ⟨?_, ?_⟩
+      signed := ?_
+      config := ⟨⟨funded _ _ r.configSat rfl _ (key_eq d 0), own, cfgSize, magic⟩, idle⟩
+      blank := ⟨funded _ _ r.epochSat rfl _ (key_eq d 1), epochOwner, epochSize, blank⟩
+      accounts := ⟨market, vault, token⟩
+      vault := ⟨funded _ _ r.vaultSat rfl _ (key_eq d 4), vaultProgram, ?_⟩
+      authority := ⟨_, canonical d r.address⟩
+      pot := ⟨pot.2.2.2.2.1, pot.1, pot.2.1, pot.2.2.1, floor⟩
+      room := ⟨slot, number⟩ }
+  · change metaIsWritable d.metas d.config.key = true
+    exact (show d.inputs.key Start.config = d.config.key from key_eq d 0) ▸ writable _ _ r.configSat rfl
+  · change metaIsWritable d.metas d.epoch.key = true
+    exact (show d.inputs.key Start.epoch = d.epoch.key from key_eq d 1) ▸ writable _ _ r.epochSat rfl
+  · change d.epoch.key ∈ d.sg
+    exact (show d.inputs.key Start.epoch = d.epoch.key from key_eq d 1) ▸ (saw d).signed r.epochSat rfl
+  · have size := UInt64.le_iff_toNat_le.mp (r.vaultSat.minSize (by show (0 : UInt64) < 165; decide))
+    rw [show d.inputs.acct Start.quoteVault = d.c.acctOrEmpty d.quoteVault.key from
+      (acct_eq d _).trans (by rw [show d.inputs.key Start.quoteVault = d.quoteVault.key from key_eq d 4])] at size
+    exact Nat.le_trans size (by
+      rw [UInt64.toNat_ofNat']
+      exact Nat.mod_le _ _)
+
+/-- A call with another number of accounts than six is refused. -/
+private theorem sixOnly : Call.ExactlyThisManyAccounts := by
+  intro d ok
+  exact (RanCalling.exactly d.fits (d.ran_routed routed ok) (by decide)).1
+
+theorem onlyIf : OnlyIf := ⟨allowed, sixOnly⟩
+
+/-- The config and the new epoch keep their lamports, so the end of the transaction leaves them as the instruction
+    did. -/
+theorem survive (d : Call) (ok : d.ok) :
+    d.after.acctOrEmpty d.config.key = d.committed.acctOrEmpty d.config.key ∧
+    d.after.acctOrEmpty d.epoch.key = d.committed.acctOrEmpty d.epoch.key := by
+  have A := allowed d ok
+  obtain ⟨_, config, epoch, _⟩ := framed d ok
+  refine ⟨d.after_acct ok (.inl ?_), d.after_acct ok (.inl ?_)⟩
+  · rw [config]
+    exact A.config.1.1
+  · rw [epoch]
+    exact A.blank.1
+
+theorem sellsOnlyWhatIsThere : SellsOnlyWhatIsThere := by
+  intro d ok
+  have held : d.config.after = Rec.Reward.readBytes (d.cfgData d.committed) :=
+    congrArg (fun a : ChainAcct => Rec.Reward.readBytes a.data) (survive d ok).1
+  have pot := potChecked d ok
+  have quote : d.config.after.activeQuote.toNat = d.pot := by
+    rw [held]
+    exact pot.2.2.2.2.2
+  refine ⟨quote, ?_⟩
+  rw [quote]
+  have less := pot.2.2.2.1
+  have covered := pot.2.2.2.2.1
+  unfold Call.total at less
+  omega
+
+private theorem only_config (d : Call) (ok : d.ok) :
+    Rec.Reward.readBytes (d.cfgData d.committed) = { d.config.before with
+      activeEpochAcc := d.epoch.key, activeEpochId := d.config.before.activeEpochId + 1,
+      activeQuote := (Rec.Reward.readBytes (d.cfgData d.committed)).activeQuote } := by
+  have written := epochWritten d ok
+  obtain ⟨_, _, _, _, number, _, _, _, _, _, _, _, named, current⟩ := written
+  have h := (framed d ok).1
+  have outside : ∀ {j : Nat}, j < 264 ∨ (296 ≤ j ∧ j < 320) ∨ 336 ≤ j → ¬ cfgBytes j := fun {j} out => by
+    unfold cfgBytes
+    omega
+  have next : byteArrayReadU64 (d.cfgData d.committed) 320 = d.config.before.activeEpochId + 1 := by
+    have small := (allowed d ok).room.2
+    refine UInt64.toNat_inj.mp ?_
+    rw [UInt64.toNat_add]
+    change (rewActiveEpochId (d.cfgData d.committed)).toNat =
+      (d.config.before.activeEpochId.toNat + 1) % 2 ^ 64
+    rw [current, number, Nat.mod_eq_of_lt small]
+    rfl
+  unfold Rec.Reward.readBytes
+  rw [Rec.Reward.mk.injEq]
+  refine ⟨h 4 (by unfold cfgBytes; decide),
+    h 5 (by unfold cfgBytes; decide),
+    h 6 (by unfold cfgBytes; decide),
+    h 7 (by unfold cfgBytes; decide),
+    MemBytes.byteArrayReadPubkey_congr fun i hi => h (8 + i) (outside (by omega)),
+    MemBytes.byteArrayReadPubkey_congr fun i hi => h (40 + i) (outside (by omega)),
+    MemBytes.byteArrayReadPubkey_congr fun i hi => h (72 + i) (outside (by omega)),
+    MemBytes.byteArrayReadPubkey_congr fun i hi => h (104 + i) (outside (by omega)),
+    MemBytes.byteArrayReadPubkey_congr fun i hi => h (136 + i) (outside (by omega)),
+    MemBytes.byteArrayReadPubkey_congr fun i hi => h (168 + i) (outside (by omega)),
+    MemBytes.byteArrayReadPubkey_congr fun i hi => h (200 + i) (outside (by omega)),
+    MemBytes.byteArrayReadPubkey_congr fun i hi => h (232 + i) (outside (by omega)),
+    ?_,
+    MemBytes.byteArrayReadU64_congr fun i hi => h (296 + i) (outside (by omega)),
+    MemBytes.byteArrayReadU64_congr fun i hi => h (304 + i) (outside (by omega)),
+    MemBytes.byteArrayReadU64_congr fun i hi => h (312 + i) (outside (by omega)),
+    ?_,
+    rfl,
+    MemBytes.byteArrayReadU64_congr fun i hi => h (336 + i) (outside (by omega)),
+    MemBytes.byteArrayReadU64_congr fun i hi => h (344 + i) (outside (by omega)),
+    MemBytes.byteArrayReadU64_congr fun i hi => h (352 + i) (outside (by omega)),
+    MemBytes.byteArrayReadU64_congr fun i hi => h (360 + i) (outside (by omega))⟩
+  · exact named
+  · exact next
+
+theorem opensTheNextEpoch : OpensTheNextEpoch := by
+  intro d ok
+  have A := allowed d ok
+  obtain ⟨size, magic, zero, cfg, number, pot, virt, _, total, paid, start, ends, _, _⟩ := epochWritten d ok
+  obtain ⟨_, _, held, _, keep, _⟩ := framed d ok
+  have now : d.after.acctOrEmpty d.epoch.key = d.committed.acctOrEmpty d.epoch.key := (survive d ok).2
+  have read : d.epoch.after = Rec.Epoch.readBytes (d.epochData d.committed) :=
+    congrArg (fun a : ChainAcct => Rec.Epoch.readBytes a.data) now
+  have potSmall : d.pot < 2 ^ 64 := by
+    have := (potChecked d ok).2.2.2.2.2
+    exact this ▸ UInt64.toNat_lt _
+  have virtSmall : d.virtBids < 2 ^ 64 := virt ▸ UInt64.toNat_lt _
+  have slot := A.room.1
+  have number' := A.room.2
+  refine ⟨?_, ?_⟩
+  · rw [read]
+    unfold Rec.Epoch.readBytes
+    rw [Rec.Epoch.mk.injEq]
+    refine ⟨zero 4 (by omega) (by omega), ?_, ?_, cfg, ?_, ?_, ?_, total, paid, start, ?_⟩
+    · exact zero 5 (by omega) (by omega)
+    · change (byteArrayRead (d.epochData d.committed) 6).toUInt16 |||
+        ((byteArrayRead (d.epochData d.committed) 7).toUInt16 <<< 8) = 0
+      rw [zero 6 (by omega) (by omega), zero 7 (by omega) (by omega)]
+      rfl
+    · refine UInt64.toNat_inj.mp ?_
+      rw [UInt64.toNat_add]
+      change (epEpochId (d.epochData d.committed)).toNat =
+        (d.config.before.activeEpochId.toNat + 1) % 2 ^ 64
+      rw [number, Nat.mod_eq_of_lt number']
+      rfl
+    · refine UInt64.toNat_inj.mp ?_
+      rw [UInt64.toNat_ofNat', Nat.mod_eq_of_lt potSmall]
+      exact pot
+    · refine UInt64.toNat_inj.mp ?_
+      rw [UInt64.toNat_ofNat', Nat.mod_eq_of_lt virtSmall]
+      exact virt
+    · refine UInt64.toNat_inj.mp ?_
+      rw [UInt64.toNat_add]
+      change (epEndSlot (d.epochData d.committed)).toNat =
+        (d.c.slot.toNat + d.config.before.epochSlots.toNat) % 2 ^ 64
+      rw [ends, Nat.mod_eq_of_lt slot]
+      rfl
+  · have new : d.epoch.new = d.committed.acctOrEmpty d.epoch.key := now
+    rw [new]
+    refine ⟨?_, ?_, size, magic⟩
+    · rw [held]
+      exact A.blank.1
+    · rw [held]
+      exact A.blank.2.1
+
+theorem nothingElseChanges : NothingElseChanges := by
+  intro d ok
+  have A := allowed d ok
+  obtain ⟨_, config, epoch, configSize, epochSize, rest⟩ := framed d ok
+  obtain ⟨nowConfig, nowEpoch⟩ := survive d ok
+  have new : d.config.new = d.committed.acctOrEmpty d.config.key := nowConfig
+  have newEpoch : d.epoch.new = d.committed.acctOrEmpty d.epoch.key := nowEpoch
+  have read : d.config.after = Rec.Reward.readBytes (d.cfgData d.committed) :=
+    congrArg (fun a : ChainAcct => Rec.Reward.readBytes a.data) nowConfig
+  obtain ⟨a, b, r⟩ := ran d ok
+  refine ⟨?_, ⟨A.config.1.1, ?_, ?_⟩, ⟨?_, ?_, ?_, ?_⟩, ⟨A.blank.1, ?_, ?_⟩, ?_, r.calls⟩
+  · rw [read]
+    exact only_config d ok
+  · rw [new]
+    exact config
+  · rw [new]
+    exact configSize
+  · rw [new, config]
+    exact A.config.1.1
+  · rw [new, config]
+    exact A.config.1.2.1
+  · rw [new]
+    exact configSize.trans A.config.1.2.2.1
+  · rw [new]
+    refine (MemBytes.byteArrayReadU32_congr fun i hi => ?_).trans A.config.1.2.2.2
+    rw [Nat.zero_add]
+    exact (framed d ok).1 i (by
+      unfold cfgBytes
+      omega)
+  · rw [newEpoch]
+    exact epoch
+  · rw [newEpoch]
+    exact epochSize
+  · intro k outside
+    simp only [List.mem_cons, List.not_mem_nil, or_false, not_or] at outside
+    exact rest k outside.1 outside.2
 
 end Percolator.Reward.Proofs.StartEpoch

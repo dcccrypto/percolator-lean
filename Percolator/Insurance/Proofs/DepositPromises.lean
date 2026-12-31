@@ -31,7 +31,7 @@ theorem size_small (i : Fin 10) : (d.c.acctOrEmpty (d.key i)).data.size < 2 ^ 64
 theorem specs_iff : (∀ p ∈ (deposit d.c.slot).specs, p.2.Sat d.inputs p.1) ↔
     (d.pool.writable ∧ IsRecord d.pool.old d.pid Pool.size Pool.marker) ∧
     (d.receipt.writable ∧ d.receipt.old.lamports ≠ 0 ∧ d.receipt.old.owner = d.pid ∧
-      Receipt.size ≤ UInt64.ofNat d.receipt.old.data.size) ∧ d.owner.signed ∧ d.dex.writable ∧
+      Receipt.size ≤ UInt64.ofNat d.receipt.old.data.size) ∧ d.owner.signed ∧
     (d.mkt.writable ∧ d.mkt.old.lamports ≠ 0 ∧ d.mkt.old.owner = d.core.key ∧
       Percolator.Rec.Market.size.toNat ≤ d.mkt.old.data.size ∧
           byteArrayReadU32 d.mkt.old.data 0 = Percolator.Rec.Market.marker) ∧
@@ -58,18 +58,18 @@ theorem size_iff : UInt64.ofNat d.receipt.old.data.size = Receipt.size ↔
 theorem allowed_iff : (d.Meets (deposit d.c.slot) ∧ 17 ≤ d.ix.size) ↔ d.Allowed := by
   constructor
   · rintro ⟨⟨count, distinct, sat, v, b, read, computed⟩, long⟩
-    obtain ⟨⟨poolW, pool⟩, ⟨receiptW, live, owned, _⟩, signed, dexW, ⟨mktW, mktLive, mktOwned, mktSize, mktTag⟩, srcW,
+    obtain ⟨⟨poolW, pool⟩, ⟨receiptW, live, owned, _⟩, signed, ⟨mktW, mktLive, mktOwned, mktSize, mktTag⟩, srcW,
       vaultW⟩ := (specs_iff d).mp sat
     obtain ⟨other, core, dex, market, mint, id, active, token, front, size, use, _, rfl⟩ := (reads_iff d v).mp read
     obtain ⟨some_, least, total, shares, ratio, _⟩ := (price_iff d b).mp computed
     exact ⟨⟨count, long, distinct, signed, ⟨live, owned, (size_iff d).mp size⟩, use,
-      ⟨pool, dex, market, mint, core, other⟩, ⟨poolW, receiptW, dexW, mktW, srcW, vaultW⟩, token⟩,
+      ⟨pool, dex, market, mint, core, other⟩, ⟨poolW, receiptW, mktW, srcW, vaultW⟩, token⟩,
       ⟨mktLive, ⟨mktOwned.trans core.symm, mktSize, mktTag, id⟩, active, front⟩, some_, least, total, shares, ratio⟩
   · rintro ⟨⟨count, long, distinct, signed, ⟨live, owned, size⟩, use, ⟨pool, dex, market, mint, core, other⟩,
-      ⟨poolW, receiptW, dexW, mktW, srcW, vaultW⟩, token⟩, ⟨mktLive, ⟨mktOwned, mktSize, mktTag, id⟩, active, front⟩,
+      ⟨poolW, receiptW, mktW, srcW, vaultW⟩, token⟩, ⟨mktLive, ⟨mktOwned, mktSize, mktTag, id⟩, active, front⟩,
       some_, least, total, shares, ratio⟩
     have size' := (size_iff d).mpr size
-    refine ⟨⟨count, distinct, (specs_iff d).mpr ⟨⟨poolW, pool⟩, ⟨receiptW, live, owned, ?_⟩, signed, dexW,
+    refine ⟨⟨count, distinct, (specs_iff d).mpr ⟨⟨poolW, pool⟩, ⟨receiptW, live, owned, ?_⟩, signed,
       ⟨mktW, mktLive, mktOwned.trans core, mktSize, mktTag⟩, srcW, vaultW⟩, view d, plan d,
       (reads_iff d _).mpr ⟨other, core,
       dex, market, mint, id, active, token, front, size', use, ?_, rfl⟩, (price_iff d _).mpr
@@ -116,7 +116,7 @@ theorem did (ok : d.ok) :
 theorem works_if (may : d.Allowed) (accepts : d.CoreAccepts) : d.ok := by
   obtain ⟨met, long⟩ := (allowed_iff d).mpr may
   obtain ⟨plain, asks⟩ := accepts
-  obtain ⟨⟨_, _, _, signed, ⟨live, _, _⟩, _, ⟨pool, _, _, _, core, _⟩, ⟨_, _, dexW, mktW, srcW, vaultW⟩, _⟩, _⟩ := may
+  obtain ⟨⟨_, _, _, signed, ⟨live, _, _⟩, _, ⟨pool, _, _, _, core, _⟩, ⟨_, _, mktW, srcW, vaultW⟩, _⟩, _⟩ := may
   have count : d.metas.length = InsuranceModule.Deposit.count := met.count
   have distinct := met.distinct
   refine d.meets_calls deposit dispatch_rows row (safe _) (bounded _) sized (when_ := fun _ _ _ => true)
@@ -126,7 +126,7 @@ theorem works_if (may : d.Allowed) (accepts : d.CoreAccepts) : d.ok := by
     obtain rfl : view d = v := ((reads_iff d v).mp read).2.2.2.2.2.2.2.2.2.2.2.2
     obtain rfl : new = plan d := ((price_iff d new).mp computed).2.2.2.2.2
     have target : TargetKey.eval d.inputs depositCpi.target = d.core.key := core
-    have entries : (depositCpi.entries (view d) d.c.slot (plan d)).list = [((3 : Fin 10), true, false),
+    have entries : (depositCpi.entries (view d) d.c.slot (plan d)).list = [((3 : Fin 10), false, false),
       (4, true, false), (2, false, true), (5, true, false), (6, false, false), (7, true, false),
         (8, false, false)] := rfl
     refine ⟨⟨target.symm, ?_, fun e listed writes => ?_, fun e listed signs => ?_⟩, fun c₁ wrote => ?_⟩
@@ -139,7 +139,7 @@ theorem works_if (may : d.Allowed) (accepts : d.CoreAccepts) : d.ok := by
     · rw [entries] at listed
       simp only [List.mem_cons, List.not_mem_nil, or_false] at listed
       obtain rfl | rfl | rfl | rfl | rfl | rfl | rfl := listed
-      · exact ⟨dexW, plain _ (.head _)⟩
+      · cases writes
       · exact ⟨mktW, plain _ (.tail _ (.head _))⟩
       · cases writes
       · exact ⟨srcW, plain _ (.tail _ (.tail _ (.head _)))⟩
