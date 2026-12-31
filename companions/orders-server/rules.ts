@@ -41,7 +41,13 @@ export const gone = (had: Money, x: Money | undefined) => !!x && x.held === had.
 export type Code = "form" | "old" | "over" | "long" | "number" | "seat" | "key" | "asked" | "pool" | "small" | "price" | "spoil" | "busy" | "far" | "worst" | "failed" | "flat" | "twice" | /** the seat can not pay it: the program's own numbers, for which the app has words */ "107" | "108" | "1025";
 export class No extends Error { constructor(public code: Code, why: string) { super(why); } }
 export type Signed = { key: PublicKey; sig: Uint8Array; o: ord.Order; portfolio: PublicKey };
-export type Market = { pool: ord.Pool; relayCfg: PublicKey; relayRoot: PublicKey; pusherSet: PublicKey; /** what the relay reads (`relayCfg` byte 72) */ source: PublicKey };
+export type Market = { pool: ord.Pool; relayCfg: PublicKey; relayRoot: PublicKey; pusherSet: PublicKey; /** what the relay reads (`relayCfg` byte 72) */ source: PublicKey; /** ms: nothing is signed at a price older than this (`maxAgeMs` in the market's line). None: only the slots say it */ oldest?: number; /** ms: a fill lands at most so long after its price was made (`landMs` in the market's line), and the program sees to it (`seenFor`). None: 10 slots after the price came */ land?: number; /** bps: how far two servers' prices may be apart for a close (`closeGapBps` in the market's line). None: as for an opening */ closeGap?: bigint };
+/** Whose price is `at` old: no signature. Two clocks of one machine are compared, the feed's and this server's */
+export const tooOld = (at: number | undefined, now: number, most: number | undefined): No | undefined => (most !== undefined && !(at !== undefined && now - at <= most) ? new No("price", "the price has grown too old: send the order again") : undefined);
+/** `maxAgeMs` in the market's line. Left out: no such limit. Anything there that is no time, `null` too (what JSON makes of a broken number), lets nothing be signed */
+export const oldestOf = (x: { maxAgeMs?: unknown }): number | undefined => { if (x.maxAgeMs === undefined) return undefined; const v = Number(x.maxAgeMs); return Number.isFinite(v) && v > 0 ? v : 0; };
+/** a price that has less than this left when it comes is no order's one price: the two signatures would come too late */
+export const SIGN_ROOM_MS = 1000;
 /** all that is not in the order; `a` leads and pays, `b` is the other signer */
 export type Fill = { a: number; b: number; pa: bigint; pb: bigint; cap: bigint; seen: bigint; /** the leader's clock, unix s: after a halt of the chain the fill is refused */ time: number; blockhash: string; refreshTrader: boolean; refreshPool: boolean };
 export const idOf = (o: ord.Order) => `${o.seat.toBase58()}/${o.seq}`;
@@ -66,7 +72,7 @@ export const LEFT = 2n;
 /** a transaction that this server has signed: `lead` pays, and its signature is the transaction's name */
 type Given = { msg: Uint8Array; lead: PublicKey; seen: bigint; /** this machine's clock when it was signed */ at: number };
 type Held = { s: Signed; /** the transactions with it that may still land */ out: Given[] };
-type Entry = Held & { arrived: number; px?: bigint; /** the slot in which the price came */ pxSlot: bigint; dead?: No; /** a signature of it has left this server, whatever became of it */ gave?: boolean; /** the order before this one, if it was signed here: this one took its place, and it may still land in its own slots */ before?: Held; told: { ok: (px: bigint) => void; no: (e: No) => void }[] };
+type Entry = Held & { arrived: number; px?: bigint; /** from when the price is, as its line says */ pxAt?: number; /** the slot in which the price came, or what is signed in its place (`seenFor`) */ pxSlot: bigint; /** the price is one for an opening under `landMs`: only then may one be signed at it */ strict?: boolean; dead?: No; /** a signature of it has left this server, whatever became of it */ gave?: boolean; /** the order before this one, if it was signed here: this one took its place, and it may still land in its own slots */ before?: Held; told: { ok: (px: bigint) => void; no: (e: No) => void }[] };
 /** `y` was signed for slots in which `x` can not land any more. The orders say so themselves and the program holds both to it, so every server knows the same, whatever its node has heard. Not one slot in
  *  common: in that one a server could sign both, and until then a trader could take the first one back for nothing */
 export const after = (y: Signed, x: Signed) => y.o.madeSlot > x.o.lastSlot;
@@ -115,7 +121,9 @@ export class Answers {
     const shares = (x: Signed) => !after(s, x) && !after(x, s); if (this.alive(e, slot, now) && shares(e.s)) return e.s; return e.before && this.live(e.before, slot, now) && shares(e.before.s) ? e.before.s : undefined;
   }
   /** a new price of the market; every order that arrived before it was made and has none yet gets it */
-  tick(t: Tick, slot: bigint) { for (const e of this.open.values()) if (e.px === undefined && !e.dead && t.at > e.arrived) { const px = (e.s.o.buys ? t.long : t.short) ?? t.px; e.px = px; e.pxSlot = slot; e.told.forEach((f) => f.ok(px)); e.told = []; } }
+  tick(t: Tick, slot: bigint, /** the market's line says `landMs`. `seen`: `seenFor` of this price */ land?: { seen?: bigint; opens: (s: Signed) => boolean }) { for (const e of this.open.values()) if (e.px === undefined && !e.dead && t.at > e.arrived) {
+    // the program takes no slot before the order's own. So with long slots a price that came soon after the order can not be bound to `landMs`: an opening waits for the next one. A close takes it
+    const strict = !!land?.opens(e.s); if (strict && (land!.seen === undefined || land!.seen < e.s.o.madeSlot)) continue; e.strict = strict; const px = (e.s.o.buys ? t.long : t.short) ?? t.px; e.px = px; e.pxAt = t.at; e.pxSlot = strict ? land!.seen! : land ? closeSeen(land.seen, slot) : slot; e.told.forEach((f) => f.ok(px)); e.told = []; } }
   /** from now on this order gets no signature here */
   refuse(s: Signed, why: No) { const e = this.open.get(idOf(s.o)); if (e && same(e.s, s) && !e.dead) { e.dead = why; e.told.forEach((f) => f.no(why)); e.told = []; } }
   /** the same for an order that never got as far as `take`; false: no room to remember it, so nobody may be told that it is dead. A second copy of an order that waits here
@@ -141,7 +149,7 @@ export class Answers {
   refusedBefore(s: Signed) { return this.buried.has(whole(s)); }
   /** the slot in which its price came; 0: none */
   pxSlotOf(s: Signed) { const e = this.open.get(idOf(s.o)); return e && same(e.s, s) ? e.pxSlot : 0n; }
-  get(id: string) { const e = this.open.get(id); return e && !e.dead ? { s: e.s, px: e.px, pxSlot: e.pxSlot, gave: e.gave } : undefined; }
+  get(id: string) { const e = this.open.get(id); return e && !e.dead ? { s: e.s, px: e.px, pxAt: e.pxAt, pxSlot: e.pxSlot, strict: e.strict, gave: e.gave } : undefined; }
   /** What is over can never land, so its number is free again. Not by the slot alone, which one bad answer of a node could move: an order lives at most 50
    *  slots, so what is younger than `KEEP_MS` stays. */
   clean(slot: bigint, now: number) {
@@ -161,9 +169,11 @@ export const KEEP_MS = 50_000, /** 10 slots of that */ LIVE_MS = 10_000;
 /** The slot of this server: the one that its node says, unless the clock does not explain it (0.1 s a slot is faster than any chain of ours, and 50 slots to
  *  spare). Forward only. A step of more than ten slots that no time explains counts only when the node goes on from there for three answers: one wrong number would refuse everybody's orders until the chain has come so far. */
 export class Slots {
-  slot = 0n; private at = 0; private odd = { slot: 0n, n: 0 };
+  slot = 0n; private at = 0; private odd = { slot: 0n, n: 0 }; private was: { slot: bigint; at: number }[] = [];
+  /** ms a slot takes: the longer one of the last 5 s and the last 20 s; undefined: not known yet, or no slot for 3 s */
+  ms(now: number): number | undefined { const over = (span: number) => { const x = this.was.find((w) => this.at - w.at <= span); return x && this.at - x.at >= span * 0.6 ? (this.at - x.at) / Number(this.slot - x.slot) : undefined; }; if (now - this.at > 3_000) return; const a = over(5_000), b = over(20_000); return a === undefined ? undefined : Math.max(a, b ?? 0); }
   hear(s: bigint, now: number) { if (s <= this.slot) return false; const far = this.slot ? s - this.slot - BigInt(Math.floor(Math.max(0, now - this.at) / 100)) : 0n; if (far > 50n) return false;
-    if (far > 10n) { const o = this.odd; if (s === o.slot) return false; this.odd = { slot: s, n: o.n && s > o.slot && s - o.slot <= 10n ? o.n + 1 : 1 }; if (this.odd.n < 3) return false; } this.odd.n = 0; this.slot = s; this.at = now; return true; }
+    if (far > 10n) { const o = this.odd; if (s === o.slot) return false; this.odd = { slot: s, n: o.n && s > o.slot && s - o.slot <= 10n ? o.n + 1 : 1 }; if (this.odd.n < 3) return false; } this.odd.n = 0; this.slot = s; this.at = now; this.was.push({ slot: s, at: now }); while (now - this.was[0].at > 21_000) this.was.shift(); return true; }
 }
 
 /** A trader who lets his own fills fail after seeing where the price went (a new number, no money) has an option for nothing. So each of them costs the seat a wait before its next opening: 10 s, a minute, five, then a quarter of an hour each
@@ -183,6 +193,30 @@ export class Spoilt {
   /** never locked out: when it is over the limit, one try each `every` ms after the last one that was noted */
   mayTry(seat: string, now: number, every: number) { return this.mayOpen(seat, now) || now - this.at.get(seat)!.at(-1)! >= every; }
   mayOpen(seat: string, now: number) { const v = (this.at.get(seat) ?? []).filter((x) => now - x < this.span); if (v.length) this.at.set(seat, v); else this.at.delete(seat); return v.length < this.most; }
+}
+/**
+ * Refused openings cost the servers' keys, and whoever sends them pays a quarter of that. So a market has so many a day (`day`), at most `most` at once; what is on its way holds one until it is known what became of it. There is no debt: when they are
+ * used up, the next one comes after 86400 / `day` seconds. One seat may use `EACH` of them a day by its own doing. A seat that has earned it (five fills, and ten for each refusal) does not wait for the others'.
+ */
+export class Budget {
+  private left: number; private at: number; private by = new Map<string, { good: number; bad: number; at: number }>(); /** orders that are on their way */ private out = new Map<string, number>();
+  constructor(private day: number, private most: number, now: number, had?: { left: number; at: number }) { const ok_ = !!had && Number.isFinite(had.left) && had.left >= 0 && Number.isFinite(had.at) && had.at <= now; this.left = ok_ ? Math.min(most, had!.left) : most; this.at = ok_ ? had!.at : now; }
+  static EACH = 3;
+  private fill(now: number) { if (now > this.at) this.left = Math.min(this.most, this.left + ((now - this.at) * this.day) / 86_400_000); this.at = now; for (const [id, at] of this.out) if (now - at > LIVE_MS) this.out.delete(id); }
+  private of(seat: string) { const x = this.by.get(seat) ?? { good: 0, bad: 0, at: 0 }; this.by.delete(seat); this.by.set(seat, x); if (this.by.size > 20_000) this.by.delete(this.by.keys().next().value!); return x; }
+  private earned(seat: string) { const x = this.by.get(seat); return !!x && x.good >= 5 && x.good >= 10 * x.bad; }
+  /** an opening with a whole signature has left */ sent(seat: string, id: string, now: number) { if (!this.earned(seat)) this.out.set(id, now); }
+  /** `own`: by something that the seat's owner can do (`REFUSED`) */ refused(seat: string, now: number, id: string, own: boolean) { this.fill(now); this.out.delete(id); this.left = Math.max(0, this.left - 1); if (own) { const x = this.of(seat); x.bad++; x.at = now; } }
+  landed(seat: string, id: string) { this.out.delete(id); this.of(seat).good++; }
+  /** why this seat may not open now: undefined, it may */
+  may(seat: string, now: number, /** the order that asks; one that is on its way already has its place */ id = ""): "seat" | "market" | undefined {
+    this.fill(now); if (this.earned(seat)) return; const x = this.by.get(seat); if (x && x.bad >= Budget.EACH) { if (now - x.at < 86_400_000) return "seat"; x.bad = 0; } return this.left - this.out.size + (this.out.has(id) ? 1 : 0) >= 1 ? undefined : "market";
+  }
+  /** for the file and the status page */ state(now: number) { this.fill(now); return { left: Math.floor(this.left * 100) / 100, at: now }; }
+}
+/** Has the end of a creator's locked pool come at `now` (ms)? The lock stands in the 32 bytes at 200 of the pool's account (PoolLock.lean): the end in the chain's seconds, or all ones until notice is given, and a mark that counts with the top bit of byte 6. A pool without it has no end */
+export function lockOver(cfg: Uint8Array, now: number): boolean {
+  const b = Buffer.from(cfg.buffer, cfg.byteOffset, cfg.byteLength); if (b.length < 232 || !(b[6] & 0x80) /* (the program's own bit: before the lock whoever made a pool could choose the mark's bytes himself) */ || b.readBigUInt64LE(216) !== 0x31765f4b434f4c50n || b.readBigUInt64LE(224) !== 0xd3a97c1e5b60f284n) return false; return BigInt(Math.floor(now / 1000)) >= b.readBigUInt64LE(200);
 }
 /** the text of a wrong signature: whoever sends one is cut off (server.ts) */ export const WRONG = "wrong signature";
 /**
@@ -220,7 +254,7 @@ export class Addresses {
   clean(now: number) { for (const [ip, x] of this.at) if (!x.n && x.left + (Math.max(0, now - x.t) * this.rate) / 1000 >= this.burst) this.at.delete(ip); }
   get size() { return this.at.size; }
 }
-/** The seats that are on chain, by their address: the whole list now and then, new ones also by news. It only opens a way in: who is not in it is treated as without a list, but for the tenth of the budget that is held for the others (`Budget`). At most `most`: who was in it stays */
+/** The seats that are on chain, by their address: the whole list now and then, new ones also by news. It only opens a way in: who is not in it is treated as without a list, but for the tenth of the budget that is held for the others (`SeatBudget`). At most `most`: who was in it stays */
 export class Listed {
   private at = new Set<string>(); private news = new Set<string>(); /** the news of the time before the read that is asked for now: a node that lags does not have them yet */ private before = new Set<string>();
   constructor(private most = 20_000) {}
@@ -235,7 +269,7 @@ export class Listed {
   get size() { return this.at.size; }
 }
 /** A budget of new seats, `most` at once and `rate` a second. While there is a list of seats a tenth of it is held for who is in the list; what of that is not needed goes back to all. Never more for the node than the budget */
-export class Budget {
+export class SeatBudget {
   private left: number; private held = 0; private at?: number;
   constructor(private most: number, private rate: number) { this.left = most; }
   /** `has`: the seat is in the list, and may draw on what is held for those. `list`: there is one */
@@ -271,25 +305,45 @@ export class Leaning {
 }
 /** What a server says with its price: the slot in which it came and the pool's limit there. */
 export type Words = { seen: bigint; cap: bigint };
+/** the next slots may take so much longer than the last ones (30 Dec 2026, 8 min of mainnet: 99 of 100 times less than 1.2, 1.39 at most) */ export const STRETCH = 1.25;
+/**
+ * The slot that stands for "seen" in a fill whose price was made at `at` and which may land until `land` ms after that. The program refuses a fill later than FRESH_SLOTS after that slot (1046), so it is counted back from the last slot in
+ * which the fill may land: slots of 600 ms make the time no longer, and nobody's promise is needed. Never a slot that has not come. undefined: it can not land in time, or nobody knows how long a slot takes
+ */
+export function seenFor(at: number, land: number, now: number, slot: bigint, slotMs: number | undefined): bigint | undefined {
+  if (!slotMs || !Number.isFinite(at)) return; const left = Math.floor((at + land - now) / (slotMs * STRETCH)); if (left < 2) return; const seen = slot + BigInt(left) - ord.FRESH_SLOTS; return seen < slot ? seen : slot;
+}
+/** The same for what only makes a position smaller: it lands in `land` ms too where that leaves it six slots, else it has six. Nobody is kept in a position by this rule */
+export const closeSeen = (seen: bigint | undefined, slot: bigint) => (seen === undefined ? slot : seen < slot - 4n ? slot - 4n : seen);
+/** An opening may not land after `until`, the last slot in which the owner's own close on the chain still takes the robots' price (`until` in a price line): whatever fails, opening stops before closing. The program refuses it by the slot too */
+export const untilOf = (seen: bigint, until: bigint | undefined) => (until === undefined || seen + ord.FRESH_SLOTS <= until ? seen : until - ord.FRESH_SLOTS);
+/** s: PoolOrders.lean, `FRESH_TIME` */ const FRESH_TIME = 20;
+/** s: after a halt the slots say nothing, so the time in the fill is counted back as well: the program refuses it FRESH_TIME s after that by the chain's own clock, which is `chain` ms ahead of ours (mostly behind: under 0). It moves in whole
+ *  seconds and not evenly, so with 2 s to spare */
+export const timeFor = (at: number, land: number, chain: number) => Math.ceil((at + land + 2_000 + chain) / 1000) - FRESH_TIME;
+/** may the other one's time stand? Its price may be some seconds older than ours, not newer by more than 2 */ export const timeFits = (theirs: number, ours: number) => theirs <= ours + 2 && theirs >= ours - 6;
 /** What both signers can stand behind: the older of the two slots and the smaller limit, so an honest one never has to refuse a fill for them. Nothing if the
  *  other one's words would only spoil the fill (too old to land, or less than half of our limit). */
-export function terms(o: ord.Order, mine: Words, other: Words, slot: bigint): Words | undefined {
+export function terms(o: ord.Order, mine: Words, other: Words, slot: bigint, /** does it open anything? */ opens_ = !o.reduceOnly): Words | undefined {
   const older = other.seen < mine.seen ? other.seen : mine.seen, seen = older > o.madeSlot ? older : o.madeSlot, cap = other.cap < mine.cap ? other.cap : mine.cap;
-  return seen + ord.FRESH_SLOTS >= slot + 2n && cap * 2n >= mine.cap ? { seen, cap } : undefined;
+  return seen + ord.FRESH_SLOTS >= slot + 2n && (!opens_ || cap * 2n >= mine.cap) ? { seen, cap } : undefined; // (the limit is for openings: a close asks a server without one too, as `coSign` does)
 }
 /** how far the prices of two servers may be apart (bps): what our pusher sets say (`bandBps`), and the program refuses more */
 export const SERVER_GAP = 50n;
+/** `landMs` in the market's line. What is no time lets nothing land */ export const landOf = (x: { landMs?: unknown }): number | undefined => (x.landMs === undefined ? undefined : Number.isFinite(x.landMs) && (x.landMs as number) > 0 ? (x.landMs as number) : 0);
+/** `closeGapBps` in the market's line: what the chain's own set allows. In a fast minute two honest prices are farther apart than an opening may have, and the robots go on with theirs: whoever wants out must not wait for that. The program takes the price that is worse for the seat */
+export const closeGapOf = (x: { closeGapBps?: unknown }): bigint | undefined => (Number.isInteger(x.closeGapBps) && (x.closeGapBps as number) > 0 && (x.closeGapBps as number) <= 1000 ? BigInt(x.closeGapBps as number) : undefined);
 /** `pos`: contracts that the seat holds now (long > 0) */
 export const idle = (o: ord.Order, pos: bigint): No | undefined => (o.reduceOnly && (pos === 0n || pos > 0n === o.buys) ? new No("flat", "there is no position that this order would close") : undefined);
 /** does it open anything? What only makes a position smaller does not, also without `reduceOnly` */
 export const opens = (o: ord.Order, pos: bigint) => !(o.reduceOnly || (pos !== 0n && pos > 0n !== o.buys && o.qty <= (pos < 0n ? -pos : pos)));
 /** A fill that the chain would refuse for certain is not signed: then the order's number is free at once. `pos`: contracts that the seat holds now (long > 0).
- *  `band`: how far the prices may be apart. */
-export function check(o: ord.Order, mark: bigint, prices: bigint[], pos: bigint, band = SERVER_GAP): No | undefined {
+ *  `closeBand`: how far the prices may be apart for what only makes the position smaller. */
+export function check(o: ord.Order, mark: bigint, prices: bigint[], pos: bigint, closeBand = SERVER_GAP): No | undefined {
   const all = [mark, ...prices], base = all.reduce((x, y) => ((o.buys ? y > x : y < x) ? y : x)), against = pos !== 0n && pos > 0n !== o.buys, held = pos < 0n ? -pos : pos, /** also an order that turns the position: the program holds it to the rules of an opening */ opens = !o.reduceOnly && (!against || o.qty > held), d = (mark * ord.ORDER_GAP) / 10_000n;
   const lo = prices.reduce((x, y) => (y < x ? y : x)), hi = prices.reduce((x, y) => (y > x ? y : x));
   { const e = idle(o, pos); if (e) return e; }
-  if ((hi - lo) * 10_000n > lo * band) return new No("far", "the prices of the servers are too far apart: try again");
+  if ((hi - lo) * 10_000n > lo * (opens ? SERVER_GAP : closeBand)) return new No("far", "the prices of the servers are too far apart: try again");
   if (opens && prices.some((p) => p > mark + d || mark > p + d)) return new No("far", "the price has moved more than the market has followed yet: openings wait, closing works");
   if (o.buys ? base > o.worst : base < o.worst) return new No("worst", "the price has passed the worst price of the order");
 }
@@ -314,7 +368,7 @@ export const REFUSED: Readonly<Record<number, { whose: Whose; free?: true; why: 
   1045: { whose: "look", free: true, why: "the number is used: the seat's if no fill of ours with this number has landed; else that one was faster, or a block was dropped" },
   1023: { whose: "pool", why: "there is no position to make smaller: a close by the pool or for the margin came first; the owner's own way takes 12 slots and says 1042 meanwhile" },
   1024: { whose: "pool", why: "the side is full" }, 1026: { whose: "pool", why: "too young" }, 1031: { whose: "pool", why: "the pool has no room" }, 1034: { whose: "chain", why: "the feed is halted, paused or old" }, 1035: { whose: "pool", why: "the pool's own cover" },
-  1051: { whose: "pool", why: "over the limit of a side; the servers' own affair if the leader named a lower one than ours" }, 101: { whose: "pool", why: "the market winds down" }, 114: { whose: "pool", why: "Core's limit on a side" },
+  1057: { whose: "pool", why: "the end of a locked pool has come (docs/creator-lock.md): nobody opens, anybody closes" }, 1051: { whose: "pool", why: "over the limit of a side; the servers' own affair if the leader named a lower one than ours" }, 101: { whose: "pool", why: "the market winds down" }, 114: { whose: "pool", why: "Core's limit on a side" },
   106: { whose: "chain", why: "the mark is old" }, 130: { whose: "chain", why: "the price is outside Core's band around the mark" }, 1046: { whose: "chain", why: "too late or too early: the order's slots are signed before there is a price" },
   1049: { whose: "chain", why: "the mark has passed the order's worst price, which is signed before there is a price" }, 1050: { whose: "chain", why: "the mark is too far from a price" },
   122: { whose: "servers", free: true, why: "a refresh too few or too many: somebody's fill came between" }, 1043: { whose: "servers", why: "not an order: we check that first" }, 1047: { whose: "servers", why: "a price key" }, 1048: { whose: "servers", why: "our prices are apart" },
@@ -369,17 +423,19 @@ export function startClockProblem(clocks: (number | null)[], total: number, chai
 }
 /** Rule 3: the whole fill with the second signer's signature, or an error. The leader has signed it before (`first`), so the second signer can send it itself:
  *  nobody gets a signature here that they could keep in their hand. `mark` and `pos` as this server sees them. */
-export function coSign(me: { /** the order as the other one has it: the trader may have signed the same order twice, with two signatures */ s?: Signed;  idx: number; now: number; key: Keypair; keys: PublicKey[]; m: Market; cap: bigint; slot: bigint; mark: bigint; pos: bigint; /** who holds something in this market, as this server sees it */ holds: { trader: boolean; pool: boolean } }, a: Answers, id: string, f: Fill, first: Uint8Array): VersionedTransaction {
+export function coSign(me: { /** the order as the other one has it: the trader may have signed the same order twice, with two signatures */ s?: Signed;  idx: number; now: number; key: Keypair; keys: PublicKey[]; m: Market; cap: bigint; slot: bigint; /** `timeFor` of this server's own price; undefined: the time is that of the clock */ time?: number; /** of the last price line (`untilOf`) */ until?: bigint; mark: bigint; pos: bigint; /** who holds something in this market, as this server sees it */ holds: { trader: boolean; pool: boolean } }, a: Answers, id: string, f: Fill, first: Uint8Array): VersionedTransaction {
   const e = a.get(id); if (!e || e.px === undefined) throw new Error("sign: no price for this order here");
   if (f.b !== me.idx || f.a === f.b || !me.keys[f.a]) throw new Error("sign: not for this server");
-  if (f.pb !== e.px) throw new Error("sign: not the price given here");
+  if (f.pb !== e.px) throw new Error("sign: not the price given here"); if (tooOld(e.pxAt, me.now, me.m.oldest)) throw new Error("sign: the price has grown too old");
   if (f.cap > me.cap) throw new Error("sign: over the limit seen here");
+  if (!f.cap && opens(e.s.o, me.pos)) throw new Error("sign: no openings now"); // (the feed has said 0 since the order came)
   // the leader's own words must not spoil the fill either: the same bound as in `terms`, and nothing that the chain is sure to refuse
-  if (!e.s.o.reduceOnly && f.cap * 2n < me.cap) throw new Error("sign: far under the limit seen here"); if (f.refreshTrader !== me.holds.trader || f.refreshPool !== me.holds.pool) throw new Error(UNLIKE);
+  if (opens(e.s.o, me.pos) && f.cap * 2n < me.cap) throw new Error("sign: far under the limit seen here"); if (f.refreshTrader !== me.holds.trader || f.refreshPool !== me.holds.pool) throw new Error(UNLIKE);
   // a price is good for `FRESH_SLOTS` from the slot in which it came, not from the slot in which somebody asks: else he could wait and choose
-  if (f.seen > e.pxSlot + 2n || f.seen + ord.FRESH_SLOTS < me.slot + 1n || f.seen < e.s.o.madeSlot) throw new Error("sign: slot");
-  if (!Number.isInteger(f.time) || Math.abs(f.time - me.now / 1000) > TIME_OFF) throw new Error("sign: time");
-  const no = check(e.s.o, me.mark, [f.pa, f.pb], me.pos); if (no) throw new Error(`sign: ${no.message}`);
+  const strict = me.m.land !== undefined && opens(e.s.o, me.pos); if (strict && !e.strict) throw new Error("sign: slot"); // (it was a close when its price came)
+  if (f.seen > e.pxSlot + (strict ? 0n : 2n) || f.seen + ord.FRESH_SLOTS < me.slot + 1n || f.seen < e.s.o.madeSlot || (opens(e.s.o, me.pos) && untilOf(f.seen, me.until) !== f.seen)) throw new Error("sign: slot");
+  if (!Number.isInteger(f.time) || (strict ? me.time === undefined || !timeFits(f.time, me.time) : Math.abs(f.time - me.now / 1000) > TIME_OFF)) throw new Error("sign: time");
+  const no = check(e.s.o, me.mark, [f.pa, f.pb], me.pos, me.m.closeGap); if (no) throw new Error(`sign: ${no.message}`);
   const tx = fillTx(me.m, me.keys, me.s && same(me.s, e.s) ? me.s : e.s, f), msg = tx.message.serialize(); if (!signedBy(first, msg, me.keys[f.a].toBytes())) throw new Error("sign: the leader has not signed it");
   a.sign(id, { msg, lead: me.keys[f.a], seen: f.seen, at: me.now }); tx.sign([me.key]); tx.addSignature(me.keys[f.a], first); return tx;
 }
