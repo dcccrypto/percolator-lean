@@ -1,0 +1,78 @@
+# Rebuilds our certified programs with the current compiler's Lower.lean change on our pin of lean-svm, and compares the bytes.
+name: compiler-bytes
+on: { push: { branches: ['ci/compiler-bytes-1231'] } }
+permissions: { contents: read }
+env: { PIN: src/percolator-lean-a653dcf }
+jobs:
+  core:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    strategy:
+      fail-fast: false
+      matrix: { include: [ { set: live, rev: f511b7bb2, core: 1dad92c45ed619ce894e63ff5b96c180ad720ea4 }, { set: next, rev: 9054adaf8, core: 39e23e76ab5791ab434e624874b5980b65c0cad0 } ] }
+    steps:
+      - uses: actions/checkout@v4
+        with: { path: me }
+      - &src
+        name: Sources
+        run: |
+          full=$(git ls-remote https://github.com/dcccrypto/percolator-lean | grep "^${{ matrix.rev }}" | head -1 | cut -f1)
+          git init -q t; git -C t fetch -q --depth 1 https://github.com/dcccrypto/percolator-lean "$full"; git -C t checkout -q FETCH_HEAD
+          git init -q "t/$PIN"; git -C "t/$PIN" fetch -q --depth 1 https://github.com/dcccrypto/percolator-lean "${{ matrix.core }}"; git -C "t/$PIN" checkout -q FETCH_HEAD
+          sudo fallocate -l 20G /mnt/sw && sudo chmod 600 /mnt/sw && sudo mkswap /mnt/sw && sudo swapon /mnt/sw
+          curl -sSfL --retry 8 --retry-all-errors -o /tmp/e.sh https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh && sh /tmp/e.sh -y --default-toolchain none && echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - name: lean-svm with the change
+        working-directory: t/${{ env.PIN }}
+        run: |
+          rev=$(python3 -c "import json;print([p['rev'] for p in json.load(open('lake-manifest.json'))['packages'] if 'lean-svm' in p['name']][0])"); echo "$rev"
+          url=$(python3 -c "import json;print([p['url'] for p in json.load(open('lake-manifest.json'))['packages'] if 'lean-svm' in p['name']][0])")
+          mkdir -p .lake/packages; git clone -q "$url" .lake/packages/lean-svm; cd .lake/packages/lean-svm; git checkout -q "$rev"
+          git apply "$GITHUB_WORKSPACE/me/compiler.patch"; git -c user.name=ci -c user.email=ci@x commit -qam change; git diff --stat HEAD~1
+      - name: Compile
+        working-directory: t/${{ env.PIN }}
+        run: |
+          set -o pipefail
+          # the changed package stays as it is: its commit goes into the manifest
+          new=$(git -C .lake/packages/lean-svm rev-parse HEAD); old=$(git -C .lake/packages/lean-svm rev-parse HEAD~1); sed -i "s/\"rev\": \"$old\"/\"rev\": \"$new\"/" lake-manifest.json
+          lake build $(sed -n 's/^build \([PE][^ ]*\) .*/\1/p' scripts/build-and-test.sh) lean-svm:lean-svm | tail -20
+          [ "$(git -C .lake/packages/lean-svm rev-parse HEAD)" = "$new" ]; grep -c escFacts .lake/packages/lean-svm/LeanSVM/Compiler/Lower.lean
+      - name: Core programs
+        working-directory: t/${{ env.PIN }}
+        run: |
+          mkdir -p build; S=.lake/packages/lean-svm/.lake/build; export S LEAN_PATH=$S/lib/lean:.lake/build/lib/lean
+          sed -n '/^build [PE]/p' scripts/build-and-test.sh | xargs -P 2 -L 1 bash -c 'o=$(basename $5 .so); "$S/bin/lean-svm" "$@" > build/$o.log 2>&1; echo "certify $o exit=$?"' _
+          cd build; sha256sum -c ../../../companions/ci/rw-core-elfs.sha256 | tee /tmp/r.txt || true
+          { echo "### Core, ${{ matrix.set }}"; cat /tmp/r.txt; } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with: { name: "core-${{ matrix.set }}", path: "t/${{ env.PIN }}/build/*.so" }
+      - uses: actions/cache/save@v4
+        with: { path: "t/${{ env.PIN }}/.lake", key: "cb-${{ matrix.set }}-${{ github.run_id }}" }
+  addons:
+    needs: core
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        set: [live, next]
+        program: [Launcher, FeedRelay, PushFeed, RiskController, BufferTranche, PositionCustody, OpeningStake]
+        include: [ { set: live, rev: f511b7bb2, core: 1dad92c45ed619ce894e63ff5b96c180ad720ea4 }, { set: next, rev: 9054adaf8, core: 39e23e76ab5791ab434e624874b5980b65c0cad0 } ]
+        exclude: [ { set: live, program: OpeningStake } ]
+    steps:
+      - *src
+      - uses: actions/cache/restore@v4
+        with: { path: "t/${{ env.PIN }}/.lake", key: "cb-${{ matrix.set }}-${{ github.run_id }}", fail-on-cache-miss: true }
+      - name: Build and compare
+        working-directory: t/companions
+        env: { M: "${{ matrix.program }}" }
+        run: |
+          set -o pipefail
+          P=$GITHUB_WORKSPACE/t/$PIN; new=$(git -C $P/.lake/packages/lean-svm rev-parse HEAD); old=$(git -C $P/.lake/packages/lean-svm rev-parse HEAD~1); sed -i "s/\"rev\": \"$old\"/\"rev\": \"$new\"/" $P/lake-manifest.json
+          so=$(echo "$M" | sed -E 's/([a-z])([A-Z])/\1_\2/g' | tr A-Z a-z).so; E=$M; [ "$M" != RiskController ] || E=PoolOrders
+          lake build "Companions.$E" | tail -5
+          S=$P/.lake/packages/lean-svm/.lake/build; mkdir -p build
+          LEAN_PATH=$S/lib/lean:$P/.lake/build/lib/lean:.lake/build/lib/lean "$S/bin/lean-svm" build "Companions.$E" "Companions.$E.entrypoint" -o "build/$so" --certify | tee certify.log || echo "CERTIFY FAILED $so"
+          cd build; grep "  $so\$" ../ci/rw-elfs.sha256; sha256sum "$so"; r=$(grep "  $so\$" ../ci/rw-elfs.sha256 | sha256sum -c - 2>&1 | head -1 || true); echo "RESULT ${{ matrix.set }} $r"; echo "${{ matrix.set }} $r" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with: { name: "elf-${{ matrix.set }}-${{ matrix.program }}", path: "t/companions/build/*.so" }
