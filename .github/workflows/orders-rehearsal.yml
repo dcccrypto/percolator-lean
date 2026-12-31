@@ -15,7 +15,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [relay]
+        part: [relay, servers]
     name: ${{ matrix.part }}
     steps:
       - uses: actions/checkout@v4
@@ -47,7 +47,7 @@ jobs:
           else
             python3 -I -c 's=open("e2e/rw/orders-servers.ts").read(); i=s.index("console.log(`a whole fill in the hacked hand"); open("e2e/rw/switch-scene.ts","w").write(s[:i]+open("e2e/rw/switch/scene.ts").read()+s[i:])'
             export CORE_SO=$GITHUB_WORKSPACE/elfs/percolator.so RISK_SO=$GITHUB_WORKSPACE/elfs/risk_controller.so LTV_SO=$GITHUB_WORKSPACE/elfs/long_tail_vault.so RELAY_SO=$GITHUB_WORKSPACE/elfs/feed_relay.so
-            SERVER_TODAY=/tmp/orders-server-35.mjs THREE=1 ONLY=switch REHEARSE=$S SERVER=orders-server/server.ts e2e/rw/run.sh switch-scene > /tmp/out/servers.log 2>&1 && r=0 || r=$?; cp -r $S/logs-switch /tmp/out/ 2>/dev/null || true
+            RELAY=e2e/rw/switch/shim-slim.mjs SERVER_TODAY=/tmp/orders-server-35.mjs THREE=1 ONLY=switch REHEARSE=$S SERVER=orders-server/server.ts e2e/rw/run.sh switch-scene > /tmp/out/servers.log 2>&1 && r=0 || r=$?; cp -r $S/logs-switch /tmp/out/ 2>/dev/null || true
           fi
           cut -c1-500 /tmp/out/${{ matrix.part }}.log | tail -90; exit $r
       - uses: actions/upload-artifact@v4
