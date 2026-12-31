@@ -1,4 +1,4 @@
-# The next order-server release on the Mac: relay and servers change from the files that run to the new ones and back, under real launchd, with orders all the time. Machines of GitHub only; nothing live is touched.
+# The next order-server release on the Mac: relay and servers change from the files that run to the new ones and back, under real launchd, with orders all the time. Machines of GitHub only; nothing live is touched. Contents: rw/launch f3bdb8cd6 with #150.
 name: orders-rehearsal
 on:
   push:
