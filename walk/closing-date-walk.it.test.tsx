@@ -1,4 +1,4 @@
-// @vitest-environment happy-dom
+// @vitest-environment node
 /** A market with a closing date, from its launch to after the date: the site's own screens and reads on the REAL programs. Every step writes down what the screens show; the rows are printed at the end. */
 import { afterAll, expect, it, vi } from "vitest";
 const h = vi.hoisted(() => ({ who: null as any, balance: null as bigint | null, send: null as any, feeds: null as any, lane: null as any, keys: new Map<string, any>(), sent: 0 }));

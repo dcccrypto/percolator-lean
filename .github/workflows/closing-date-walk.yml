@@ -57,9 +57,9 @@ jobs:
         env:
           NEXT_PUBLIC_LEAN_INDEXER_URL: http://indexer.test
         run: |
-          mkdir -p __tests__/walk && cp ../../kit/walk/closing-date-walk.it.test.tsx __tests__/walk/
+          mkdir -p __tests__/walk && cp ../../kit/walk/closing-date-walk.it.test.tsx ../../kit/walk/dom.ts __tests__/walk/ && cp ../../kit/walk/walk.config.ts walk.vitest.config.ts
           export LEAN_SDK=$GITHUB_WORKSPACE/sdk/lean LEAN_ELF_DIR=$GITHUB_WORKSPACE/elf/core LEAN_ADDON_ELF_DIR=$GITHUB_WORKSPACE/elf/addons LEAN_ORDERS_ELF_DIR=$GITHUB_WORKSPACE/elf/addons LEAN_LOCK_ELF=$GITHUB_WORKSPACE/elf/opening_stake.so WALK_OUT=/tmp/walk.txt
-          pnpm exec vitest run __tests__/walk/closing-date-walk.it.test.tsx --retry=0 --silent=false > /tmp/vitest.log 2>&1; r=$?
+          pnpm exec vitest run __tests__/walk/closing-date-walk.it.test.tsx --config walk.vitest.config.ts --retry=0 --silent=false > /tmp/vitest.log 2>&1; r=$?
           grep -v "^$" /tmp/vitest.log | grep -E "Test Files|Tests |✓|✗|×|Error|error" | cut -c1-600 | tail -60
           exit $r
       - uses: actions/upload-artifact@v4
