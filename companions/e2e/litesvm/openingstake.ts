@@ -20,7 +20,7 @@ const paidBy = <T>(k: Keypair, f: () => T): T => { const was = W.payer; W.payer 
 const status = (l: Launch) => Number(W.of(l.market.publicKey, "status")), buffer = (l: Launch) => W.of(l.market.publicKey, "buffer");
 
 function plan(stake = STAKE, move = 90n) { // 90: a market of a user, the only one that `Lock` takes
-  const l = W.plan(A, 1, { maxMoveBps: move }), c = l.creator, market = l.market.publicKey, receipt = Keypair.generate(), tok = W.token(c.publicKey, 1000n * U), [lock] = OS.deriveLock(os, market, c.publicKey);
+  const l = W.plan(A, 1, { maxMoveBps: move, imBps: 2000n, mmBps: 1000n }), c = l.creator, market = l.market.publicKey, receipt = Keypair.generate(), tok = W.token(c.publicKey, 1000n * U), [lock] = OS.deriveLock(os, market, c.publicKey);
   const a = { market, creator: c.publicKey, pool: l.pool, receipt: receipt.publicKey, dex: W.dex, mint: W.mint, vault: W.vault, percolator: W.core, insuranceModule: W.insurance, controller: RC_ID };
   const accounts = [...W.accountIxs(l), W.createIx(receipt.publicKey, W.insurance, C.MODULE_INS_RECEIPT_SIZE, c.publicKey), OS.openLock(os, a), OS.approveLock(os, { ...a, sourceToken: tok, amount: stake })];
   const pool = C.insInitPool(W.insurance, { payer: c.publicKey, market, dex: W.dex, quoteMint: W.mint, percolatorProgram: W.core, cooldownSlots: W.pool.cooldown, withdrawDelaySlots: W.pool.delay, poolKind: 1 });
@@ -31,7 +31,7 @@ type Plan = ReturnType<typeof plan>;
 const S = (q: Plan) => [q.l.market, q.l.record, q.receipt, q.c];
 /** both transactions of a launch, sent by the creator, and the oracle after it */
 function launch(q = plan()) {
-  W.post(A, P); const first = paidBy(q.c, () => W.must([...budget, ...q.accounts], S(q))), second = lockIn(() => paidBy(q.c, () => W.must([...budget, W.launchIx(q.l), q.pool, q.put], S(q)))); W.markets.push(q.a.market); W.setMarket(q.a.market, { maxMoveBps: 50n }); // the relay takes a Pyth feed, as this suite has one, only for other markets; opening-stake-end.ts runs on a user's own
+  W.post(A, P); const first = paidBy(q.c, () => W.must([...budget, ...q.accounts], S(q))), second = lockIn(() => paidBy(q.c, () => W.must([...budget, W.launchIx(q.l), q.pool, q.put], S(q)))); W.markets.push(q.a.market); W.setMarket(q.a.market, { maxMoveBps: 50n, imBps: 1000n, mmBps: 500n }); // the relay takes a Pyth feed, as this suite has one, only for other markets; opening-stake-end.ts runs on a user's own
   W.set(q.l.oracleCfg.publicKey, Buffer.alloc(352), W.relay); W.must(W.oracleIx(q.l), [q.l.oracleCfg]); W.wait(1); return Object.assign(q, { first, second });
 }
 const locked = (q: Plan) => OS.lockedStake(os, { ...q.a, marketAccount: W.get(q.a.market), lockAccount: W.get(q.lock), receiptAccount: W.get(q.receipt.publicKey) });

@@ -44,6 +44,7 @@ theorem lockRow : ((1 : UInt8), CheckedDispatch.exactly Lock.count (Handler.sign
       (funext fun _ => DslEvent.verifiedBody_eq ..)) input
   exact is ▸ .tail _ (.head _)
 
+set_option maxRecDepth 4000 in
 theorem askRow : ((2 : UInt8), CheckedDispatch.exactly Ask.count (Handler.signedEntry (askSigns.storedBump Ask.lock Record.bumpOff)
     ask requestCpi (dupErr := PErr.aliasedAccounts)) Err.invalidArgument) ∈ rows := by
   have is : askEntry = CheckedDispatch.exactly 8 (Handler.signedEntry (askSigns.storedBump Ask.lock Record.bumpOff)
@@ -52,6 +53,7 @@ theorem askRow : ((2 : UInt8), CheckedDispatch.exactly Ask.count (Handler.signed
       (funext fun _ => DslEvent.verifiedBody_eq ..)) input
   exact is ▸ .tail _ (.tail _ (.head _))
 
+set_option maxRecDepth 4000 in
 theorem takeRow : ((3 : UInt8), CheckedDispatch.exactly Take.count (Handler.signedEntry (takeSigns.storedBump Take.lock Record.bumpOff)
     take withdrawCpi (dupErr := PErr.aliasedAccounts)) Err.invalidArgument) ∈ rows := by
   have is : takeEntry = CheckedDispatch.exactly 14 (Handler.signedEntry (takeSigns.storedBump Take.lock Record.bumpOff)
@@ -432,8 +434,10 @@ theorem open_did (d : OpenCall) (ok : d.ok) : ¬ IsMarked d.mkt.old ∧ ∃ v : 
   have account := made v new read computed
   simp only [openLock] at read
   query_ok [eval_readKey] at read
-  obtain ⟨there, rfl⟩ := read
-  exact ⟨notYet_ok d.inputs _ there, _, ⟨rfl, rfl, rfl⟩, account⟩
+  have early : ¬ IsMarked d.mkt.old := notYet_ok d.inputs OpeningStake.Open.mkt read.1
+  refine ⟨early, v, ?_, account⟩
+  rw [← read.2]
+  exact ⟨rfl, rfl, rfl⟩
 
 /-! ### The promises about one call -/
 
@@ -682,9 +686,9 @@ theorem stakeStays : StakeStays := by
       obtain ⟨kept, signs⟩ := ours_fine program notSystem step lock isLock
       obtain ⟨same, there, owned⟩ := receipt_part reached inner isReceipt owner
         fun accounts' signers' data' calls' listed signed => by
-          rcases passed _ _ _ _ listed lock signed with here | ⟨call, made, to, writable, as⟩
+          rcases passed _ _ _ _ listed lock signed with here | ⟨call, made, to, writable, signed_⟩
           · exact unsigned here
-          · rcases signs ins.progId reached.2.1 call made to writable as with here | ended
+          · rcases signs ins.progId reached.2.1 call made to writable signed_ with here | ended
             · exact unsigned here
             · exact never a signers (.head _) ended
       obtain ⟨locked, record⟩ := kept.lock isLock
