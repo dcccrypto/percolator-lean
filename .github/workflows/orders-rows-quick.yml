@@ -1,0 +1,40 @@
+# A few rows of the order servers, played against the server of three commits, on machines of GitHub. Nothing live is touched.
+name: orders-rows-quick
+on:
+  push:
+    branches: ['rw/orders-rows-quick']
+permissions:
+  contents: read
+  actions: read
+env:
+  ELF_RUN: '52834727395'
+jobs:
+  rows:
+    strategy:
+      fail-fast: false
+      matrix:
+        server: [07edaecd80fc79bfd052149d4ca4baf99ef9d041, cb458254dca10c559c791ea0a97bdb0b1ae3934f, db2877d567a07184696929c1bbbd5250199a4718]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    name: server ${{ matrix.server }}
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: companions/package-lock.json }
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+        working-directory: companions
+      - uses: actions/download-artifact@v4
+        with: { pattern: '*elf*', path: elfs, merge-multiple: true, run-id: '${{ env.ELF_RUN }}', github-token: '${{ github.token }}' }
+      - name: Core source (the scene reads its records)
+        run: git init -q src/percolator-lean-a653dcf && git -C src/percolator-lean-a653dcf fetch -q --depth 1 https://github.com/dcccrypto/percolator-lean 1dad92c45ed619ce894e63ff5b96c180ad720ea4 && git -C src/percolator-lean-a653dcf checkout -q FETCH_HEAD && mkdir -p src/percolator-lean-a653dcf/build companions/build && cp elfs/*.so src/percolator-lean-a653dcf/build/ && cp elfs/*.so companions/build/
+      - name: rows
+        working-directory: companions
+        run: |
+          set -o pipefail
+          export CORE_SO=$GITHUB_WORKSPACE/elfs/percolator.so RISK_SO=$GITHUB_WORKSPACE/elfs/risk_controller.so LTV_SO=$GITHUB_WORKSPACE/elfs/long_tail_vault.so RELAY_SO=$GITHUB_WORKSPACE/elfs/feed_relay.so
+          mkdir -p /tmp/at; git -C "$GITHUB_WORKSPACE" archive "${{ matrix.server }}" companions | tar x -C /tmp/at; ln -s "$PWD/node_modules" /tmp/at/companions/node_modules
+          (cd /tmp/at/companions && node_modules/.bin/esbuild orders-server/server.ts --bundle --platform=node --format=esm --packages=external --log-level=warning --outfile="$PWD/../../server.mjs") && cp /tmp/server.mjs e2e/rw/server-under-test.mjs
+          shasum -a 256 e2e/rw/server-under-test.mjs
+          r=0; ONLY=shut-funded,shut-funded-later,odd-messages,part-close SERVER=$PWD/e2e/rw/server-under-test.mjs RELAY=orders-relay/relay.mjs timeout 900 e2e/rw/run.sh orders-servers > /tmp/rows.log 2>&1 || r=$?
+          echo "== exit $r"; grep -E '^FAIL|^ *ok |^NUM| ok / ' /tmp/rows.log | cut -c1-200 | tail -30; exit $r
