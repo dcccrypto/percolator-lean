@@ -1,5 +1,5 @@
 /** Op 14 `FastFill` and the source of the market's price: an opening asks `FeedRelay.pushState` (a public feed: the parser of the relay's `Crank`) with the relay's own age, as `Crank` and ops 16, 22 and 23 do.
- *  A covered close asks nothing. Rows with [NEW] fail on the controller of before (b2caba49). A price that rests is posted again all the time, so a quiet market stays open as long as its mark may rest (REST: 8,900 of 9,000 slots). */
+ *  A covered close asks nothing. Rows with [NEW] need this controller. A price that rests is posted again all the time, so a quiet market stays open as long as its mark may rest (REST: 8,900 of 9,000 slots). */
 // @ts-ignore a directory chosen by run.sh
 import { OrderWorld, type GPool, type Seat } from "@litesvm/orderworld.js";
 // @ts-ignore
