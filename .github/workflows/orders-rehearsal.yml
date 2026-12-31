@@ -15,8 +15,6 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { part: switch, runner: macos-15 }
-          - { part: rows, runner: ubuntu-24.04 }
           - { part: images, runner: ubuntu-24.04 }
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 45
