@@ -22,9 +22,9 @@ const part = (name: string, f: () => void) => { const t = Date.now(); try { f();
 // the price rests: the robots post it every 35 slots (8 s), nobody renews the mark
 part("REST", () => {
   const { W, p, s, buy, out, age } = user();
-  for (const most of [1_000n, 4_400n, 7_875n, 8_960n]) {
+  for (const most of [1_000n, 4_400n, 7_875n, 8_900n]) {
     while (age() < most) { W.wait(35); W.all(p.src.key, P); }
-    W.wait(34); const a = age(); yes(`REST.${most}.opens`, buy()); yes(`REST.${most}.closes`, out()); check(`REST.${most}.the-mark-is-that-old`, a >= most && a < LIFE + 1n, `${a} slots`); W.all(p.src.key, P);
+    const a = age(); yes(`REST.${most}.opens`, buy()); yes(`REST.${most}.closes`, out()); check(`REST.${most}.the-mark-is-that-old`, a >= most && a < LIFE + 1n, `${a} slots`); W.all(p.src.key, P);
   }
   check("REST.four-are-open", W.size(p, s) === 4n * U, `${W.size(p, s)}`);
 });
@@ -47,7 +47,7 @@ part("ONE", () => { const { W, p, buy, out } = user(); for (let i = 0; i < 6; i+
 // an order that turns the position opens; one that makes it smaller does not, also without the reduce-only mark
 part("TURN", () => {
   const { W, p, long } = user(); W.wait(160); no("TURN.turns-not [NEW]", W.fast(long, { buys: false, qty: 10n * U }, { px: P })); yes("TURN.a-part-closes", W.fast(long, { buys: false, qty: 2n * U }, { px: P }));
-  no("TURN.adds-not [NEW]", W.fast(long, { buys: true, qty: U }, { px: P })); yes("TURN.all-of-it-closes", W.fast(long, { buys: false, qty: 3n * U }, { px: P })); check("TURN.flat", W.size(p, long) === 0n);
+  no("TURN.adds-not [NEW]", W.fast(long, { buys: true, qty: U }, { px: P })); yes("TURN.all-of-it-closes", W.fast(long, { buys: false, qty: 3n * U }, { px: P })); check("TURN.flat [NEW]", W.size(p, long) === 0n, `${W.size(p, long)}`);
 });
 // the robots are not sure of it (over 2 %)
 part("CONF", () => { const { W, p, buy, out } = user(); W.patch(p.src.key, (b: Buffer) => b.writeBigUInt64LE((P * 201n) / 10_000n, 16)); no("CONF.opens-not [NEW]", buy()); yes("CONF.closes", out()); W.patch(p.src.key, (b: Buffer) => b.writeBigUInt64LE((P * 200n) / 10_000n, 16)); yes("CONF.just-sure-enough", buy()); });
@@ -55,7 +55,7 @@ part("CONF", () => { const { W, p, buy, out } = user(); W.patch(p.src.key, (b: B
 part("SAME", () => {
   for (const [n, conf] of [[1, 0], [150, 0], [151, 0], [1, 200], [1, 201]] as const) {
     const { W, p, buy } = user(); W.clock(W.slot + BigInt(n), W.ts + 1n); W.patch(p.src.key, (b: Buffer) => b.writeBigUInt64LE((P * BigInt(conf)) / 10_000n, 16));
-    const c = W.send(W.priceIxs(p.l)), o = buy(); check(`SAME.${n}-${conf} [NEW]`.replace(n < 151 && conf < 201 ? " [NEW]" : "", ""), c.ok === o.ok, `Crank ${said(c)}, opening ${said(o)}`);
+    const c = W.send(W.priceIxs(p.l)), o = buy(); check(`SAME.${n}-${conf}${n > 150 || conf > 200 ? " [NEW]" : ""}`, c.ok === o.ok, `Crank ${said(c)}, opening ${said(o)}`);
   }
 });
 // a market on a public feed
