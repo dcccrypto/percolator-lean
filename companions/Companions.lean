@@ -22,3 +22,5 @@ import Companions.LongTailVault
 import Companions.BufferTranche
 import Companions.BufferTrancheVerify
 import Companions.BufferTrancheRefine
+import Companions.BetaGate
+import Companions.BetaGateVerify
