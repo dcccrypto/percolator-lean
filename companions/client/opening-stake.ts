@@ -11,7 +11,7 @@ import { deriveRiskCfg, lockEnded } from "./risk.js";
 
 export const OS_IX = { Open: 0, Lock: 1, Ask: 2, Take: 3 } as const;
 export const OS_RECORD_SIZE = 288, OS_MAGIC = 0x534f4c50; // "PLOS"
-export const OSERR = { locked: 1400, wrongCreator: 1401, wrongMarket: 1402, wrongPool: 1403, wrongProgram: 1404, usedBefore: 1405, notUsed: 1406, wrongReceipt: 1407, /** the notice has run out, but somebody holds a position against the pool */ holders: 1408, wrongClock: 1409, /** the market is not a user's in a closed dex, or its fee leaves no room for a pool's spread */ notUsers: 1410, /** `openLock` after the market was made */ tooLate: 1411 } as const;
+export const OSERR = { locked: 1400, wrongCreator: 1401, wrongMarket: 1402, wrongPool: 1403, wrongProgram: 1404, usedBefore: 1405, notUsed: 1406, wrongReceipt: 1407, /** the notice has run out, but somebody holds a position against the pool */ holders: 1408, wrongClock: 1409, /** the market is not a user's in a closed dex, or on terms on which the controller makes no pool */ notUsers: 1410, /** `openLock` after the market was made */ tooLate: 1411 } as const;
 
 const r = (pubkey: PublicKey): AccountMeta => ({ pubkey, isSigner: false, isWritable: false });
 const w = (pubkey: PublicKey): AccountMeta => ({ pubkey, isSigner: false, isWritable: true });
@@ -60,13 +60,13 @@ export function parseLock(b: Buffer): Lock {
 }
 type Acct = { owner: PublicKey; data: Buffer } | null;
 /**
- * What the creator of this market has locked, in USDC atoms as deposited; 0n when there is no lock that counts, or when he has taken all of it. `receiptAccount`: the receipt that the lock names. The program stores which InsuranceModule,
+ * What the creator of this market has locked, in USDC atoms as deposited; 0n when there is no lock that counts, or once he has asked for it, which he can only when it is free. `receiptAccount`: the receipt that the lock names. The program stores which InsuranceModule,
  * Core and RiskController a lock used, but cannot know which ones are right, so this is the place where they are compared. Ask it for markets of our Launcher only (`onePool` of risk.ts): elsewhere a market can have a second pool. Losses may have made the stake smaller since.
  */
 export function lockedStake(program: PublicKey, a: { market: PublicKey; creator: PublicKey; percolator: PublicKey; insuranceModule: PublicKey; controller: PublicKey; marketAccount: Acct; lockAccount: Acct; receiptAccount: Acct }): bigint {
   const m = a.marketAccount, l = a.lockAccount, t = a.receiptAccount; if (!m || !l || !t || !m.owner.equals(a.percolator) || !l.owner.equals(program) || l.data.length !== OS_RECORD_SIZE || l.data.readUInt32LE(0) !== OS_MAGIC) return 0n;
   const x = parseLock(l.data), bufferAuth = new PublicKey(m.data.subarray(144, 176));
-  if (!t.owner.equals(a.insuranceModule) || t.data.readBigUInt64LE(8) === 0n) return 0n; // taken out
+  if (!t.owner.equals(a.insuranceModule) || t.data.readBigUInt64LE(8) === 0n || t.data.readBigUInt64LE(88) !== 0n) return 0n; // taken out, or on its way: no request is ever taken back
   return x.market.equals(a.market) && x.creator.equals(a.creator) && x.percolator.equals(a.percolator) && x.insuranceModule.equals(a.insuranceModule) && x.controller.equals(a.controller) && x.pool.equals(bufferAuth) && x.dex.equals(new PublicKey(m.data.subarray(16, 48))) && x.marketId === m.data.readBigUInt64LE(8) ? x.amount : 0n;
 }
 /**

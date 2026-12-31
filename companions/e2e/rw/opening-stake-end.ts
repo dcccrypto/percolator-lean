@@ -3,7 +3,7 @@
 import path from "node:path";
 import { Keypair, PublicKey, SYSVAR_CLOCK_PUBKEY, TransactionInstruction } from "@solana/web3.js";
 // @ts-ignore a directory chosen by run.sh
-import { check, finish, OURS_DIR } from "@litesvm/world.js";
+import { check, finish, OURS_DIR, packFunding } from "@litesvm/world.js";
 // @ts-ignore
 import { OrderWorld } from "@litesvm/orderworld.js";
 import { Case, U, core, rc, usd, type Seat } from "./empty-kit.js";
@@ -44,7 +44,7 @@ part("NOTICE", () => {
   W.days(3); no("NOTICE.not-after-three-days", m.ask(), E.locked); W.clock(W.slot, t + WEEK - 1n); no("NOTICE.not-one-second-early", m.ask(), E.locked); W.clock(W.slot, t + WEEK); W.step(c.p, P0, 2);
   if (!OLD) { check("NOTICE.the-client-sees-the-positions", m.free() === "positions"); no("NOTICE.not-while-somebody-holds-a-position", m.ask(), E.holders); }
   yes("NOTICE.a-long-is-closed", W.under(c.p, [a])); no("NOTICE.not-while-the-other-side-holds", m.ask(), OLD ? E.locked : E.holders); yes("NOTICE.anybody-closes-them", W.under(c.p, [b])); check("NOTICE.nobody-holds", m.recs() === 0n);
-  check("NOTICE.the-client-says-free [RED]", m.free() === "free" && !OLD); yes("NOTICE.then-he-asks [RED]", m.ask()); no("NOTICE.the-wait-is-the-buffer-s", m.take(), null); m.alive();
+  check("NOTICE.the-client-says-free", m.free() === "free"); yes("NOTICE.then-he-asks [RED]", m.ask()); no("NOTICE.the-wait-is-the-buffer-s", m.take(), null); m.alive();
   check("NOTICE.the-market-still-runs", c.M().status === 0); yes("NOTICE.and-is-paid [RED]", m.take()); check("NOTICE.all-of-it [RED]", m.got() >= STAKE - 1_000n && m.shares() === 0n && W.conserved(), usd(m.got()));
 });
 part("HELD", () => { // the fault of #126: the creator has given notice, closed everything and taken his pool out. The price is still posted, for another market of the token, and a stranger passes it on to this one
@@ -94,14 +94,18 @@ if (!OLD) part("LATE", () => { // the launch stopped before the creator's pool: 
   no("LATE.not-by-the-pool-alone", ask(), E.locked); yes("LATE.notice", W.send(rc.notice(W.rc, { cfg, creator: C.publicKey }), [C])); no("LATE.not-at-once", ask(), E.locked); W.days(7); W.pools.set(m.toBase58(), { cfg, lpPortfolio: lp.publicKey }); keep(100); check("LATE.the-market-runs", core.parseMarket(W.data(m)).status === 0);
   yes("LATE.asks", ask()); keep(DELAY); yes("LATE.is-paid", W.send(OS.takeStake(os, { ...a, destToken: tok, shares: core.parseModuleInsReceipt(W.data(receipt.publicKey)).shares, minPayout: 1n }), [C])); check("LATE.all-of-it", (W.balance(tok) as bigint) >= STAKE - 1_000n, usd(W.balance(tok)));
 });
-if (!OLD) part("FEE", () => { // a pool's spread is at least two fees and fits between the two margins: `Lock` and the RiskController draw the line at the same fee, so no stake waits in a market where nobody can make a pool
-  for (const fee of [499n, 500n]) { const fits = fee < 500n, t = `FEE.${fee}`, W: any = new OrderWorld(); W.fourParts(W.rc); const f = W.newFeed(1_000_000n * U); W.all(f, P0); const os = Keypair.generate().publicKey; W.program(os, path.dirname(SO), path.basename(SO));
-    const l = before((_, l) => W.must(OS.openLock(os, { market: l.market.publicKey, creator: l.creator.publicKey, controller: W.rc }), [l.creator]), () => W.launched(f, { tradeFeeBps: fee })), C = l.creator, m = l.market.publicKey; W.must([W.oracleIx(l, W.relayOpts()), W.poolIx(l)], [l.oracleCfg]); W.wait(1); W.must(W.crankIx(W.relayOf(l))); check(`${t}.the-launcher-and-the-relay-take-it`, core.parseMarket(W.data(m)).status === 0 && W.of(m, "tradeFeeBps") === fee);
+if (!OLD) part("TERMS", () => { // `Lock` and the RiskController draw every line at the same place: no stake goes in where no pool, and so no notice, can come, and none is refused where one can
+  const F = (max: bigint, decay: bigint, base = 0n) => packFunding({ base, max, decay }); // the last word: the code of the RiskController
+  for (const [term, v, fits, name, code] of [["tradeFeeBps", 499n, 1], ["tradeFeeBps", 500n, 0, , 1023], ["imBps", 1_999n, 0], ["mmBps", 999n, 0], ["mmBps", 1_001n, 0], ["maxStaleness", 1_499n, 0], ["maxStaleness", 1_500n, 1], ["maxStaleness", 9_000n, 1], ["maxStaleness", 9_001n, 0], ["liqFeeBps", 100n, 1], ["liqFeeBps", 101n, 0],
+    ["minMm", 1_000n, 1], ["minMm", 1_001n, 0], ["fundingCfg", F(5n, 3_600n), 1, "most"], ["fundingCfg", F(5n, 1n), 1, "fastest"], ["fundingCfg", F(6n, 3_600n), 0, "limit"], ["fundingCfg", F(5n, 3_601n), 0, "late"], ["fundingCfg", F(5n, 0n), 0, "stays"], ["fundingCfg", F(5n, 3_600n, 1n), 0, "base"]] as [string, bigint, number, string?, number?][]) {
+    const t = `TERMS.${term}-${name ?? v}`, launch = term === "tradeFeeBps" ? { tradeFeeBps: v } : {}, W: any = new OrderWorld(); W.fourParts(W.rc); const f = W.newFeed(1_000_000n * U); W.all(f, P0); const os = Keypair.generate().publicKey; W.program(os, path.dirname(SO), path.basename(SO));
+    const l = before((_, l) => W.must(OS.openLock(os, { market: l.market.publicKey, creator: l.creator.publicKey, controller: W.rc }), [l.creator]), () => W.launched(f, launch)), C = l.creator, m = l.market.publicKey; W.must([W.oracleIx(l, W.relayOpts()), W.poolIx(l)], [l.oracleCfg]); W.wait(1); W.must(W.crankIx(W.relayOf(l)));
+    W.setMarket(m, { [term]: v }); // our relay refuses most of these; a market on another price program has them from its birth
     const receipt = Keypair.generate(), tok = W.token(C.publicKey, STAKE) as PublicKey; W.set(receipt.publicKey, Buffer.alloc(core.MODULE_INS_RECEIPT_SIZE), W.insurance); const a = { market: m, creator: C.publicKey, pool: l.pool, receipt: receipt.publicKey, dex: W.dex, mint: W.mint, vault: W.vault, percolator: W.core, insuranceModule: W.insurance, controller: W.rc };
     const lock = W.send([OS.approveLock(os, { ...a, sourceToken: tok, amount: STAKE }), OS.lockStake(os, { ...a, sourceToken: tok, amount: STAKE, minShares: 0n })], [C, receipt]); if (fits) yes(`${t}.locks`, lock); else { no(`${t}.no-lock`, lock, E.notUsers); check(`${t}.he-keeps-his-money`, W.balance(tok) === STAKE); }
-    const cfg = rc.deriveRiskCfg(W.rc, m, C.publicKey)[0], [rcPda, bump] = rc.deriveRcPda(W.rc, cfg), lp = Keypair.generate(); // the smallest spread that the fee allows, and nothing else in the room
-    const made = W.send([...rc.prepareCfgIxs(W.rc, { market: m, creator: C.publicKey, payer: C.publicKey, lamports: W.rent(rc.RC_CFG_SIZE) }), core.createProgramAccount({ payer: C.publicKey, account: lp.publicKey, programId: W.core, space: core.PORTFOLIO_SIZE, lamports: W.rent(core.PORTFOLIO_SIZE) }), rc.initRisk(W.rc, { cfg, payer: C.publicKey, percolator: W.core, dex: W.dex, market: m, lpPortfolio: lp.publicKey, rcPda, bump, dials: W.dials(C.publicKey, { spreadBps: 2n * fee, utilMaxBps: 0n }), launcherRecord: l.record.publicKey })], [C, lp]);
-    if (fits) yes(`${t}.a-pool`, made); else no(`${t}.no-pool`, made, 1023); }
+    const cfg = rc.deriveRiskCfg(W.rc, m, C.publicKey)[0], [rcPda, bump] = rc.deriveRcPda(W.rc, cfg), lp = Keypair.generate(), fee = W.of(m, "tradeFeeBps") as bigint; // the smallest spread that the fee allows, and nothing else in the room
+    const made = W.send([...rc.prepareCfgIxs(W.rc, { market: m, creator: C.publicKey, payer: C.publicKey, lamports: W.rent(rc.RC_CFG_SIZE) }), core.createProgramAccount({ payer: C.publicKey, account: lp.publicKey, programId: W.core, space: core.PORTFOLIO_SIZE, lamports: W.rent(core.PORTFOLIO_SIZE) }), rc.initRisk(W.rc, { cfg, payer: C.publicKey, percolator: W.core, dex: W.dex, market: m, lpPortfolio: lp.publicKey, rcPda, bump, dials: W.dials(C.publicKey, { spreadBps: fee > 50n ? 2n * fee : 100n, utilMaxBps: 0n }), launcherRecord: l.record.publicKey })], [C, lp]);
+    if (fits) yes(`${t}.a-pool`, made); else no(`${t}.no-pool`, made, code ?? 982); }
 });
 // ================================================================ a second request
 part("AGAIN", () => { const m = market(); m.say(); toEnd(m); yes("AGAIN.asks [RED]", m.ask()); no("AGAIN.not-twice", m.ask(), null); m.alive(); yes("AGAIN.a-small-part [RED]", m.take(1_000n)); yes("AGAIN.the-rest-needs-no-new-request [RED]", m.take()); check("AGAIN.all-of-it [RED]", m.shares() === 0n && m.got() >= STAKE - 1_000n, usd(m.got())); });

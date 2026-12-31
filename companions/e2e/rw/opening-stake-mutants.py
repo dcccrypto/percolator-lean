@@ -14,8 +14,23 @@ M = [  # name, [(old, new)], suite, row that must fail, what a missing guard all
  ("os_dex", gone(P + "(← same (.field risk RiskController.CfgOff.dex) (Record.q.dex lock)) OErr.locked\n"), END, "FALSE.ask.a-pool-of-another-dex", "the pool of an earlier market at the address, with the same number in another dex (pre-read, finding 1)"),
  ("os_open_late", gone("    notYet mkt\n"), OWN, "OS7.no-lock-for-a-market-that-is-there", "a stake goes into an older market, whose pool can never have a notice (pre-read, finding 2)"),
  ("os_open_dex", gone("    check ((← Percolator.Rec.Dex.q.closed dex) != 0) OErr.notUsers\n"), OWN, "OS7.not-in-an-open-dex", "a stake goes into a market where the controller makes no pool of a user"),
- ("os_fee", gone("    check ((← Percolator.Rec.Market.q.mmBps mkt) + 2 * (← Percolator.Rec.Market.q.tradeFeeBps mkt) < (← Percolator.Rec.Market.q.imBps mkt)) OErr.notUsers\n"), END, "FEE.500.no-lock", "a stake goes into a market whose fee leaves no room for a pool (pre-read 3, finding 1)"),
- ("os_fee_edge", [("tradeFeeBps mkt) < (← Percolator.Rec.Market.q.imBps mkt)", "tradeFeeBps mkt) <= (← Percolator.Rec.Market.q.imBps mkt)")], END, "FEE.500.no-lock", "the same, one step off"),
+ *[(n, [(a, b)], END, f"TERMS.{row}.no-lock", "a stake goes into a market where the controller makes no pool, so no notice comes (pre-reads 3 and 4)") for n, a, b, row in [
+  ("os_fee", "  check (mm + 2 * (← Percolator.Rec.Market.q.tradeFeeBps mkt) < im) OErr.notUsers\n", "", "tradeFeeBps-500"),
+  ("os_fee_edge", "tradeFeeBps mkt) < im)", "tradeFeeBps mkt) <= im)", "tradeFeeBps-500"),
+  ("os_im", "  check (USER_MIN_IM_BPS <= im) OErr.notUsers\n", "", "imBps-1999"),
+  ("os_mm_low", "  check (USER_MIN_MM_BPS <= mm) OErr.notUsers\n", "", "mmBps-999"),
+  ("os_mm_high", "  check (mm <= USER_MAX_MM_BPS) OErr.notUsers\n", "", "mmBps-1001"),
+  ("os_stale_low", "  check (USER_MIN_STALE <= (← Percolator.Rec.Market.q.maxStaleness mkt)) OErr.notUsers\n", "", "maxStaleness-1499"),
+  ("os_stale_high", "  check ((← Percolator.Rec.Market.q.maxStaleness mkt) <= USER_MAX_STALE) OErr.notUsers\n", "", "maxStaleness-9001"),
+  ("os_liq", "  check ((← Percolator.Rec.Market.q.liqFeeBps mkt) <= USER_MAX_LIQ_FEE) OErr.notUsers\n", "", "liqFeeBps-101"),
+  ("os_min_mm", "  check ((← Percolator.Rec.Market.q.minMm mkt) <= USER_MAX_MIN_MM) OErr.notUsers\n", "", "minMm-1001"),
+  ("os_fund_limit", "((f >>> 32) &&& 0xFFFF) <= USER_MAX_FUND_8H && ", "", "fundingCfg-limit"),
+  ("os_fund_base", "(f &&& 0xFFFF) == 0 && ", "", "fundingCfg-base"),
+  ("os_fund_stays", "f >>> 48 >= 1 && ", "", "fundingCfg-stays"),
+  ("os_fund_late", " && f >>> 48 <= USER_MAX_FADE", "", "fundingCfg-late")]],
+ ("os_signed", [("(creator, { signer := true }), (receipt, { writable := true, minSize := Receipt.size })", "(creator, {}), (receipt, { writable := true, minSize := Receipt.size })")], END, "FALSE.without-his-signature", "a stranger asks for the creator, and the stake stops paying losses"),
+ ("os_once", gone("    check ((← Record.q.amount lock) == 0) OErr.usedBefore\n"), OWN, "OS2.not-with-another-receipt", "a second deposit overwrites the record, and the first receipt is lost to him"),
+ ("os_resolved", [("== STATUS_RESOLVED) (Query.pure ())", "== STATUS_RESOLVED) (check false OErr.locked)")], END, "RESOLVED.asks", "the price has died, and the stake stays in without a notice"),
  ("os_lock_dex", gone("    check (← same (Percolator.Rec.Market.q.dex mkt) (.account dex)) OErr.wrongMarket\n"), OWN, "OS7.not-another-dex", "the closed dex is not the market's"),
  ("os_ask_dex", [("    check (← same (Percolator.Rec.Market.q.dex mkt) (Record.q.dex lock)) OErr.wrongMarket\n    check ((← Record.q.amount lock) != 0) OErr.notUsed\n    check (← same (Record.q.pool lock) (.account pool)) OErr.wrongPool\n    check (← same (Record.q.receipt lock) (.account receipt)) OErr.wrongReceipt\n    free lock mkt risk clock\n    return { shares := ← Receipt", "    check ((← Record.q.amount lock) != 0) OErr.notUsed\n    check (← same (Record.q.pool lock) (.account pool)) OErr.wrongPool\n    check (← same (Record.q.receipt lock) (.account receipt)) OErr.wrongReceipt\n    free lock mkt risk clock\n    return { shares := ← Receipt")], OWN, "OS4.ask.the-same-number-in-another-dex", "another market frees the stake"),
  ("os_take_dex", [("    check (← same (Percolator.Rec.Market.q.dex mkt) (Record.q.dex lock)) OErr.wrongMarket\n    check ((← Record.q.amount lock) != 0) OErr.notUsed\n    check (← same (Record.q.pool lock) (.account pool)) OErr.wrongPool\n    check (← same (Record.q.receipt lock) (.account receipt)) OErr.wrongReceipt\n    free lock mkt risk clock\n    return { shares := ← arg", "    check ((← Record.q.amount lock) != 0) OErr.notUsed\n    check (← same (Record.q.pool lock) (.account pool)) OErr.wrongPool\n    check (← same (Record.q.receipt lock) (.account receipt)) OErr.wrongReceipt\n    free lock mkt risk clock\n    return { shares := ← arg")], OWN, "OS4.take.the-same-number-in-another-dex", "another market frees the stake"),
@@ -31,10 +46,10 @@ M = [  # name, [(old, new)], suite, row that must fail, what a missing guard all
  ("os_resolved_only", [("(Query.pure ()) (poolEnd lock mkt risk clock)", "(Query.pure ()) (check false OErr.locked)")], END, "HELD.the-stake-comes-out-all-the-same", "the rule of #126: a stranger holds the stake"),
  ("os_ask_free", [("    free lock mkt risk clock\n    return { shares := ← Receipt.q.shares receipt }", "    return { shares := ← Receipt.q.shares receipt }")], END, "NOTICE.not-before-one", "he asks on the first day"),
  ("os_take_free", [("    free lock mkt risk clock\n    return { shares := ← arg 1, least", "    return { shares := ← arg 1, least")], OWN, "OS2.active.take", "he takes while the market runs, if he could ask"),
- ("os_users_only", gone("    check ((← Percolator.Rec.Market.q.maxMoveBps mkt) == USER_MOVE_BPS) OErr.notUsers\n"), OWN, "OS7.not-on-a-market-without-a-notice", "a stake goes into a market that has no notice"),
+ ("os_users_only", gone("  check ((← Percolator.Rec.Market.q.maxMoveBps mkt) == USER_MOVE_BPS) OErr.notUsers\n"), OWN, "OS7.not-on-a-market-without-a-notice", "a stake goes into a market that has no notice"),
  ("os_controller", [("controller := ← readKey controller }", "controller := ← readKey mkt }")], END, "NOTICE.then-he-asks", "the record names another program, and the notice never counts"),
 ]
-REAL = [("FALSE.ask.a-pool-with-a", "1408"), ("FALSE.another-clock", "1409"), ("FALSE.", "1400"), ("NOTICE.not-while", "1408"), ("NOTICE.not-", "1400"), ("NOTICE.then", "lands"), ("HELD.", "all of it"), ("OS2.", "1400"), ("OS4.", "1402"), ("FEE.", "1410"), ("OS7.no-lock", "1411"), ("OS7.not-another-dex", "1402"), ("OS7.", "1410")]  # what the real program answers in the named row
+REAL = [("FALSE.without", "MissingRequiredSignature"), ("RESOLVED.", "lands"), ("OS2.not-with", "1405"), ("FALSE.ask.a-pool-with-a", "1408"), ("FALSE.another-clock", "1409"), ("FALSE.", "1400"), ("NOTICE.not-while", "1408"), ("NOTICE.not-", "1400"), ("NOTICE.then", "lands"), ("HELD.", "all of it"), ("OS2.", "1400"), ("OS4.", "1402"), ("TERMS.", "1410"), ("OS7.no-lock", "1411"), ("OS7.not-another-dex", "1402"), ("OS7.", "1410")]  # what the real program answers in the named row
 S = os.environ.get("S", ""); here = os.getcwd()
 def one(name, subs, suite, row, allows):
     src = open(F).read(); new = src

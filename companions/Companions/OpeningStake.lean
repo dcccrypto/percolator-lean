@@ -44,7 +44,7 @@ open LeanSVM.Verify LeanSVM.Verify.VerifiedHandler LeanSVM.Verify.DslMultiWrite 
 open LeanSVM.Verify.Query LeanSVM.Verify.DslPubkeyQuery LeanSVM.Verify.DslBoundCpiExt
 open Percolator.InsuranceModule.Rec (Pool Receipt)
 open Companions.RiskController (LOCK_BIT LOCK_A LOCK_B NEVER MAGIC_RCFG)
-open Companions.FeedRelay (USER_MOVE_BPS)
+open Companions.FeedRelay (USER_MOVE_BPS USER_MIN_IM_BPS USER_MIN_MM_BPS USER_MAX_MM_BPS USER_MIN_STALE USER_MAX_STALE USER_MAX_FUND_8H USER_MAX_FADE USER_MAX_LIQ_FEE USER_MAX_MIN_MM)
 
 /-- "opst" -/
 def TAG_LOCK : UInt32 := 0x7473706F
@@ -67,7 +67,7 @@ namespace OErr
   /-- The notice has run out, but somebody still holds a position against the pool. Anybody can close it (RiskController, op 22). -/
   def holders      : UInt64 := 1408
   def wrongClock   : UInt64 := 1409
-  /-- `Lock` on a market that is not a user's, not in a closed DEX, or with a fee that no pool can have: there is no notice, so the stake could stay in for ever. -/
+  /-- `Lock` on a market that is not a user's, not in a closed DEX, or on terms on which the RiskController makes no pool: there is no notice, so the stake could stay in for ever. -/
   def notUsers     : UInt64 := 1410
   /-- `Open` when the market is there already: its pool may be older than the notice. -/
   def tooLate      : UInt64 := 1411
@@ -135,6 +135,29 @@ def openEntry (input : Ptr) : SolanaM Unit :=
   CheckedDispatch.exactly Open.count (fun input =>
     unroll_entry (Handler.createEntry newLock openLock PErr.aliasedAccounts input)) (input := input)
 
+/-! ### The terms of a market whose pool can have a notice -/
+
+/-- Funding of a user's market: none, or at most 5 per 10,000 in 8 hours, without a base rate, and fading. -/
+@[inline] def calmFunding (f : UInt64) : Bool :=
+  f == 0 || (((f >>> 32) &&& 0xFFFF) <= USER_MAX_FUND_8H && (f &&& 0xFFFF) == 0 && f >>> 48 >= 1 && f >>> 48 <= USER_MAX_FADE)
+
+/-- Everything that the RiskController asks of the market itself before it makes a pool that is born locked (`userPool`, `FeedRelay.checkUserTerms`, `dialsOk`). These terms
+    never change, so a market that misses one never has a notice, and whoever keeps its price alive would keep the stake in. -/
+@[inline] def poolTerms {n : Nat} {l : Nat} (mkt : Fin n) : Query (Fin n) l Unit := do
+  check ((← Percolator.Rec.Market.q.maxMoveBps mkt) == USER_MOVE_BPS) OErr.notUsers
+  let im ← Percolator.Rec.Market.q.imBps mkt
+  let mm ← Percolator.Rec.Market.q.mmBps mkt
+  check (USER_MIN_IM_BPS <= im) OErr.notUsers
+  check (USER_MIN_MM_BPS <= mm) OErr.notUsers
+  check (mm <= USER_MAX_MM_BPS) OErr.notUsers
+  -- the spread of a pool is at least two fees and fits between the two margins
+  check (mm + 2 * (← Percolator.Rec.Market.q.tradeFeeBps mkt) < im) OErr.notUsers
+  check (USER_MIN_STALE <= (← Percolator.Rec.Market.q.maxStaleness mkt)) OErr.notUsers
+  check ((← Percolator.Rec.Market.q.maxStaleness mkt) <= USER_MAX_STALE) OErr.notUsers
+  check ((← Percolator.Rec.Market.q.liqFeeBps mkt) <= USER_MAX_LIQ_FEE) OErr.notUsers
+  check ((← Percolator.Rec.Market.q.minMm mkt) <= USER_MAX_MIN_MM) OErr.notUsers
+  check (calmFunding (← Percolator.Rec.Market.q.fundingCfg mkt)) OErr.notUsers
+
 /-! ### Op 1: Lock -/
 
 accounts Lock := lock, creator, pool, receipt, dex, mkt, src, mint, vault, token, core, insurance
@@ -188,11 +211,9 @@ open Lock in
     check (← same (Record.q.creator lock) (.account creator)) OErr.wrongCreator
     check (← same (Record.q.market lock) (.account mkt)) OErr.wrongMarket
     check ((← Record.q.amount lock) == 0) OErr.usedBefore
-    check ((← Percolator.Rec.Market.q.maxMoveBps mkt) == USER_MOVE_BPS) OErr.notUsers
+    poolTerms mkt
     check (← same (Percolator.Rec.Market.q.dex mkt) (.account dex)) OErr.wrongMarket
     check ((← Percolator.Rec.Dex.q.closed dex) != 0) OErr.notUsers
-    -- a pool's spread is at least two fees and fits between the two margins (RiskController, `dialsOk`): with a higher fee nobody can make one
-    check ((← Percolator.Rec.Market.q.mmBps mkt) + 2 * (← Percolator.Rec.Market.q.tradeFeeBps mkt) < (← Percolator.Rec.Market.q.imBps mkt)) OErr.notUsers
     -- the market's own buffer pool: the one that alone can take money out of this market's buffer
     check ((← Pool.q.poolKind pool) == 1) OErr.wrongPool
     check (← same (Pool.q.market pool) (.account mkt)) OErr.wrongPool

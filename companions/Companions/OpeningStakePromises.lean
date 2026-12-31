@@ -32,7 +32,7 @@ open Percolator.InsuranceModule.Rec (Pool Receipt)
 open Percolator.Rec (Market Dex)
 open Percolator.Insurance.Audit (IsReceipt receiptAt)
 open Companions.RiskController (LOCK_BIT LOCK_A LOCK_B NEVER MAGIC_RCFG)
-open Companions.FeedRelay (USER_MOVE_BPS)
+open Companions.FeedRelay (USER_MOVE_BPS USER_MIN_IM_BPS USER_MIN_MM_BPS USER_MAX_MM_BPS USER_MIN_STALE USER_MAX_STALE USER_MAX_LIQ_FEE USER_MAX_MIN_MM)
 
 svm_call OpenCall accounts OpeningStake.Open entry OpeningStake.dispatch opcode 0 records lock : Record
 svm_call LockCall accounts OpeningStake.Lock entry OpeningStake.dispatch opcode 1 records lock : Record, pool : Pool, mkt : Market
@@ -77,6 +77,11 @@ def StakeFree (c : Chain) (r : Record) : Prop :=
   MarketThere c r ∧ ((Market.readBytes (c.acctOrEmpty r.market).data).status = STATUS_RESOLVED ∨
     ∃ risk, IsPoolOf (c.acctOrEmpty risk) r ∧ PoolOver (c.acctOrEmpty risk) (timeOf c))
 
+/-- The terms on which the RiskController makes a pool that can have a notice, all that it asks of the market itself. `calmFunding`: none, or small, fading and without a base rate. -/
+def PoolTerms (m : Market) : Prop :=
+  m.maxMoveBps = USER_MOVE_BPS ∧ USER_MIN_IM_BPS ≤ m.imBps ∧ USER_MIN_MM_BPS ≤ m.mmBps ∧ m.mmBps ≤ USER_MAX_MM_BPS ∧ m.mmBps + 2 * m.tradeFeeBps < m.imBps ∧
+  USER_MIN_STALE ≤ m.maxStaleness ∧ m.maxStaleness ≤ USER_MAX_STALE ∧ m.liqFeeBps ≤ USER_MAX_LIQ_FEE ∧ m.minMm ≤ USER_MAX_MIN_MM ∧ calmFunding m.fundingCfg = true
+
 /-! ### One call -/
 
 /-- 1. `Open`: the creator signs, the market is not there yet, and the new record names him, the market and the RiskController, and holds no
@@ -86,15 +91,14 @@ def OpenIsEmpty : Prop := OpenCall.ExactlyThisManyAccounts ∧ ∀ d : OpenCall,
   let r := Record.readBytes d.lock.committed.data
   r.market = d.mkt.key ∧ r.creator = d.creator.key ∧ r.controller = d.controller.key ∧ r.amount = 0
 
-/-- 2. `Lock`: only the creator, only once, only on a market of a user in a closed DEX, with a fee that leaves room for the spread of a pool, only into the
+/-- 2. `Lock`: only the creator, only once, only on a market of a user in a closed DEX, on terms on which its pool can have a notice, only into the
     pool that the market itself names as its buffer. The record then holds what was locked, and the one call that is made is a deposit whose owner is the lock. -/
 def LocksOnce : Prop := LockCall.ExactlyThisManyAccounts ∧ ∀ d : LockCall, d.ok →
   let amount := byteArrayReadU64 d.ix 1
   (d.creator.signed ∧ d.lock.before.creator = d.creator.key ∧ d.lock.before.market = d.mkt.key ∧ d.lock.before.amount = 0 ∧ amount ≠ 0) ∧
   (d.pool.old.owner = d.insurance.key ∧ d.pool.before.poolKind = 1 ∧ d.pool.before.market = d.mkt.key ∧
-    d.mkt.old.owner = d.core.key ∧ d.mkt.before.bufferAuth = d.pool.key ∧ d.mkt.before.maxMoveBps = USER_MOVE_BPS ∧
-    d.mkt.before.dex = d.dex.key ∧ (Dex.readBytes d.dex.old.data).closed ≠ 0 ∧
-    d.mkt.before.mmBps + 2 * d.mkt.before.tradeFeeBps < d.mkt.before.imBps) ∧
+    d.mkt.old.owner = d.core.key ∧ d.mkt.before.bufferAuth = d.pool.key ∧ PoolTerms d.mkt.before ∧
+    d.mkt.before.dex = d.dex.key ∧ (Dex.readBytes d.dex.old.data).closed ≠ 0) ∧
   IsLock d.after d.pid d.lock.key ∧
   d.lock.after = { d.lock.before with
     pool := d.pool.key, receipt := d.receipt.key, insurance := d.insurance.key, core := d.core.key
