@@ -14,9 +14,9 @@ jobs:
     timeout-minutes: 45
     strategy:
       fail-fast: false
-      max-parallel: 14
+      max-parallel: 6
       matrix:
-        part: ['new','file35new','mut:a-refusal-is-judged-twice']
+        part: ['file35','file35new','mut:done-at-processed','mut:dead-line-not-asked','mut:old-read-says-nothing-filled','mut:early-news-is-thrown-away','mut:closed-seat-costs-nothing','mut:one-wrong-word-is-enough','mut:judged-after-one-word','mut:a-refusal-is-judged-twice','mut:another-portfolio-is-nothing']
     steps:
       - uses: actions/checkout@v4
         with: { fetch-depth: 0 }
@@ -36,7 +36,7 @@ jobs:
         env: { PART_: '${{ matrix.part }}' }
         run: |
           export CORE_SO=$PWD/build/percolator.so RISK_SO=$PWD/build/risk_controller.so LTV_SO=$PWD/build/long_tail_vault.so RELAY_SO=$PWD/build/feed_relay.so
-          case $PART_ in three) export THREE=1;; file35) export ONLY=sure,dropped,hello SERVER=orders-server-35/server.ts;; mut:*) O=$(python3 -I e2e/rw/server-mutants.py ${PART_#mut:}); export ONLY=$O SERVER=orders-server-mut/server.ts;; new) export ONLY=stale-once,shut-moved,part-close;; file35new) export ONLY=stale-once SERVER=orders-server-35/server.ts;; *) export PART=$PART_;; esac
+          case $PART_ in three) export THREE=1;; file35) export ONLY=sure,dropped,hello SERVER=orders-server-35/server.ts;; mut:*) O=$(python3 -I e2e/rw/server-mutants.py ${PART_#mut:}); export ONLY=$O SERVER=orders-server-mut/server.ts;; new) export ONLY=stale-once,shut-moved,part-close;; file35new) export ONLY=shut-moved,shut-again,stale-once SERVER=orders-server-35/server.ts;; *) export PART=$PART_;; esac
           e2e/rw/run.sh orders-servers > /tmp/suite.log 2>&1 && r=0 || r=$?; grep -E '^FAIL|^NUM|ok / |rror' /tmp/suite.log | cut -c1-900 | tail -60; tail -3 /tmp/suite.log | cut -c1-600; case $PART_ in file35*) ;; mut:*) [ $r != 0 ] && ! grep -q "crash:" /tmp/suite.log && echo "MUTANT CAUGHT" || { echo "MUTANT LIVES"; exit 1; };; *) exit $r;; esac
       - uses: actions/upload-artifact@v4
         if: always()
