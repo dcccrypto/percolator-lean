@@ -59,7 +59,7 @@ jobs:
       - uses: actions/checkout@v4
         with: { ref: "${{ github.event.pull_request.head.sha }}", path: head }
       - name: The same rows
-        run: cmp svm-runner/src/reward_rows_tests.rs head/svm-runner/src/reward_rows_tests.rs; git rev-parse HEAD
+        run: for f in reward_rows_tests insurance_tests; do cmp svm-runner/src/$f.rs head/svm-runner/src/$f.rs; done; git rev-parse HEAD
       - uses: actions/cache@v4
         with: { path: "~/.cargo/registry\nsvm-runner/target", key: "svmr-${{ hashFiles('svm-runner/Cargo.lock') }}" }
       - name: The files that devnet has, and the test Core
@@ -73,7 +73,7 @@ jobs:
         run: |
           cargo test --release --no-fail-fast --locked -- row_ core_reward_tests --nocapture --test-threads 1 2>&1 | tee /tmp/t.log | tail -80
           grep -E '^test |^(owed|claim|open|asked|deposit|the next)' /tmp/t.log
-          [ "$(grep -c '^    reward_rows_tests::row_\|^    insurance_tests::row_' /tmp/t.log)" -ge 4 ]
+          [ "$(grep -c '^    reward_rows_tests::row_\|^    insurance_tests::row_' /tmp/t.log)" -ge 5 ]
   suite:
     needs: build
     if: needs.build.outputs.changed == 'yes'

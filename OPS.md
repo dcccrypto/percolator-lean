@@ -1,9 +1,9 @@
 # Operations
 
-What the deployed programs run, one line per operation. The test programs are left out.
+What the programs of this source run, one line per operation. The test programs are left out.
 
 <!-- totals -->
-**77 of 77 operations are done.**
+**76 of 77 operations are done.**
 0 more are declared from the input on, but in an older handler form.
 0 more run a declared handler that still gets its accounts from code by hand.
 <!-- end -->
@@ -17,16 +17,16 @@ holds old and new code side by side, so it gets no number.
 <!-- lines -->
 | Programs | Done | Code | Promises |
 |---|---:|---:|---:|
-| Core | 23 of 23 | 4,151 | 3,720 |
-| Insurance | 9 of 9 | 979 | 1,118 |
+| Core | 23 of 23 | 4,161 | 3,733 |
+| Insurance | 9 of 9 | 997 | 1,165 |
 | Governance | 10 of 10 | 813 | 695 |
 | Incentives | 14 of 14 | 1,716 | 1,299 |
-| Reward | 5 of 5 | 1,100 | 1,097 |
+| Reward | 6 of 6 | 1,179 | 1,191 |
 | OracleAdapter, EwmaOracle | 6 of 6 | 2,136 | 1,948 |
 | PropAmm, LimitBook | 9 of 9 | 1,932 | 753 |
-| **All finished** | | **11,262** | **10,630** |
+| **All finished** | | **11,369** | **10,784** |
 
-For comparison, their proofs, which nobody has to read: 164,882 lines.
+For comparison, their proofs, which nobody has to read: 165,852 lines.
 <!-- end lines -->
 
 ## The operations
@@ -120,7 +120,7 @@ Vault (10 operations) and OracleAmm (4) come back after the port (percolator-lea
 | Reward 2 | SubmitBid | yes | - | 058f2d7b | all |
 | Reward 3 | SettleEpoch | yes | - | 058f2d7b | all |
 | Reward 4 | ClaimQuote | yes | - | 058f2d7b | all |
-| Reward 5 | Collect | yes | - | - | all; Works if Core accepts the call |
+| Reward 5 | Collect | yes | - | not yet | all; Works if Core accepts the call |
 | OracleAdapter 0 | InitAdapter | yes | - | 058f2d7b | all |
 | OracleAdapter 1 | Crank | yes | - | 058f2d7b | all; Works if Core accepts the call |
 | OracleAdapter 2 | Record | yes | - | 058f2d7b | all |

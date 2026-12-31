@@ -21,7 +21,8 @@ tokens: the fees of the market.
 
 WHOM THE MARKET MUST PAY: the market must name as its reward recipient the reward's claim address, this program's
 address for `["rewc", config]`. `InitReward` DOES NOT CHECK IT. A reward whose market names another address never
-receives anything from it; nobody's money is at risk by that. To this reward such a market counts as gone: money that
+receives anything from it; nobody's money is at risk by that. The fees stay in Core for the address that the market
+names, and Core does not close the market before they are taken. To this reward such a market counts as gone: money that
 somebody else sends to the vault is still sold, and less than the smallest batch goes to the first bid without a reserve
 price (`StartEpoch`).
 

@@ -106,6 +106,13 @@ impl Reward {
         self.w.send(ix, &signers)
     }
 
+    /// The quote vault holds this much.
+    fn in_vault(&mut self, amount: u64) {
+        let mut vault = self.w.svm.get_account(&self.quote).unwrap();
+        vault.data[64..72].copy_from_slice(&amount.to_le_bytes());
+        self.w.svm.set_account(self.quote, vault).unwrap();
+    }
+
     /// The call `op` works, after the epoch is over if it settles.
     pub(crate) fn step(&mut self, op: u8) {
         if op == 3 {
@@ -194,43 +201,60 @@ fn a_small_last_pot_of_a_market_that_is_gone() {
     assert_eq!((read_u64(&r.w.svm, &epoch, 48), read_u64(&r.w.svm, &epoch, 56)), (999, 0));
 }
 
-/// The price dies and the market is resolved. As long as Ann has not claimed her gain, more can come from the market,
-/// and a small pot waits. Her claim sends the buffer, which has no key, to the reward. After that the market is over.
+/// The market is closed, too short, too long, somebody else's or made again: it is no longer this reward's. Nobody is
+/// asked for the fees, and the small rest in the vault is sold.
 #[test]
-fn a_small_pot_waits_for_the_last_gain() {
-    let mut r = Reward::new();
-    let (mkt, traders) = (r.mkt, r.w.portfolios.clone());
-    r.step(0);
-    r.step(5);
-    r.w.donate(DEPOSIT_BUFFER, mkt, 5 * U);
-    r.w.prices_without_keeper(&[(mkt, 103 * U)]);
-    r.w.wait(MAX_STALENESS + 1);
-    r.w.send(r.w.market_ix(START_WIND_DOWN, mkt), &[]).unwrap();
-    for pfl in &traders {
-        r.w.refresh(*pfl);
-        r.w.send(r.w.clear_ix(mkt, *pfl), &[]).unwrap();
-    }
-    r.w.send(r.w.market_ix(RESOLVE, mkt), &[]).unwrap();
-    let left = |r: &Reward| ["status", "totalPosPnl", "rewardAccrued", "buffer"].map(|f| r.w.of_market(mkt, f));
-    assert_eq!(left(&r), [RESOLVED, 3 * U, 0, 5 * U]);
-    let small = |r: &mut Reward| {
-        let mut vault = r.w.svm.get_account(&r.quote).unwrap();
-        vault.data[64..72].copy_from_slice(&999u64.to_le_bytes());
-        r.w.svm.set_account(r.quote, vault).unwrap();
-    };
-    small(&mut r);
+fn a_market_that_is_no_longer_there() {
+    let other = |m: &mut Account| m.owner = Address::new_unique();
+    let again = |m: &mut Account| m.data[field("Market", "marketId").0] ^= 1;
+    let changes: [(&str, &dyn Fn(&mut Account)); 5] = [("closed", &|m| *m = Account::default()),
+        ("short", &|m| m.data.truncate(m.data.len() - 1)), ("long", &|m| m.data.push(0)), ("other", &other),
+        ("again", &again)];
     let mut wrong = vec![];
-    case(&mut wrong, "RESOLVED.a-gain-is-left", r.send(1), Some(408));
+    for (name, change) in changes {
+        let mut r = Reward::new();
+        r.step(0);
+        assert!(r.w.of_market(r.mkt, "rewardAccrued") > 0);
+        let mut market = r.w.svm.get_account(&r.mkt).unwrap();
+        change(&mut market);
+        r.w.svm.set_account(r.mkt, market).unwrap();
+        r.in_vault(999);
+        case(&mut wrong, &format!("GONE.{name}.collect"), r.send(5), None);
+        assert_eq!((r.w.inner.len(), token_amount(&r.w.svm, &r.quote)), (0, 999), "{name}");
+        case(&mut wrong, &format!("GONE.{name}.the-last-pot"), r.send(1), None);
+    }
     assert!(wrong.is_empty(), "{wrong:?}");
-    r.w.send(r.w.claim_ix(mkt, traders[0]), &[]).unwrap();
-    assert_eq!(left(&r), [RESOLVED, 0, 5 * U, 0]);
-    r.send(1).expect_err("the buffer is not collected yet");
+}
+
+/// Ten epochs that sell 1,000 atoms that somebody sent, and nobody collects the fees meanwhile. Each doubles the rate,
+/// for a bid of twice the reserve. One `Collect` puts all fees into the next pot, and an epoch without a bid halves it.
+#[test]
+fn epochs_without_the_fees_move_the_rate() {
+    let mut r = Reward::new();
+    r.step(0);
+    let rate = |r: &Reward| read_u64(&r.w.svm, &r.config.pubkey(), 312);
+    let fees = r.w.of_market(r.mkt, "rewardAccrued");
+    let mut bids = 0;
+    for _ in 0..10 {
+        r.in_vault(token_amount(&r.w.svm, &r.quote) + 1_000);
+        r.step(1);
+        let mut bid = r.ix(2);
+        let amount = 2 * read_u64(&r.w.svm, &r.epoch.pubkey(), 56) + 2;
+        bid.data[1..9].copy_from_slice(&amount.to_le_bytes());
+        r.send_ix(bid).unwrap();
+        r.step(3);
+        bids += amount;
+        r.epoch = create_prog_acc_kp(&mut r.w.svm, &r.program, EPOCH_SIZE);
+        r.receipt = create_prog_acc_kp(&mut r.w.svm, &r.program, BID_SIZE);
+    }
+    println!("the rate went from {U} to {} for {bids} atoms of the target", rate(&r));
+    assert_eq!((rate(&r), r.w.of_market(r.mkt, "rewardAccrued")), (1024 * U, fees));
+    assert!(bids < 5 * U);
     r.step(5);
-    assert_eq!(token_amount(&r.w.svm, &r.quote), 999 + 5 * U);
-    small(&mut r);
     r.step(1);
-    let epoch = r.epoch.pubkey();
-    assert_eq!((read_u64(&r.w.svm, &epoch, 48), read_u64(&r.w.svm, &epoch, 56)), (999, 0));
+    assert!(read_u64(&r.w.svm, &r.epoch.pubkey(), 48) > fees);
+    r.step(3);
+    assert_eq!(rate(&r), 512 * U);
 }
 
 /// What bidders have not claimed yet is not sold again: the next pot is the rest, and the claim is paid in full.
@@ -343,6 +367,13 @@ fn accounts_of_somebody_else() {
         ix.accounts[at].pubkey = account;
         case(&mut wrong, name, r.send_ix(ix), Some(code));
     }
+    // the vault belongs to the program that is given as the token program
+    let right = r.w.svm.get_account(&r.quote).unwrap();
+    r.w.svm.set_account(r.quote, Account { owner: nobody, ..right.clone() }).unwrap();
+    let mut ix = r.ix(1);
+    ix.accounts[5].pubkey = nobody;
+    case(&mut wrong, "START.token", r.send_ix(ix), Some(120));
+    r.w.svm.set_account(r.quote, right).unwrap();
     r.step(1);
     r.epoch = create_prog_acc_kp(&mut r.w.svm, &r.program, EPOCH_SIZE);
     case(&mut wrong, "START.one-is-open", r.send(1), Some(405));

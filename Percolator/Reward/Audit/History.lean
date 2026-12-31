@@ -11,7 +11,8 @@ import LeanSVM.Verify.TransactionStepWhere
 
 **What you have won at auction stays in the vault until you claim it.** The one
 exception: if the quote token has a freeze authority, its issuer can freeze the vault, and while it is frozen nobody is paid; the claims
-stay. No sentence below assumes anything about the core program that a reward records beyond Solana's own rules.
+stay. Of the core program that a reward records, sentences 5 to 8 assume one thing, as of every program that is called:
+the token rule of `MoneyStep`. The others assume nothing of it beyond Solana's own rules.
 
 The recorded core program decides what the market pays and when the market is over. Money that is in the vault and not
 yet sold then goes to the first bid without a reserve price.
@@ -92,8 +93,9 @@ def SharesCovered : Prop := ∀ (dep : Deployment) (c : Chain) (cfg : Pubkey), B
 
 /-! ### The money
 
-For these, one thing is assumed of what other programs do when this one calls them. Nothing is assumed of the Core that
-the reward names.
+For these, one thing is assumed of what other programs do when this one calls them, and the Core that the reward names is
+one of them. From a token account that they may write they take nothing, and they change neither who may take from it nor
+whether it is frozen, unless its authority signs, or somebody whom the authority allowed.
 
 The token rule includes that nobody freezes a token account. A quote mint like USDC has a freeze authority: a frozen
 vault cannot pay, and the sentences from here on say nothing about that. -/

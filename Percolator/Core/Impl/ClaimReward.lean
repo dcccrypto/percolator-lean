@@ -4,7 +4,7 @@ import Percolator.Core.Impl.PotPayout
 # Core Op 21 `ClaimReward`: the market's reward recipient takes the fees that the market collected for them
 
 The checks and the payment are those of Ops 9 and 25 (`Impl/PotPayout.lean`); amount 0 means all that is there. The
-accounts come in another order, which other programs rely on (Reward `StartEpoch` calls this).
+accounts come in another order, which other programs rely on (Reward `Collect` calls this).
 -/
 set_option autoImplicit false
 

@@ -2,7 +2,7 @@
 //! calls to the Core only read.
 use super::*;
 use crate::core_reward_tests::{Reward, ASKS, PENDING};
-use crate::world::{elf, field, U};
+use crate::world::*;
 
 const FEES: u64 = 400_000;
 
@@ -127,4 +127,42 @@ fn row_c_fees_with_a_read_only_dex() {
     let asked = r.send_ix(ix);
     println!("asked: {asked:?}");
     assert_eq!((asked.is_ok(), r.held()), (true, fee));
+}
+
+/// The market is resolved. It owes the reward less than the smallest batch, and Ann has not claimed her gain. Nothing
+/// is sold before she does: her claim sends a buffer without a key to the reward. When nothing more comes, the small
+/// rest is sold without a reserve price.
+#[test]
+fn row_e_the_last_gain_comes_first() {
+    for buffer in [5 * U, 0] {
+        let mut r = Reward::new();
+        let (mkt, traders) = (r.mkt, r.w.portfolios.clone());
+        let mut set_up = r.ix(0);
+        set_up.data[9..17].copy_from_slice(&U.to_le_bytes()); // the smallest batch
+        r.send_ix(set_up).unwrap();
+        if buffer > 0 {
+            r.w.donate(DEPOSIT_BUFFER, mkt, buffer);
+        }
+        r.w.prices_without_keeper(&[(mkt, 103 * U)]);
+        r.w.wait(MAX_STALENESS + 1);
+        r.w.send(r.w.market_ix(START_WIND_DOWN, mkt), &[]).unwrap();
+        for pfl in &traders {
+            r.w.refresh(*pfl);
+            r.w.send(r.w.clear_ix(mkt, *pfl), &[]).unwrap();
+        }
+        r.w.send(r.w.market_ix(RESOLVE, mkt), &[]).unwrap();
+        let fields = ["status", "totalPosPnl", "buffer", "rewardAccrued"];
+        let left = |r: &Reward| fields.map(|f| r.w.of_market(mkt, f));
+        assert_eq!(left(&r), [RESOLVED, 3 * U, buffer, FEES]);
+        let early = r.open();
+        println!("the next epoch before her claim, with {buffer} in the buffer: {early:?}");
+        assert!(early.is_err_and(|e| e.contains("Custom(408)")));
+        r.w.send(r.w.claim_ix(mkt, traders[0]), &[]).unwrap();
+        assert_eq!(left(&r)[..3], [RESOLVED, 0, 0]);
+        r.open().unwrap();
+        let epoch = r.epoch.pubkey();
+        let (pot, reserve) = (read_u64(&r.w.svm, &epoch, 48), read_u64(&r.w.svm, &epoch, 56));
+        println!("the next epoch after it: {pot}, reserve bid {reserve}");
+        assert_eq!((pot, reserve > 0), (FEES + buffer, buffer > 0));
+    }
 }

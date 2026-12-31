@@ -6,7 +6,7 @@ import Percolator.Core.Program
 
 The part of the trading fees that a market keeps for its reward recipient. The recipient that was chosen when the market
 was created takes it out, alone and at any time; it is a program in the usual case, which signs for itself
-(Reward `StartEpoch`). Nobody else has a claim on this money.
+(Reward `Collect`). Nobody else has a claim on this money.
 Accounts, exactly these: dex, market, reward recipient (signs), mint, vault, receiving token account, token program.
 Data: `[21, amount : u64]`, where amount 0 means all that is there. What is taken is `d.amount`: with 0, what the pot
 held before the call. The dex is only read, so it need not be writable.

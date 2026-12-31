@@ -17,7 +17,10 @@ epoch is not in it, and no second epoch can be opened while one runs. An epoch t
 it, and what rounding leaves of the shares stays in it (`ClaimQuote`).
 
 The fees of the market reach the vault by `Collect`. A `StartEpoch` without a `Collect` before it sells what is already
-there: whoever starts should put both into one transaction.
+there: whoever starts should put both into one transaction. The fees that nobody collected wait, and the rate moves
+without them: a stranger who sends the smallest batch to the vault, starts an epoch on it and bids twice the reserve
+doubles the rate for little, epoch after epoch. One `Collect` during such an epoch, by anybody, puts all fees into the
+next pot; an epoch without a bid halves the rate again, down to the lowest rate.
 
 NO SALE WITHOUT A RESERVE PRICE TOO EARLY. A pot is sold without a reserve price only when the market is gone, or it is
 resolved, every gain is claimed and the rewards are collected (`NoReserveOnlyWhenOver`); then a small last pot still
@@ -30,8 +33,8 @@ the vault.
 No other program is called. The blank record of this program that the caller passes becomes the epoch.
 Accounts, exactly these: config, blank epoch, market, claim address, quote vault, token program. Data: `[1]`.
 
-There is one predicate `Allowed`: every successful call meets it (1), and a call that meets it succeeds if the
-instruction grants what the claim writes and the core program accepts the claim (2). Then what the call does.
+There is one predicate `Allowed`: every successful call meets it (1), and every call that meets it succeeds (2). Then
+what the call does. A refused call changes nothing: the runtime ensures it.
 -/
 namespace Percolator.Reward.Audit.StartEpoch
 open LeanSVM LeanSVM.Verify LeanSVM.Verify.ConstructiveChainAuto
