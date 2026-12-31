@@ -33,13 +33,40 @@ jobs:
       - name: Every [NEW] row fails, and no other
         working-directory: companions
         run: |
-          export VERBOSE=1 CORE_SO=$GITHUB_WORKSPACE/elfs/percolator.so RISK_SO=$GITHUB_WORKSPACE/elfs/risk_controller.so; sha256sum $RISK_SO $CORE_SO e2e/rw/creator-lock.ts | tee /tmp/before-files.log
-          for p in LAST PAUSE FIRST WIDE PAIR ALONE WICK BOTH SLIM FAR CLOSE; do (PARTS=$p e2e/rw/run.sh creator-lock > /tmp/before-$p.log 2>&1; echo "exit $?" >> /tmp/before-$p.log) & done; wait
+          export VERBOSE=1 CORE_SO=$GITHUB_WORKSPACE/elfs/percolator.so RISK_SO=$GITHUB_WORKSPACE/elfs/risk_controller.so N=before; sha256sum $RISK_SO $CORE_SO e2e/rw/creator-lock.ts | tee /tmp/$N-files.log
+          one() { env $1 ${2:-A=} ${3:-A=} e2e/rw/run.sh creator-lock > "/tmp/$N-$(echo "$*" | tr ' =' '--')$RANDOM.log" 2>&1; r=$?; ls -t /tmp/$N-*.log > /dev/null; echo "== $* exit $r"; [ $r = 0 ] || touch /tmp/$N.failed; }; export -f one
+          { for p in SLOW MARGIN BIRTH NOTICE DOOR DEAD OPEN CLOSE FAR THIN LAST PAUSE FIRST WIDE PAIR SLIM ALONE WICK BOTH TWO OLD PYTH TABLE THIRD GONE LATE; do echo "PARTS=$p"; done; for f in 1 6 11 16; do echo "PARTS=RANDOM FROM=$f TO=$((f + 4))"; done; } | xargs -P 5 -L 1 bash -c 'one "$@"' _
           grep -hE '^(ok|FAIL)|ok / |^exit|rror' /tmp/before-*.log | cut -c1-420; echo "== [NEW] rows that pass"; grep -hE '^ok.*\[NEW\]' /tmp/before-*.log | cut -c1-300; echo "== rows without [NEW] that fail"; grep -hE '^FAIL' /tmp/before-*.log | grep -v '\[NEW\]' | cut -c1-300
           n=$(grep -hE '^FAIL.*\[NEW\]' /tmp/before-*.log | wc -l); echo "$n [NEW] rows fail"; [ "$n" -gt 0 ]
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: before, path: /tmp/before-*.log }
+  after:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+        working-directory: companions
+      - uses: actions/download-artifact@v4
+        with: { pattern: '*elf*', path: elfs, merge-multiple: true, run-id: '53036206726', github-token: '${{ github.token }}' }
+      - name: Files
+        run: |
+          git init -q "$PIN"; git -C "$PIN" fetch -q --depth 1 https://github.com/dcccrypto/percolator-lean "$CORE_REV"; git -C "$PIN" checkout -q FETCH_HEAD
+          mkdir -p "$PIN/build" companions/build; cp elfs/*.so "$PIN/build/"; cp elfs/*.so companions/build/
+          echo "e6019585dfe8bebf503255c0538084e2513e2ce438ebb69eb550b40e09c23d4c  elfs/risk_controller.so" | sha256sum -c -
+      - name: Every row passes
+        working-directory: companions
+        run: |
+          export VERBOSE=1 CORE_SO=$GITHUB_WORKSPACE/elfs/percolator.so RISK_SO=$GITHUB_WORKSPACE/elfs/risk_controller.so N=after; sha256sum $RISK_SO $CORE_SO e2e/rw/creator-lock.ts | tee /tmp/$N-files.log
+          one() { env $1 ${2:-A=} ${3:-A=} e2e/rw/run.sh creator-lock > "/tmp/$N-$(echo "$*" | tr ' =' '--')$RANDOM.log" 2>&1; r=$?; ls -t /tmp/$N-*.log > /dev/null; echo "== $* exit $r"; [ $r = 0 ] || touch /tmp/$N.failed; }; export -f one
+          { for p in SLOW MARGIN BIRTH NOTICE DOOR DEAD OPEN CLOSE FAR THIN LAST PAUSE FIRST WIDE PAIR SLIM ALONE WICK BOTH TWO OLD PYTH TABLE THIRD GONE LATE; do echo "PARTS=$p"; done; for f in 1 6 11 16; do echo "PARTS=RANDOM FROM=$f TO=$((f + 4))"; done; } | xargs -P 5 -L 1 bash -c 'one "$@"' _
+          grep -hE '^(ok|FAIL)|ok / |^exit|rror' /tmp/after-*.log | cut -c1-420; echo '== rows that fail'; ! grep -hE '^FAIL' /tmp/after-*.log | cut -c1-420; [ ! -e /tmp/after.failed ]
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: after, path: /tmp/after-*.log }
   core:
     runs-on: ubuntu-latest
     timeout-minutes: 120
@@ -63,7 +90,7 @@ jobs:
           set -o pipefail; (cd "$PIN" && lake build $(sed -n 's/^build \([PE][^ ]*\) .*/\1/p' scripts/build-and-test.sh) lean-svm:lean-svm | tail -5)
           cd companions; lake build $(sed -n 's/^import \(Companions[^ ]*\).*/\1/p' Companions/PoolOrders.lean) | tail -5
   mutants:
-    needs: core
+    needs: [core, after]
     runs-on: ubuntu-latest
     timeout-minutes: 90
     strategy:
@@ -98,7 +125,7 @@ jobs:
           set -o pipefail; P=$GITHUB_WORKSPACE/$PIN; export S=$P/.lake/packages/lean-svm/.lake/build; export LEAN_PATH=$S/lib/lean:$P/.lake/build/lib/lean:.lake/build/lib/lean CORE_SO=$GITHUB_WORKSPACE/elfs/percolator.so
           mkdir -p "$PIN/build" companions/build; cp elfs/*.so "$PIN/build/"; cp elfs/*.so companions/build/; cd companions
           if [ "$M" = control ]; then lake build Companions.PoolOrders | tail -3; "$S/bin/lean-svm" build Companions.PoolOrders Companions.PoolOrders.entrypoint -o build/risk_controller.so | tail -3
-            sha256sum build/risk_controller.so | tee /tmp/mutant-control.log; r=0; for p in LAST PAUSE FIRST WIDE PAIR ALONE WICK BOTH SLIM FAR CLOSE; do (PARTS=$p VERBOSE=1 e2e/rw/run.sh creator-lock > /tmp/mutant-control-$p.log 2>&1; echo "exit $?" >> /tmp/mutant-control-$p.log) & done; wait; grep -hE '^(ok|FAIL)|^exit|rror' /tmp/mutant-control-*.log | cut -c1-420; ! grep -hqE '^FAIL|^exit [1-9]' /tmp/mutant-control-*.log
+            sha256sum build/risk_controller.so | tee /tmp/mutant-control.log; r=0; for p in LAST PAUSE FIRST WIDE PAIR ALONE WICK BOTH SLIM FAR CLOSE TABLE THIRD GONE LATE MARGIN SLOW; do (PARTS=$p VERBOSE=1 e2e/rw/run.sh creator-lock > /tmp/mutant-control-$p.log 2>&1; echo "exit $?" >> /tmp/mutant-control-$p.log) & done; wait; grep -hE '^(ok|FAIL)|^exit|rror' /tmp/mutant-control-*.log | cut -c1-420; ! grep -hqE '^FAIL|^exit [1-9]' /tmp/mutant-control-*.log
           else python3 -I e2e/rw/lock-mutants.py "$M" 2>&1 | tee "/tmp/mutant-$M.log"; fi
       - uses: actions/upload-artifact@v4
         if: always()
