@@ -129,8 +129,10 @@ jobs:
       - name: The reward first
         run: set -o pipefail; timeout 320m lake build $(git ls-files 'Percolator/Reward/*.lean' | sed 's#/#.#g; s#\.lean$##') 2>&1 | tee /tmp/reward.log | grep -v "^. \[.*Built\|Replayed" | tail -60
       - name: Then the insurance
+        if: ${{ !cancelled() }}
         run: set -o pipefail; timeout 320m lake build $(git ls-files 'Percolator/Insurance/*.lean' | sed 's#/#.#g; s#\.lean$##') 2>&1 | tee /tmp/insurance.log | grep -v "^. \[.*Built\|Replayed" | tail -60
       - name: Every module
+        if: ${{ !cancelled() }}
         run: set -o pipefail; timeout 320m lake build Percolator 2>&1 | tee /tmp/build.log | grep -v "^. \[.*Built\|Replayed" | tail -40
       - uses: actions/upload-artifact@v4
         if: always()
