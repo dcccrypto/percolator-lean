@@ -1455,7 +1455,8 @@ A seat with enough margin is left out and does not refuse the transaction, so no
     seat has Core's maintenance margin at the mark: whoever lifts the token's price for a moment before every call would else keep a seat open until it
     is broke and the buffer pays. And a seat that has Core's margin at the mark is not closed at all while the mark is behind (`markBehind`): the close takes all of
     its money at the source's price, and that price was not good enough yet to bring the mark there (aw9-profit-1226-3). A limit of the price instead would
-    let it out at an old mark in a crash. It waits until the mark has followed, or until it is under Core's margin. `st`: from `settledNow`. -/
+    let it out at an old mark in a crash. It waits until the mark has followed, or until it is under Core's margin. (When `dueNow` says 1 this is not asked: so not from a day
+    after a locked pool's end on.) `st`: from `settledNow`. -/
 @[noinline] def isUnder (mData tData st q : Ptr) (line : UInt64) : SolanaM UInt64 := do
   let mid ← loadU64 mData MktOff.marketId
   let long ← legLong tData mid
