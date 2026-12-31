@@ -32,7 +32,8 @@ stands in a closed dex, where nobody trades without the pool (`closed-dex.md`).
 
 **Why Core's count as well.** When the price dies after the notice, the traders' positions can be cleared first and the pool's own stays open, with a loss
 that nobody has booked. If the pool owes more than it has, the buffer pays the winners, and the stake is part of the buffer. So the stake waits until the
-pool's side is closed too, which anybody can do (Core ops 10 and 12, or 13). It is the count that Core itself asks for before it writes RESOLVED. After that
+pool's side is closed too, which anybody can do (Core ops 10 and 12, or 13). In a running market the pool's side goes with the last seat; when that one went broke
+units worth no contract can be left, and op 13 clears them (DUST). It is the count that Core itself asks for before it writes RESOLVED. After that
 nobody has a position left that the stake could pay for (`opening-stake-end.ts`, DOWN and OWES).
 
 **Only a market whose terms allow a pool with a notice** takes a stake, or a stranger could hold it as above: a user's (`maxMoveBps` 90) in a closed dex,
@@ -69,6 +70,7 @@ the RiskController.
 
 `Ask` and `Take` get the creator's pool account and the chain's clock as their last two accounts. When the market is RESOLVED they are not read.
 
+`Ask` fixes the most that he gets while the market runs: what the shares are worth at that moment, as for every staker (`buffer-exits.md`).
 `Ask` is for all shares. There is no way to take a request back, and one for a few shares that lose their last unit would hold the rest.
 
 There is no instruction that changes or removes a lock, and no key that can. A launch sends `Open` and an SPL Token `Approve` of exactly the
@@ -77,8 +79,8 @@ stake with the transaction that makes the empty accounts.
 **Room.** The transaction that makes the market has 1,210 of 1,232 bytes with `Lock` in it (1,144 with today's deposit), and 28,000 to 53,000 units, by how
 many tries its addresses take. A wallet
 that adds instructions of its own does not fit into 22 bytes. Then `Lock` goes into a transaction of its own right after: the market's has 310
-bytes free, that one 558. Give `minShares` some room there: a stranger's small deposit just before it moves the number, and the call is refused (510) until it is sent
-again; it costs him about $0.001 each time, and no money is lost. If it never comes, the market runs without a stake and `lockedStake` answers 0. (`openingstake.ts`, OS1 and OS8.)
+bytes free, that one 558. Give `minShares` some room there: a stranger who deposits first and gives money to the
+buffer lowers the number, for about $0.001 a time. Below `minShares` the call is refused (510) and has to be sent with a new one; no money is lost. If it never comes, the market runs without a stake and `lockedStake` answers 0. (`openingstake.ts`, OS1 and OS8.)
 
 | code | |
 |---|---|
@@ -140,8 +142,8 @@ a smaller one, is still possible: whether such a market is listed is for the pag
   a pool (1039), or with another program as the RiskController in `Open`. `Lock` looks at the terms, not at who owns the dex or gets the fees.
 * A creator who loses his key loses the stake: it stays in the buffer and pays losses. No instruction frees it for anybody else.
 * **One pool for each market** is what our Launcher gives: only the creator in its record can make one. Who makes a market by hand can name a record
-  program of his own and make a second, empty pool, give notice for that one and free the stake 7 days later, while people trade against the
-  first. So a page shows a lock only after the four checks above.
+  program of his own and make a second, empty pool, give notice for that one, and take the stake after those 7 days at a moment when no position is open,
+  while the first pool stays open for trading. So a page shows a lock only after the four checks above.
 * Somebody else can lock money in a market too. The notice of the market's creator, or RESOLVED, frees it, not his own.
 * Whoever holds the upgrade key of this program, the InsuranceModule, Core or the RiskController can undo it.
 * The rent of the record and of the receipt stays: there is no instruction that closes them.

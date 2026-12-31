@@ -42,7 +42,7 @@ M = [  # name, [(old, new)], suite, row that must fail, what a missing guard all
  ("os_clock", gone(P + "(← keyEqConst (.account clock) CLOCK) OErr.wrongClock\n"), END, "FALSE.another-clock", "a clock of the creator's own"),
  ("os_end", gone(P + "(last <= (← word clock 32)) OErr.locked\n"), END, "NOTICE.not-at-once", "the stake leaves on the day of the notice"),
  ("os_long", gone(P + "((← word risk RiskController.CfgOff.rcLong) == 0) OErr.holders\n"), END, "FALSE.ask.a-pool-with-a-long-open", "the stake leaves over the heads of the longs"),
- ("os_short", gone(P + "((← word risk RiskController.CfgOff.rcShort) == 0) OErr.holders\n"), END, "NOTICE.not-while-the-other-side-holds", "the same for the shorts"),
+ ("os_short", gone(P + "((← word risk RiskController.CfgOff.rcShort) == 0) OErr.holders\n"), END, "FALSE.ask.a-pool-with-a-short-open", "the same for the shorts"),
  ("os_legs", gone(P + "((← Percolator.Rec.Market.q.activeLegs mkt) == 0) OErr.holders\n"), END, "OWES.not-while-the-pool-owes", "in a wind-down the stake leaves before the buffer has paid what the pool owes the winners (council r1, F1)"),
  ("os_resolved_only", [("(Query.pure ()) (poolEnd lock mkt risk clock)", "(Query.pure ()) (check false OErr.locked)")], END, "HELD.the-stake-comes-out-all-the-same", "the rule of #126: a stranger holds the stake"),
  ("os_ask_free", [("    free lock mkt risk clock\n    return { shares := ← Receipt.q.shares receipt }", "    return { shares := ← Receipt.q.shares receipt }")], END, "NOTICE.not-before-one", "he asks on the first day"),

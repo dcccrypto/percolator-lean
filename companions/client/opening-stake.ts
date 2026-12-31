@@ -33,7 +33,7 @@ export function approveLock(program: PublicKey, a: { market: PublicKey; creator:
 }
 
 export interface LockAccounts { market: PublicKey; creator: PublicKey; pool: PublicKey; receipt: PublicKey; dex: PublicKey; mint: PublicKey; vault: PublicKey; percolator: PublicKey; insuranceModule: PublicKey }
-/** `receipt` is an empty account of the InsuranceModule and signs. `minShares`: the fewest shares accepted; it has to be named. Leave it some room: a stranger's small deposit just before moves the number, and the call is then refused (510). */
+/** `receipt` is an empty account of the InsuranceModule and signs. `minShares`: the fewest shares accepted; it has to be named. Leave it some room: a stranger who deposits first and gives money to the buffer lowers the number, and below `minShares` the call is refused (510) and has to be sent with a new one. */
 export function lockStake(program: PublicKey, a: LockAccounts & { sourceToken: PublicKey; amount: bigint; minShares: bigint }): TransactionInstruction {
   if (typeof a.minShares !== "bigint") throw new Error("lockStake: name minShares, the fewest shares accepted (0n = any)");
   return new TransactionInstruction({ programId: program, data: data(OS_IX.Lock, a.amount, a.minShares), keys: [w(deriveLock(program, a.market, a.creator)[0]), s(a.creator), w(a.pool), sw(a.receipt), w(a.dex), w(a.market),
@@ -71,7 +71,7 @@ export function lockedStake(program: PublicKey, a: { market: PublicKey; creator:
 }
 /**
  * Is a stake in this market free, and if not, what is missing? It reads neither the lock nor the receipt: "free" does not say that there is a stake, or that it was not asked for already. `now`: the chain's clock in seconds. `riskAccount`: the pool of the market's creator.
- * "locked": no notice, or its end has not come. "positions": the end has come, somebody holds a position against the pool (op 22 of the RiskController closes it while the mark is within 1 % of the source), or, in a wind-down, a position is open in Core, the pool's own too (Core ops 10 and 12 or 13 close it, from anybody).
+ * "locked": no notice, or its end has not come. "positions": the end has come, somebody holds a position against the pool (op 22 of the RiskController closes it while the mark is within 1 % of the source), or a position is still open in Core, the pool's own too: in a wind-down, or a leftover worth no contract (Core op 10, then 13, or 12 if it owes more than it has; from anybody).
  */
 export function stakeFree(a: { marketAccount: Acct; riskAccount: Acct; now: bigint }): "free" | "locked" | "positions" {
   const m = a.marketAccount?.data, c = a.riskAccount?.data; if (m && m[4] === 2) return "free"; if (!m || !c || !lockEnded(c, a.now)) return "locked";

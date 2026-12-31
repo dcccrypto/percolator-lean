@@ -64,7 +64,7 @@ namespace OErr
   def usedBefore   : UInt64 := 1405
   def notUsed      : UInt64 := 1406
   def wrongReceipt : UInt64 := 1407
-  /-- The notice has run out, but somebody still holds a position against the pool. RiskController, op 22, closes it. In a wind-down: or a position is still open in Core, the pool's own too. -/
+  /-- The notice has run out, but somebody still holds a position against the pool. RiskController, op 22, closes it. Or a position is still open in Core, the pool's own too. -/
   def holders      : UInt64 := 1408
   def wrongClock   : UInt64 := 1409
   /-- `Lock` on a market that is not a user's, not in a closed DEX, or on terms on which the RiskController makes no pool: there is no notice, so the stake could stay in for ever. -/
@@ -258,7 +258,7 @@ def CLOCK : Pubkey := ⟨0xc974c71817d5a706, 0xb65e1d6998635628, 0x5c6d4b9ba3b85
   check (last <= (← word clock 32)) OErr.locked
   check ((← word risk RiskController.CfgOff.rcLong) == 0) OErr.holders
   check ((← word risk RiskController.CfgOff.rcShort) == 0) OErr.holders
-  -- no position at all is open in Core, the pool's own neither: in a wind-down it can stay open after the traders' are cleared, with a loss that the buffer has yet to pay
+  -- no position at all is open in Core, the pool's own neither: in a wind-down it can stay open after the traders' are cleared, with a loss that the buffer has yet to pay. Anybody can close it (Core ops 10 and 12, or 13)
   check ((← Percolator.Rec.Market.q.activeLegs mkt) == 0) OErr.holders
 
 /-- The stake is free: the market is RESOLVED, or its pool has ended. -/
