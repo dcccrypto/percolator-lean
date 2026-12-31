@@ -10,6 +10,7 @@ M={
  "a-refusal-is-judged-twice":(" || (err && j.fell.has(sig))","","stale-once"),
  "another-portfolio-is-nothing":("if (!y.portfolio.equals(s.portfolio)) return true;","","shut-again"),
  "one-wrong-word-is-enough":("if (x?.gone) { if (n > 3)","if (x?.gone) return true; if (x?.gone) { if (n > 3)","lost-marks"),
+ "early-news-is-kept-five-seconds":(" && !loading.has(id)) recent.delete(id)",") recent.delete(id)","sure"),
  "early-news-is-thrown-away":("recent.set(id, { a, slot: c.slot, t: now() }); return; }","return; }","sure"),
  "last-word-from-the-cache":('{ commitment: "confirmed", dataSlice: { offset: 0, length: ord.SEAT_SIZE + 1 } }','"confirmed"',"fork"),
 }
