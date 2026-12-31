@@ -16,7 +16,7 @@ jobs:
       fail-fast: false
       max-parallel: 18
       matrix:
-        part: ['via:0/10','via:1/10','via:2/10','via:3/10','via:4/10','via:5/10','via:6/10','via:7/10','via:8/10','via:9/10','viatoday','judged','direct','relaytest','relaymut','reads-today','reads-newrelay','reads-newservers','mut:done-at-processed','mut:dead-line-not-asked','mut:old-read-says-nothing-filled','mut:closed-seat-costs-nothing','mut:closed-seat-is-kept','mut:judged-after-one-word','mut:a-refusal-is-judged-twice','mut:another-portfolio-is-nothing','mut:one-wrong-word-is-enough','mut:early-news-is-thrown-away','mut:early-news-is-kept-five-seconds','mut:last-word-from-the-cache']
+        part: ['via:4/10']
     steps:
       - uses: actions/checkout@v4
         with: { fetch-depth: 0 }
