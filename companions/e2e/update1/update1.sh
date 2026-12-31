@@ -89,7 +89,9 @@ case $CMD in look|dry|ready|tidy) ;; step|back) case $N in [0-6]) ;; *) echo "wh
 where() { STATES=; for i in 1 2 3 4 5; do row $i; s=$(state) || { echo "$s"; exit 2; }; STATES="$STATES $s"; [ "$(owner)" = "$AUTH" ] || die "$NAME: its upgrade key is $(owner), not $AUTH."; [ -n "${1:-}" ] && log "step $i $NAME: $s, room $(cap)"; done; read -r -a ST <<< "$STATES"; }
 at() { echo "${ST[$(($1 - 1))]}"; }
 # SOL: every buffer and the room of every file that grows, at 2,575 lamports a byte, with what is there already taken off; it all comes back at the upgrade or with 'tidy'
-needs() { local s=0 i a; for i in 1 2 3 4 5; do row $i; have "new-$NAME" "$NS" "$NZ" || [ "$(at $i)" = new ] || s=$((s + NZ + 165)); have "old-$NAME" "$OS" "$OZ" || s=$((s + OZ + 165)); [ "$NZ" -gt "$OZ" ] && [ "$(at $i)" = old ] && s=$((s + 10240)); done; echo $((s * 2575)); }
+# a buffer that is written in part has its deposit already (asked right after `have`, which read it)
+begun() { local b; b=$(baddr "$1") && [ -n "$b" ] && [ "$(cut -d' ' -f2 "$WORK/tmp/$b.so.meta" 2>/dev/null)" = "$2" ]; }
+needs() { local s=0 i a; for i in 1 2 3 4 5; do row $i; have "new-$NAME" "$NS" "$NZ" || [ "$(at $i)" = new ] || begun "new-$NAME" "$NZ" || s=$((s + NZ + 165)); have "old-$NAME" "$OS" "$OZ" || begun "old-$NAME" "$OZ" || s=$((s + OZ + 165)); [ "$NZ" -gt "$OZ" ] && [ "$(at $i)" = old ] && s=$((s + 10240)); done; echo $((s * 2575)); }
 case $CMD in
 look) where say; for i in 1 2 3 4 5; do row $i; for x in new:$NS:$NZ old:$OS:$OZ; do IFS=: read -r a b c <<< "$x"; have "$a-$NAME" "$b" "$c" && log "  buffer $a-$NAME is there" || log "  buffer $a-$NAME: none"; done; done
   log "SOL of $AUTH: $(inSol "$(lamports "$AUTH")")"; h=$(helpers) && log "helpers off: $h" || log "helpers: $h"; picture; log "markets: pay out in step 0: $(n step0); must wait until step 3: $(n hold); could: $(n could); terms that drain: $(n drains); locked pools: $(n locked); markets of users without a pool: $(n poolless); full list $WORK/tmp/pic.read.txt";;
