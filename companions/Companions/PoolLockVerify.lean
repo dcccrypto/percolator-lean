@@ -10,7 +10,7 @@
   4. `only_closes_after_the_end`: after the end the gate that every fill against the pool passes (`postFillGate`) succeeds only if the seat is flat, or on its side and not larger.
   5. `endStage_ok`, `dueNow_before`, `dueNow_ok`, `dueNow_last`: whether op 22 asks no margin of a seat: never before the end, from it on only while mark and source are at most 1 % apart, from a day after it on whatever they are.
      `duePx_ok`, `duePx_near`, `duePx_pays_at_most`: its price is at most 1 % from the mark, has no fee and never costs more than the seat has.
-  6. `half_is_carried`: a pool can carry a side that is worth half of its money, if margin and largest fee together are no more than the position. `lastShare_ok` (in 5): from that day on op 23 cuts a side to this, wherever the source is.
+  6. `half_is_carried`: a pool can carry a side that is worth half of its money, if margin and largest fee together are no more than the position. `lastShare_ok`: from that day on this is op 23's limit for a side, wherever the source is (the cut itself is not proved).
   7. `lockGate_free`, `openEnded_free`, `pastEnd_free`, `endStage_free`, `closeOne_before`: a pool without a lock is served as before, and so is op 22 on every pool before its end.
 -/
 import Companions.PoolOrdersVerify
@@ -855,7 +855,7 @@ theorem dueNow_ok {m c r : UInt64} {s t : SvmState} (h : dueNow m c s = .ok r t)
   · exact absurd (by rw [o]; rfl) y
   · exact .inr ⟨by simpa using z, a, b'⟩
 
-/-- **From `LAST_CALL` after the end on op 23 cuts a side to half of the pool's money, whatever the mark and the source's price are**; before that `lastShare` is `pairShare`. -/
+/-- **From `LAST_CALL` after the end on op 23's limit for a side is half of the pool's money, whatever the mark and the source's price are**; before that `lastShare` is `pairShare`. -/
 theorem lastShare_ok {mark c : UInt64} {s : SvmState} :
     lastShare mark c s = if s.readU64 (c + 72) = 2 then .ok POOL_SHARE s else pairShare mark (s.readU64 (c + 56)) (s.readU64 (c + 64)) s := by
   unfold lastShare
