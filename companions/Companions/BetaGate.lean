@@ -1,11 +1,10 @@
 /-
   Companions.BetaGate
-  Creator allowlist + launch caps for the launcher path: a companion program over UNMODIFIED
-  Toly Core (`percolator-lean` d8dee78), in the style of his companions (client pre-created,
+  Creator allowlist + launch caps for the launcher path: a companion program over the rewritten
+  Core (market of 424 bytes, `Percolator/Records.lean`), in the style of its companions (client pre-created,
   self-signing config account; PDA-created records like `InsuranceModule.InitPool`; zero Core CPI).
 
-  What Core cannot do (VERIFIED): anyone may create a market on Core directly (Op 2 reads no
-  signer, SO:66-75). So this gate applies to LAUNCHER markets (the only ones we list and serve),
+  What Core cannot do (VERIFIED): anyone may create a market on Core directly (Op 2). So this gate applies to LAUNCHER markets (the only ones we list and serve),
   not to Core. It never touches funds (G4): it holds no token account and makes no Core CPI.
 
   Instructions (1-byte opcode):
@@ -27,6 +26,7 @@
 -/
 import LeanSVM
 import Percolator.Layout
+import Companions.CoreCompat
 
 namespace Companions.BetaGate
 
