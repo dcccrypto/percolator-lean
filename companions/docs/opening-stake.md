@@ -20,11 +20,11 @@ Then its creator asks, waits as long as every staker does, and gets what is left
 later has a receipt of its own and is not locked.
 
 So one notice frees both of the creator's stakes: his pool and this one. From the end of the notice on nobody opens a position against the
-pool (1057), and anybody may close the ones that are open (op 22 of the RiskController), while the market is active, its mark is within 1 % of the
-source and the pool can take the position over (`creator-lock.md`). A pool without the money for that leaves a long and a short seat open; op 23, from anybody, then closes
+pool (1057), and anybody may close the ones that are open (op 22 of the RiskController), while the market is active and the pool can take the position over,
+on the first day only while the mark is within 1 % of the source (`creator-lock.md`). A pool without the money for that leaves a long and a short seat open; op 23, from anybody, then closes
 what is too much for it against each other, and op 22 the rest (SMALL). A seat that is closed in Core already, by Core's own liquidation or in a wind-down, leaves
-its record in the RiskController: op 22 passes it by, and anybody clears it with op 6 (`SyncRec`), after Core op 10, then 13, if units worth no contract are left (DUST, DOWN). So whoever keeps a position and keeps the price moving can delay the creator for as
-long as he pays for that. Passing the price on is not enough any more.
+its record in the RiskController: op 22 passes it by, and anybody clears it with op 6 (`SyncRec`), after Core op 10, then 13, if units worth no contract are left (DUST, DOWN). So whoever keeps a position and keeps the price moving can delay the creator until a
+day after the end, as long as prices come. Passing the price on is not enough any more.
 
 **Why not RESOLVED alone**, as in #126. Without bad debt a market is RESOLVED only after its price has stopped. While the token's price is posted, for a second
 market of the same token say, anybody can pass it on to the first one for cents a day. The creator has given notice, closed every seat and

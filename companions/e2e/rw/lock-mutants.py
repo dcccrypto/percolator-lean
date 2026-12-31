@@ -24,7 +24,7 @@ M = [  # name, file, [(old, new)], suite, parts, row that must fail, what the re
  ("lk_due_never", O, [("  storeU64 c 72 (← endStage (AccountView.dataPtr rcfg) ts)\n", "  storeU64 c 72 0\n")], LOCK, "CLOSE", "CLOSE.at-the-mark.both-flat", "both flat", "a dollar on each side holds the pool for ever"),
  ("lc_never", O, [("  if stage == 2 then return 1\n", "")], LOCK, "LAST", "LAST.a-day-after.all-closed", "all closed", "a day after the end the source's distance still decides"),
  ("lc_early", O, [("def LAST_CALL : UInt64 := 86400", "def LAST_CALL : UInt64 := 86399")], LOCK, "LAST", "LAST.a-second-before.nobody", "nobody", "the last day begins before its time"),
- ("lc_price", O, [("  let most ← lowerOf gap (← perOne can qty)\n", "  let most ← perOne can qty\n")], LOCK, "LAST", "LAST.source--5000", "at most 1 %", "a source far from the mark takes all that a seat has"),
+ ("lc_price", O, [("  let most ← lowerOf gap (← perOne can qty)\n", "  let most ← perOne can qty\n")], LOCK, "LAST", "LAST.source--5000", "at most 1 %", "a source far from the mark takes what it says, up to all that a seat has"),
  ("lc_share", O, [("  if (← loadU64 c 72) == 2 then return POOL_SHARE\n", "")], LOCK, "WIDE", "WIDE.nobody-is-left", "nobody", "two seats that are worth as much as the pool stay"),
  ("lk_no_close", R, [("  if ((← loadU64 sim Sim.opening) ||| (← loadU64 sim Sim.unc)) == 0 then\n", "  openEnded cData 1\n  if ((← loadU64 sim Sim.opening) ||| (← loadU64 sim Sim.unc)) == 0 then\n")], LOCK, "OPEN", "OPEN.a-part-closes", "lands", "after the end nobody can close"),
  ("lk_half_mark", K, [("  if (← loadU64 key 24) != LOCK_B then return 0\n", "")], LOCK, "PYTH", "PYTH.one-bit-less-is-a-key", "landed", "a key that only begins like the lock counts as one"),
