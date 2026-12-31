@@ -1,0 +1,28 @@
+# put.sh of companions/e2e/opening-stake-kit on a validator of the runner.
+name: opening-stake-kit
+on:
+  push:
+    branches: ['opening-stake-kit']
+permissions:
+  contents: read
+concurrency:
+  group: opening-stake-kit
+  cancel-in-progress: true
+jobs:
+  rehearse:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci --no-audit --no-fund
+        working-directory: companions
+      - name: Agave 4.4.2 (pinned by sha256)
+        run: |
+          curl -sSfL --retry 5 -o "$RUNNER_TEMP/a.tar.bz2" https://github.com/anza-xyz/agave/releases/download/v4.4.2/solana-release-x86_64-unknown-linux-gnu.tar.bz2
+          echo "165d29fa81f8a0bce57c647124e38b3e0f1a03fedbb29c2d197df1a780467b1b  $RUNNER_TEMP/a.tar.bz2" | sha256sum -c -
+          mkdir "$RUNNER_TEMP/agave"; tar -xjf "$RUNNER_TEMP/a.tar.bz2" -C "$RUNNER_TEMP/agave"; echo "$RUNNER_TEMP/agave/solana-release/bin" >> "$GITHUB_PATH"
+      - name: Rehearsal
+        run: companions/e2e/opening-stake-kit/rehearse.sh "$RUNNER_TEMP/out"
