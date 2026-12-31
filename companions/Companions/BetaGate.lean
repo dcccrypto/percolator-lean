@@ -4,13 +4,14 @@
   Core (market of 424 bytes, `Percolator/Records.lean`), in the style of its companions (client pre-created,
   self-signing config account; PDA-created records like `InsuranceModule.InitPool`; zero Core CPI).
 
-  What Core cannot do (VERIFIED): anyone may create a market on Core directly (Op 2). So this gate applies to LAUNCHER markets (the only ones we list and serve),
-  not to Core. It never touches funds (G4): it holds no token account and makes no Core CPI.
+  What Core cannot do (VERIFIED): anyone may create a market on Core directly (Op 2). So this gate applies to LAUNCHER
+  markets (the only ones we list and serve), not to Core. It never touches funds (G4): it holds no token account and makes no Core CPI.
 
   Instructions (1-byte opcode):
   0. `InitGate`         one-shot: caps, `open`, authority (Squads vault PDA), pins launcher + Core program ids.
-  1. `GrantPermit`      authority: create the creator's `CreatorPermit` PDA `["bgpm", cfg, creator, bump]`.
-  2. `RevokePermit`     authority: `revoked = 1` (permanent: PDA cannot be re-granted).
+  1. `GrantPermit`      authority: create the creator's `CreatorPermit` at the canonical PDA of `["bgpm", cfg, creator]`: the one
+     address and bump that `sol_try_find_program_address` gives (theorems `BetaGateVerify.permit_address`, `one_permit_address`).
+  2. `RevokePermit`     authority: `revoked = 1`. No op clears it, and `GrantPermit` refuses the address of a permit that is there.
   3. `SetCaps`          authority: beta tuning of the caps.
   4. `SetOpen`          authority: toggle `open` (0 = permits required).
   5. `RenounceAuthority` authority: `authority := 0`; cfg and permits can never again be changed by anyone (GA freeze).
@@ -27,6 +28,7 @@
 import LeanSVM
 import Percolator.Layout
 import Companions.CoreCompat
+import Companions.Launcher
 
 namespace Companions.BetaGate
 
@@ -345,6 +347,13 @@ def writePermitSeeds (sbuf : Ptr) (cfgKeyPtr creatorKeyPtr : Ptr) (bump : UInt8)
   let rc ← sysInvokeSignedC buf infos 1 signersArr 1
   SolanaM.require (rc == 0) rc
 
+/-- `permitKey` and `bump` must be the canonical address and bump of `["bgpm", cfg, creator]` under this program. Other bumps give addresses
+    this program can sign for too, and a permit there would have its own `revoked` byte and its own count. -/
+@[noinline] def requirePermitPda (cfgKeyPtr creatorKeyPtr : Ptr) (bump : UInt8) (progId permitKeyPtr : Ptr) : SolanaM Unit := do
+  let buf ← Launcher.derivePdaL TAG_PERMIT cfgKeyPtr creatorKeyPtr 32 progId GErr.badPermitAcct
+  SolanaM.require (← pubkeyEq (buf + 72) permitKeyPtr) GErr.badPermitAcct
+  SolanaM.require ((← loadU8 buf 4) == bump) GErr.badPermitAcct
+
 def checkCfg (cfg : AccountView) (progId : Ptr) : SolanaM Unit := do
   SolanaM.require (← pubkeyEq (AccountView.ownerPtr cfg) progId) Err.illegalOwner
   SolanaM.require ((← AccountView.dataLen cfg) == CfgOff.size) Err.invalidAccountData
@@ -418,7 +427,7 @@ def handleInitGate (input : Ptr) : SolanaM Unit := do
   log64 EVT_INIT open_.toUInt64 (← loadU64 cData CfgOff.maxOiCap) (← loadU64 cData CfgOff.maxMarketsPerCreator) 0
 
 /-- Op 1 (`GrantPermit`). Accounts (6): `0. cfg (W)`, `1. authority (S)`, `2. permit (W)` the system-owned,
-    empty PDA `["bgpm", cfg, creator, bump]`, `3. creator`, `4. payer (S, W)`, `5. sysProg`.
+    empty canonical PDA `["bgpm", cfg, creator, bump]`, `3. creator`, `4. payer (S, W)`, `5. sysProg`.
     Ix data (16 B): `[1, bump:u8, pad×6, rentLamports:u64]`. Cannot re-grant (PDA already used). -/
 def handleGrantPermit (input : Ptr) : SolanaM Unit := do
   let (n, cfg, ix, progId) ← parseIxOnly input
@@ -446,14 +455,13 @@ def handleGrantPermit (input : Ptr) : SolanaM Unit := do
   SolanaM.require (← pubkeyEq (AccountView.ownerPtr permit) (AccountView.keyPtr sysProg)) Err.accountAlreadyInitialized
   SolanaM.require ((← AccountView.dataLen permit) == 0) Err.accountAlreadyInitialized
   let bump ← loadU8 ix.ptr 1
+  requirePermitPda (AccountView.keyPtr cfg) (AccountView.keyPtr creator) bump progId (AccountView.keyPtr permit)
   let rentLamports ← loadU64 ix.ptr 8
   -- rent exemption for 96 B: (128 + 96) * 3480 * 2
   SolanaM.require (rentLamports >= 1_559_040) GErr.badRent
   let curLam ← AccountView.lamports permit
   if curLam < rentLamports then
     systemTransfer sysProg payerAcc permit (rentLamports - curLam)
-  -- PDA-signed Allocate + Assign: the runtime derives `["bgpm", cfg, creator, bump]` and rejects any
-  -- other address, so a permit can only exist at its canonical PDA.
   sysAllocatePermit sysProg permit PermitOff.size (AccountView.keyPtr cfg) (AccountView.keyPtr creator) bump
   sysAssignPermit sysProg permit progId (AccountView.keyPtr cfg) (AccountView.keyPtr creator) bump
   let pData := AccountView.dataPtr permit
