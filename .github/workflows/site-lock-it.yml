@@ -16,7 +16,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [real, page, types, before]
+        part: [real, page, types, before, wide, wide-before]
     env:
       SITE_REV: site/opening-stake-lock
       BEFORE: c5f157c7
@@ -37,7 +37,7 @@ jobs:
       - run: pnpm install --frozen-lockfile
         working-directory: site
       - run: pnpm install --frozen-lockfile
-        if: matrix.part == 'real' || matrix.part == 'before'
+        if: matrix.part != 'page' && matrix.part != 'types'
         working-directory: sdk/lean
       - run: |
           cp lean/companions/e2e/opening-stake-kit/opening_stake.so elf/; sha256sum elf/core/*.so elf/addons/*.so elf/*.so; git -C site log --oneline -1
@@ -49,6 +49,13 @@ jobs:
       - if: matrix.part == 'page'
         run: pnpm exec vitest run __tests__/engine/addons/stake-lock __tests__/engine/addons/programs-now.test.ts __tests__/engine/addons/launch __tests__/engine/addons/stake-stays.test.tsx __tests__/engine/addons/buffer.test.tsx
         working-directory: site/app
+      - name: every other test of a launch and of the insurance fund on the real programs, on this code and on the code of before
+        if: startsWith(matrix.part, 'wide')
+        run: |
+          W="__tests__/audit-wave/f05-twotab-feed-rent-double.it.test.ts __tests__/audit-wave/f04-launch-relay-key-lost.it.test.ts __tests__/audit-wave/fb-1-launch-race.it.test.ts __tests__/audit-wave/packb __tests__/audit-wave/r6-feeds-1227 __tests__/audit-wave/fa- __tests__/audit-wave/ga-4 __tests__/audit-wave/aw9-money.test.ts __tests__/audit-wave/outside-20-old-terms.test.ts __tests__/audit-wave/held-walk.it.test.ts __tests__/engine/addons/token-launch __tests__/engine/addons/buffer-part.it.test.ts __tests__/engine/addons/buffer-gain.it.test.ts __tests__/engine/addons/one-split.it.test.ts"
+          if [ '${{ matrix.part }}' = wide-before ]; then git checkout -q "$BEFORE"; fi
+          cd app && pnpm exec vitest run $W
+        working-directory: site
       - if: matrix.part == 'types'
         run: pnpm exec tsc --noEmit; r=$?; node scripts/check-kit.mjs; k=$?; exit $((r + k))
         shell: bash {0}
