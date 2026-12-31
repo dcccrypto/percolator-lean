@@ -1,0 +1,59 @@
+# The joined test of the SOL price feeds (percolator-oracle-keeper) and the order servers (companions/e2e/rw/sol-orders.ts), on the program files
+# that a green companions run of rw/launch built. Runs only on a push to its own try branches.
+name: sol-orders joined
+on:
+  push:
+    branches: ['try/sol-joined']
+permissions:
+  contents: read
+  actions: read
+env:
+  KEEPER_REV: d8c2e40ad412a51996be9891dbdc9ed016566852
+  ELF_RUN: '52987013682'   # companions on e385a155
+jobs:
+  joined:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: dcccrypto/percolator-oracle-keeper
+          ref: ${{ env.KEEPER_REV }}
+          path: keeper
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: core-elfs
+          path: core-elfs
+          run-id: ${{ env.ELF_RUN }}
+          github-token: ${{ github.token }}
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: elf-*
+          path: companions/build
+          merge-multiple: true
+          run-id: ${{ env.ELF_RUN }}
+          github-token: ${{ github.token }}
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.33.0
+          package_json_file: keeper/package.json
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 25.6.1
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+        working-directory: companions
+      - run: pnpm install --frozen-lockfile
+        working-directory: keeper
+      - name: From SOL's price to a filled order
+        working-directory: companions
+        run: |
+          export CORE_SO=$GITHUB_WORKSPACE/core-elfs/percolator.so RISK_SO=$PWD/build/risk_controller.so KEEPER=$GITHUB_WORKSPACE/keeper
+          e2e/rw/run.sh sol-orders > /tmp/sol-orders.log 2>&1 && r=0 || r=$?
+          grep -E "^FAIL|^NUM|^note|ok / " /tmp/sol-orders.log | cut -c1-600; exit $r
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: sol-orders-log
+          path: /tmp/sol-orders.log
