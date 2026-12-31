@@ -9,6 +9,7 @@ import { OrderWorld, MAX, NO_CAP, type GPool, type Seat } from "@litesvm/orderwo
 // @ts-ignore
 import { check, finish, U, withKey, TOKEN, CORE_DIR } from "@litesvm/world.js";
 import * as ord from "../../client/orders.js";
+import { inPart } from "./part.js";
 import * as rc from "../../client/risk.js";
 import * as fr from "../../client/feedrelay.js";
 import * as PF from "../../client/pushfeed.js";
@@ -20,7 +21,7 @@ const E = ord.OERR, ONLY = (process.env.ONLY ?? "").split(",").filter(Boolean), 
 const idle = (id: string, W: any, s: any, go: () => any) => { const now = () => [W.data(s.seat).toString("hex"), W.size(s.pool, s), W.money(s.pfl), W.money(s.pool.lp), W.data(s.pool.rcfg).toString("hex")].join(), a = now(), x = go(), b = now(); check(id, x.ok && a === b, x.ok ? (a === b ? "" : "SOMETHING CHANGED") : `REFUSED ${x.code}`); };
 /** The same without a Refresh first, which would settle the pool: the seats' accounts, their positions and the pool's account stay byte for byte. */
 const leaves = (id: string, W: any, p: any, seats: any[], go: () => any) => { const now = () => [p.rcfg, p.lp, ...seats.flatMap((s) => [s.seat, s.pfl])].map((k) => W.data(k).toString("hex")).join(), a = now(), x = go(), b = now(); check(id, x.ok && a === b, x.ok ? (a === b ? "" : "SOMETHING CHANGED") : `REFUSED ${x.code}`); };
-const section = (name: string, g: () => void) => { if (ONLY.length && !ONLY.includes(name)) return; try { g(); } catch (e: any) { check(`${name}.crash`, false, String(e?.stack ?? e).slice(0, 1200)); } };
+const mine = inPart("orders"), section = (name: string, g: () => void) => { if ((ONLY.length && !ONLY.includes(name)) || !mine(name)) return; const began = Date.now(); try { g(); } catch (e: any) { check(`${name}.crash`, false, String(e?.stack ?? e).slice(0, 1200)); } console.log(`SECTION ${name} ${((Date.now() - began) / 1000).toFixed(1)} s`); };
 const ok = (id: string, s: any, why = "") => check(id, s.ok, s.ok ? `${why} landed, ${s.cu} CU, ${s.bytes} B` : `${why} REFUSED ${s.code}\n${s.logs.slice(-6).join("\n")}`);
 const no = (id: string, s: any, code: number | string | null, why = "") => check(id, !s.ok && (code === null || s.code === code), `${why} ${s.ok ? "LANDED" : `refused ${s.code}`} (want ${code ?? "a refusal"})`);
 /** a pool with a small position on both sides, so that the mark moves by steps */
