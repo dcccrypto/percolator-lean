@@ -13,7 +13,8 @@ concurrency:
   cancel-in-progress: true
 env:
   LEAN_NUM_THREADS: 3
-  # closed-dex on 0a696c46: the eleven files, with the hashes of companions/ci/rw-core-elfs.sha256
+  # the eleven files of the pin, then Core and InsuranceModule of closed-dex on 0a696c46
+  PIN_RUN: "51619253736"
   LIVE_RUN: "52944195612"
   LIVE_REWARD: 93d033e7fd219c386f15534156644795fe4ffd83cf1fd1fdee65f585dfcc866c
   LIVE_INSURANCE: 16eca38d2aa3af631403843891e19db3b5f96661ac42001b67f7ced58bd59898
@@ -62,7 +63,7 @@ jobs:
       - name: The files that devnet has, and the test Core
         env: { GH_TOKEN: "${{ github.token }}" }
         run: |
-          gh run download "$LIVE_RUN" -n closed-dex-elf -R "$GITHUB_REPOSITORY" -D build
+          for a in "$PIN_RUN core-elfs" "$LIVE_RUN closed-dex-elf"; do set -- $a; gh run download "$1" -n "$2" -R "$GITHUB_REPOSITORY" -D "/tmp/$2"; mkdir -p build; cp "/tmp/$2"/*.so build/; done
           gh run download "$GITHUB_RUN_ID" -n reward-elf -R "$GITHUB_REPOSITORY" -D /tmp/new && cp /tmp/new/test_core.so build/
           echo "$LIVE_REWARD  build/reward_module.so" | sha256sum -c; echo "$LIVE_INSURANCE  build/insurance_module.so" | sha256sum -c
       - name: Rows
@@ -83,7 +84,7 @@ jobs:
         with: { path: "~/.cargo/registry\nsvm-runner/target", key: "svmr-${{ hashFiles('svm-runner/Cargo.lock') }}" }
       - env: { GH_TOKEN: "${{ github.token }}" }
         run: |
-          gh run download "$LIVE_RUN" -n closed-dex-elf -R "$GITHUB_REPOSITORY" -D build
+          for a in "$PIN_RUN core-elfs" "$LIVE_RUN closed-dex-elf"; do set -- $a; gh run download "$1" -n "$2" -R "$GITHUB_REPOSITORY" -D "/tmp/$2"; mkdir -p build; cp "/tmp/$2"/*.so build/; done
           gh run download "$GITHUB_RUN_ID" -n reward-elf -R "$GITHUB_REPOSITORY" -D /tmp/new && cp /tmp/new/*.so build/ && sha256sum build/*.so
       - name: Suite
         working-directory: svm-runner
