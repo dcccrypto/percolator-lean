@@ -14,3 +14,9 @@ export function again(raw, k, who) {
   const b = Buffer.from(raw, "base64"), text = b.subarray(1 + 64 * b[0]), L = ed25519.Point.Fn.ORDER, le = (x) => BigInt(`0x${Buffer.from(x).reverse().toString("hex")}`), { scalar } = ed25519.utils.getExtendedPublicKey(who.secret), r = le(randomBytes(64)) % L, R = Buffer.from(ed25519.Point.BASE.multiply(r).toBytes()), h = le(createHash("sha512").update(R).update(who.pub).update(text).digest()) % L;
   const S = Buffer.from(((r + h * scalar) % L).toString(16).padStart(64, "0"), "hex").reverse(); Buffer.concat([R, S]).copy(b, 1 + 64 * k); return b.toString("base64");
 }
+/** a signature in place k that this machine's library takes and the strict check of the validators does not: R is the neutral point */
+export function odd(raw, k, who) {
+  const b = Buffer.from(raw, "base64"), text = b.subarray(1 + 64 * b[0]), L = ed25519.Point.Fn.ORDER, { scalar } = ed25519.utils.getExtendedPublicKey(who.secret), R = Buffer.alloc(32); R[0] = 1;
+  const h = BigInt(`0x${Buffer.from(createHash("sha512").update(R).update(who.pub).update(text).digest()).reverse().toString("hex")}`) % L;
+  Buffer.concat([R, Buffer.from(((h * scalar) % L).toString(16).padStart(64, "0"), "hex").reverse()]).copy(b, 1 + 64 * k); return b.toString("base64");
+}
