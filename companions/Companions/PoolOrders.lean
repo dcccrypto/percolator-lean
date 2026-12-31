@@ -219,13 +219,21 @@ def agreeU (lo hi band : UInt64) : Bool := (hi - lo) * BPS_DEN <= lo * band
   storeU8 s SeatOff.askLate 1
   storeU8 s SeatOff.state ASKED
 
-/-- The time for the pool's close is over and the owner's wish, which came later, still has some. Every op that looks at the state begins with this. -/
+/-- The pool's close is over and nothing is left that could fill it, so the seat is free again: op 21 may mark it anew while the pool is at its stop, and
+    meanwhile its owner is not held to closes only. As `endAsk`, which cannot be named this early in the file. -/
+@[noinline] def endForce (s : Ptr) : SolanaM Unit := do
+  storeU8 s SeatOff.state 0
+  storeU8 s SeatOff.askLate 0
+  log64 EVT_ASK 6 0 0 (← loadU64 s SeatOff.askTime)
+
+/-- The time for the pool's close is over: it goes to the owner's wish if that one still has time, and else it ends (`endForce`), so that no op ever sees a
+    seat that is FORCED and cannot be filled. Every op that looks at the state begins with this. -/
 @[noinline] def forceOver (s : Ptr) (now : UInt64) : SolanaM Unit := do
   if (← loadU8 s SeatOff.state) != FORCED then return ()
   if (← stillForced s now) == 1 then return ()
-  if (← loadU64 s SeatOff.askQty) == 0 then return ()
-  if (← ownSlot s) + PUSH_LIFE < now then return ()
-  ownAlone s
+  if (← loadU64 s SeatOff.askQty) == 0 then endForce s
+  else if (← ownSlot s) + PUSH_LIFE < now then endForce s
+  else ownAlone s
 
 /-- The wallet changes a trading key, and a wish may be the work of the old one. It ends as long as no price for it can exist, or when its time is over, as
     with `handleDropClose`. In between that would be a way to look at the price first, so there it stays, but closes only near the mark (`nearOnly`). -/
