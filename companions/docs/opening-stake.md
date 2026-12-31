@@ -27,7 +27,12 @@ taken his pool, and the stake stays in for as long as a stranger likes (`opening
 "Nobody holds a position against the pool" is the question that the pool itself asks before it pays its creator (op 5, 1036). The pool of a user's market
 stands in a closed dex, where nobody trades without the pool (`closed-dex.md`), so from then on the stake has nobody left to protect.
 
-**Only a market of a user** (`maxMoveBps` 90) can take a lock (1410 for any other): only its pool has a notice.
+**Only a market whose pool can have a notice** takes a stake, or a stranger could hold it as above: a user's (`maxMoveBps` 90) in a closed dex
+(1410 for any other), and one that is made after its lock's record: `Open` is refused when the market is there (1411). So no market from before
+the update of the RiskController gets a lock: its pool never has a notice.
+
+**What is a market?** Its address, its dex and its number. Each dex counts its own markets, and an address can be used again once its market is
+deleted. So an address can have the same number twice, in two dexes. The record keeps all three, and every check compares all three.
 
 | | the pool (`creator-lock.md`) | the opening stake |
 |---|---|---|
@@ -44,7 +49,7 @@ the RiskController.
 
 | op | name | when | what |
 |---|---|---|---|
-| 0 | `Open` | before the launch | makes the record, with the RiskController whose notice counts. The creator signs and pays the rent |
+| 0 | `Open` | before the market is made | makes the record, with the RiskController whose notice counts. The creator signs and pays the rent |
 | 1 | `Lock` | in the launch, in the place of the deposit | deposits the creator's approved money with the lock as the owner. Once |
 | 2 | `Ask` | free, creator signs | starts the waiting time of the buffer, for the whole stake |
 | 3 | `Take` | free, creator signs, after the wait | pays the stake or a part of it to the token account that he names |
@@ -63,7 +68,8 @@ stake with the transaction that makes the empty accounts.
 | 1405, 1406 | the lock holds a stake already; it holds none |
 | 1408 | the notice has run out, but somebody holds a position against the pool |
 | 1409 | the last account is not the chain's clock |
-| 1410 | `Lock`: not a market of a user |
+| 1410 | `Lock`: not a market of a user, or in an open dex |
+| 1411 | `Open`: the market is there already |
 
 ## What is proved
 
@@ -88,13 +94,15 @@ Not proved, and said here so that nobody reads more into it:
 
 The program stores the InsuranceModule, the Core, the RiskController and the pool that it was given, and does not know which are the right ones.
 Whoever names a RiskController of his own can free his stake at any time. Use `lockedStake` of the client: it compares them with the market and
-answers 0 for a lock that does not count. `stakeFree` says whether the creator can ask now, and what is missing. A launch without a lock, or with
+answers 0 for a lock that does not count, and for a stake that was taken out. `stakeFree` says whether the creator can ask now, and what is missing. A launch without a lock, or with
 a smaller one, is still possible: whether such a market is listed is for the page to decide.
 
 ## Limits
 
 * **It holds the door, not the amount.** The stake pays losses, and a second wallet of the creator is a trader like any other.
-* It works for new markets only. A stake that was deposited before belongs to its owner's receipt and cannot be moved into a lock.
+* It works for new markets only (1411). A stake that was deposited before belongs to its owner's receipt and cannot be moved into a lock.
+* A market on terms that the relay and the controller refuse (982) gets a lock, but no pool and no price from our relay: it ends by itself, and the
+  stake is free then. With a relay program of his own its maker can keep it running, and only himself waiting.
 * A creator who loses his key loses the stake: it stays in the buffer and pays losses. Nobody else can free it, we neither.
 * **One pool for each market** is what our Launcher gives: only the creator in its record can make one. Who makes a market by hand can name a record
   program of his own and make a second, empty pool, give notice for that one and free the stake 7 days later, while people trade against the
