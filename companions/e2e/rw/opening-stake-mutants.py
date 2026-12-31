@@ -32,6 +32,7 @@ M = [  # name, [(old, new)], suite, row that must fail, what a missing guard all
  ("os_users_only", gone("    check ((← Percolator.Rec.Market.q.maxMoveBps mkt) == USER_MOVE_BPS) OErr.notUsers\n"), OWN, "OS7.not-on-a-market-without-a-notice", "a stake goes into a market that has no notice"),
  ("os_controller", [("controller := ← readKey controller }", "controller := ← readKey mkt }")], END, "NOTICE.then-he-asks", "the record names another program, and the notice never counts"),
 ]
+REAL = [("FALSE.another-clock", "1409"), ("FALSE.", "1400"), ("NOTICE.not-while", "1408"), ("NOTICE.not-", "1400"), ("NOTICE.then", "lands"), ("HELD.", "all of it"), ("OS2.", "1400"), ("OS4.", "1402"), ("OS7.no-lock", "1411"), ("OS7.not-another-dex", "1402"), ("OS7.", "1410")]  # what the real program answers in the named row
 S = os.environ.get("S", ""); here = os.getcwd()
 def one(name, subs, suite, row, allows):
     src = open(F).read(); new = src
@@ -50,7 +51,7 @@ def one(name, subs, suite, row, allows):
     r = subprocess.run(cmd, capture_output=True, text=True, env={**os.environ, "OPENING_STAKE_SO": out, "VERBOSE": "1"})
     fails = [l for l in r.stdout.splitlines() if l.startswith("FAIL")]; hit = [l for l in fails if l.startswith("FAIL " + row)]
     print("sha256", hashlib.sha256(open(out, "rb").read()).hexdigest(), out)
-    print(f"{'killed' if hit else 'SURVIVED'}: {name} at {F}:{line} by {row}; mutant: {hit[0][len('FAIL ' + row):].strip(' :')[:160] if hit else (r.stdout + r.stderr)[-400:]!r}; {len(fails)} rows failed{proof}; allows: {allows}", flush=True)
+    print(f"{'killed' if hit else 'SURVIVED'}: {name} at {F}:{line} by {row}, the real program answers {next(c for r_, c in REAL if row.startswith(r_))}; mutant: {hit[0][len('FAIL ' + row):].strip(' :')[:160] if hit else (r.stdout + r.stderr)[-400:]!r}; {len(fails)} rows failed{proof}; allows: {allows}", flush=True)
     return bool(hit)
 if __name__ == "__main__":
     a = sys.argv[1:]
