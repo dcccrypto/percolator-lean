@@ -1,0 +1,77 @@
+# The SDK branch rw/pool-waiting-fees (percolator-sdk#971) and the site branch rw/buffer-exits (percolator-launch#4298) on the programs of run 52934165589 (those on devnet). Not to be merged.
+name: buffer-exits-chain
+on:
+  push:
+    branches: ['buffer-exits-chain']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: buffer-exits-chain
+  cancel-in-progress: true
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [sdk, sdk-before, site, site-before, site-wide, site-wide-base]
+    env:
+      SDK_BASE: 2488dcc040113d17b0e4f66124d4593c21a31d80
+      SITE_BASE: 27d533ae
+    steps:
+      - uses: actions/checkout@v4
+        with: { path: lean }
+      - uses: actions/checkout@v4
+        with: { repository: dcccrypto/percolator-launch, ref: rw/buffer-exits, path: site, fetch-depth: 40 }
+      - uses: actions/checkout@v4
+        with: { repository: dcccrypto/percolator-sdk, ref: rw/core-rewrite, path: sdk }
+      - uses: actions/checkout@v4
+        with: { repository: dcccrypto/percolator-sdk, ref: rw/pool-waiting-fees, path: sdk-new, fetch-depth: 40 }
+      - uses: actions/download-artifact@v4
+        with: { name: core-elfs, path: elf/core, run-id: 52934165589, github-token: '${{ github.token }}' }
+      - uses: actions/download-artifact@v4
+        with: { pattern: elf-*, path: elf/addons, merge-multiple: true, run-id: 52934165589, github-token: '${{ github.token }}' }
+      - run: npm install -g pnpm@9
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: pnpm install --frozen-lockfile
+        if: startsWith(matrix.part, 'site')
+        working-directory: site
+      - run: pnpm install --frozen-lockfile
+        working-directory: sdk/lean
+      - run: pnpm install --frozen-lockfile
+        working-directory: sdk-new/lean
+      - run: |
+          sha256sum elf/core/*.so elf/addons/*.so; git -C site log --oneline -1; git -C sdk-new log --oneline -1
+          { echo "LEAN_SDK=$PWD/sdk/lean"; echo "LEAN_ELF_DIR=$PWD/elf/core"; echo "LEAN_ADDON_ELF_DIR=$PWD/elf/addons"; echo "LEAN_ORDERS_ELF_DIR=$PWD/elf/addons"; } >> "$GITHUB_ENV"
+      - if: matrix.part == 'sdk'
+        run: pnpm exec vitest run --config vitest.e2e.config.ts --reporter=verbose test/e2e/pool-waiting test/e2e/pool.test.ts test/e2e/payout-account test/e2e/hunt/r5-pool test/e2e/hunt/r29-c40 test/e2e/hunt/r6-council
+        working-directory: sdk-new/lean
+      - name: the new SDK tests on the code of before (they have to fail)
+        if: matrix.part == 'sdk-before'
+        working-directory: sdk-new/lean
+        run: |
+          git checkout -q "$SDK_BASE" -- src
+          pnpm exec vitest run --reporter=verbose test/unit/pool-waiting test/unit/fee-account > /tmp/red.log 2>&1 || true
+          pnpm exec vitest run --config vitest.e2e.config.ts --reporter=verbose test/e2e/pool-waiting >> /tmp/red.log 2>&1 || true
+          sed 's/\x1b\[[0-9;]*m//g' /tmp/red.log | tee /tmp/plain.log; grep -qE 'Tests .*failed' /tmp/plain.log
+      - if: matrix.part == 'site'
+        run: pnpm exec vitest run --reporter=verbose __tests__/engine/addons/buffer-exits __tests__/engine/addons/buffer.test.tsx __tests__/engine/addons/buffer-part __tests__/engine/addons/buffer-gain __tests__/engine/addons/payout-account
+        working-directory: site/app
+      - name: the new site tests on the code of before (they have to fail)
+        if: matrix.part == 'site-before'
+        working-directory: site
+        run: |
+          git checkout -q "$SITE_BASE" -- app/lib app/components
+          cd app; pnpm exec vitest run --reporter=verbose __tests__/engine/addons/buffer-exits __tests__/engine/addons/payout-account > /tmp/red.log 2>&1 || true
+          sed 's/\x1b\[[0-9;]*m//g' /tmp/red.log | tee /tmp/plain.log; grep -qE 'Tests .*failed' /tmp/plain.log
+      - name: every other test that goes near the buffer or a payout
+        if: startsWith(matrix.part, 'site-wide')
+        working-directory: site
+        run: |
+          if [ "${{ matrix.part }}" = site-wide-base ]; then git checkout -q "$SITE_BASE"; fi
+          cd app; F=$(grep -rlE "planBuffer|readBuffers|planPayoutFirst|planClaim|creatorFeeAccount" __tests__ | grep -E "\.test\.tsx?$" | grep -v "buffer-exits")
+          echo "$F"; pnpm exec vitest run $F > /tmp/wide.log 2>&1; r=$?
+          sed 's/\x1b\[[0-9;]*m//g' /tmp/wide.log > /tmp/plain.log; grep -E "^ *(×|✗| FAIL )|Test Files|^ +Tests " /tmp/plain.log | sort -u | head -150; exit $r
