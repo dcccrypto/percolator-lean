@@ -701,6 +701,12 @@ for (const later of [false, true]) await run(later ? "shut-funded-later" : "shut
   check(`SRV.${name}-every-server-lives`, kids.every((k) => k.exitCode === null && k.signalCode === null), `${done_}: ${kids.map((k) => k.exitCode)}`);
   await anew(); const t = await seat(); await sleep(500); const n = seqOf(t), q = make(t); give([0, 2], q); check(`SRV.${name}-the-next-one-fills`, (await filled(t, n)) >= 0, why(q.id));
 });
+await run("odd-messages", async () => { // whatever a message holds in place of a field, it costs its sender an answer or a line in the log, and the servers nothing
+  await anew(); const odd: unknown[] = [null, 5, [], {}, { toString: 1 }];
+  for (const i of HONEST) { const c = await more(i, `7.8.8.${i}`); for (const v of odd) for (const x of [{ t: "hello", pool: v }, { t: "hello", pool, seat: v }, { t: "order", pool: v, order: v, sig: v }]) c.w.send(JSON.stringify(x)); await sleep(700); c.w.close(); }
+  check("SRV.odd-messages-every-server-lives", kids.every((k) => k.exitCode === null && k.signalCode === null), `${kids.map((k) => k.exitCode)}`);
+  await anew(); const t = await seat(); await sleep(500); const n = seqOf(t), q = make(t); give([0, 2], q); check("SRV.odd-messages-the-next-order-fills", (await filled(t, n)) >= 0, why(q.id));
+});
 await run("part-close", async () => { // (aw15-doors-1227-5) a part of a losing position is closed, not marked as a close: the part that stays has too little margin, so the program refuses. Nobody has taken any money
   const { s } = under((x) => money(x).capital === 0n && money(x).totalLockedMm * 2n < money(x).totalMm); try { W.must(W.payIx(6, s.pfl, s.kp.publicKey, s.tok, 5n * U), [s.kp]); px = (W.markOf(p) * 98n) / 100n; /* (within what the pool lets a fill be away from the mark) */ await anew(); for (const i of [0, 2]) app[i].send(JSON.stringify({ t: "hello", pool, seat: b58(s.seat) })); await sleep(500); const row: string[] = [];
     for (let i = 0; i < 3; i++) { const m = make(s, { buys: false, qty: 5n * U, worst: 1n + BigInt(i) }); give([0, 2], m); row.push(`${(await failed_(m)) ?? why(m.id)}`); await sleep(3500); } payIn(s, 5_000n * U); px = W.markOf(p); await sleep(500); const n = seqOf(s), m = make(s, { worst: 150n * U }); give([0, 2], m); const ms = await filled(s, n, 3000); await sleep(200); check("SRV.part-close-bans-nobody", row.every((x) => MONEY_.includes(Number(x))) && ms >= 0 && !/spoil/.test(why(m.id)), `${row} then ${ms} ms ${why(m.id)}`); } finally { walk(100n * U); await anew(); }
