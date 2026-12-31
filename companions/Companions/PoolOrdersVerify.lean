@@ -16,9 +16,11 @@
      closes no more than the pool holds of the other side and than the record covers; `ownOf_lateOf`, `ownOf_later`, `takeOver_keeps`, `nearOnly_ok`, `askOwn_forced`, `askFits_ok`, `wishFits_forced`, `withOwn_ok`: what the owner asked for goes with
      it, asking does not put the pool's close off, and the pool's own part never gets smaller by that; `numbersOver_ok`: a seat that closes leaves no number to the next one.
   8. `heldWord_ok`, `wasCut_ok`, `cut_waits`: when Core has cut the pool's position past this program the mark waits both ways until a look; `nothing_to_close_nothing_waits`: less than one contract stops nothing.
+  9. `limitOf_opening`, `pushFresh_ok`, `pubFresh_ok`: an opening asks of the source what the relay's `Crank` asks; `what_moves_the_mark_opens`: and no more; `limitOf_exit`: a covered exit asks nothing.
 -/
 import Companions.PoolOrders
 import Companions.OpenGateVerify
+import Companions.FeedRelayVerify
 import LeanSVM.Verify
 
 namespace Companions.PoolOrders.Verify
@@ -745,6 +747,79 @@ theorem the_mark_moves_only_on_a_price_that_closes {rl out : Ptr} {feed : Accoun
       storeU64 out 8 raw) s3 := (bind_run a1).trans ((bind_run a2).trans ((bind_run h1).trans ((bind_run h3).trans (bind_run a3))))
   rw [e]
   exact ⟨_, rfl⟩
+
+/-! ### An opening and the source of the price -/
+
+/-- **An opening on a feed of our pushers takes only a price that counts**: there is one, and the pushers agreed on it at most `maxSourceAge` slots and `maxSourceAge` seconds ago.
+    `out` holds the clock (`handleFastFill`). -/
+theorem pushFresh_ok {rl out : Ptr} {source : AccountView} {s t : SvmState} (h : pushFresh rl out source s = .ok () t) :
+    s.readU64 (AccountView.dataPtr source + OracleAdapter.FeedOff.price) ≠ 0 ∧ s.readU64 (AccountView.dataPtr source + OracleAdapter.FeedOff.publishSlot) ≤ s.readU64 (out + 8) ∧
+      s.readU64 (out + 8) - s.readU64 (AccountView.dataPtr source + OracleAdapter.FeedOff.publishSlot) ≤ s.readU64 (rl + FeedRelay.CfgOff.maxSourceAge) ∧
+      s.readU64 (out + 16) ≤ s.readU64 (AccountView.dataPtr source + PushFeed.FeedOff.aggTime) + s.readU64 (rl + FeedRelay.CfgOff.maxSourceAge) := by
+  unfold pushFresh at h
+  replace h := SvmPeel.bind_loadU64_ok h
+  replace h := SvmPeel.bind_loadU64_ok h
+  replace h := SvmPeel.bind_loadU64_ok h
+  obtain ⟨r, s1, h1, h⟩ := (bind_ok_iff ..).mp h
+  obtain ⟨c, -⟩ := (require_ok_iff ..).mp h
+  have c : r = 0 := by simpa using c
+  subst c
+  exact FeedRelay.pushState_ok h1
+
+/-- **Whatever moves the mark also opens**: a price that the relay's `Crank` takes in a slot is never too old for an opening of the same slot. So a market whose price rests stays open
+    as long as the pushers post it, however old its mark is. -/
+theorem what_moves_the_mark_opens {rl out : Ptr} {feed : AccountView} {now ts p : UInt64} {s t : SvmState}
+    (h : FeedRelay.crankPush rl feed now ts s = .ok p t) (hnow : s.readU64 (out + 8) = now) (hts : s.readU64 (out + 16) = ts) :
+    ∃ u, pushFresh rl out feed s = .ok () u := by
+  unfold FeedRelay.crankPush at h
+  obtain ⟨lim, s1, h1, h'⟩ := (bind_ok_iff ..).mp h
+  clear h
+  obtain rfl := readPush_same h1
+  obtain ⟨⟨⟩, s2, h2, -⟩ := (bind_ok_iff ..).mp h'
+  unfold FeedRelay.checkPushFresh at h2
+  replace h2 := SvmPeel.bind_loadU64_ok h2
+  obtain ⟨r, s3, h3, h4⟩ := (bind_ok_iff ..).mp h2
+  obtain ⟨c, -⟩ := (require_ok_iff ..).mp h4
+  have c : r = 0 := by simpa using c
+  subst c
+  have a1 : loadU64 out 8 s1 = .ok now s1 := by rw [← hnow]; rfl
+  have a2 : loadU64 out 16 s1 = .ok ts s1 := by rw [← hts]; rfl
+  have a3 : loadU64 rl FeedRelay.CfgOff.maxSourceAge s1 = .ok (s1.readU64 (rl + FeedRelay.CfgOff.maxSourceAge)) s1 := rfl
+  have a4 : SolanaM.require ((0 : UInt64) == 0) RErr.feedGate s3 = .ok () s3 := rfl
+  exact ⟨s3, (bind_run a1).trans ((bind_run a2).trans ((bind_run a3).trans ((bind_run h3).trans a4)))⟩
+
+/-- The same rule on a public feed: the parser of `Crank` gives a price (it gives none that is older than `maxSourceAge`), and it is sure enough. -/
+theorem pubFresh_ok {rl out : Ptr} {source : AccountView} {s t : SvmState} (h : pubFresh rl out source s = .ok () t) :
+    ∃ p c most s1 s2, FeedRelay.readSource rl source true (s.readU64 (out + 8)) (s.readU64 (out + 16)) s = .ok (p, c) s1 ∧ p ≠ 0 ∧
+      mulDiv64 p (s1.readU64 (rl + FeedRelay.CfgOff.maxConfBps)) BPS_DEN s1 = .ok most s2 ∧ c.toNat ≤ most.toNat := by
+  unfold pubFresh at h
+  replace h := SvmPeel.bind_loadU64_ok h
+  replace h := SvmPeel.bind_loadU64_ok h
+  obtain ⟨⟨p, c⟩, s1, h1, h⟩ := (bind_ok_iff ..).mp h
+  obtain ⟨hp, h⟩ := SvmPeel.bind_require_ok h
+  replace h := SvmPeel.bind_loadU64_ok h
+  obtain ⟨most, s2, h2, h⟩ := (bind_ok_iff ..).mp h
+  obtain ⟨hc, -⟩ := (require_ok_iff ..).mp h
+  exact ⟨p, c, most, s1, s2, h1, by simpa using hp, h2, le_nat hc⟩
+
+/-- No opening goes past them: `limitOf` ends in one of the two, by the kind of the relay's source. -/
+theorem limitOf_opening {rl root out : Ptr} {source : AccountView} {cap exitQ : UInt64} {s t : SvmState} (h : limitOf rl root out source cap exitQ s = .ok () t) (hq : exitQ ≠ 1) :
+    ∃ s1, (if s.readU8 (rl + FeedRelay.CfgOff.sourceType) = FeedRelay.SRC_PUSH then pushFresh rl out source s1 else pubFresh rl out source s1) = .ok () t := by
+  unfold limitOf at h
+  rw [if_neg (by simpa using hq)] at h
+  unfold openLimit at h
+  obtain ⟨⟨⟩, s1, h1, h⟩ := (bind_ok_iff ..).mp h
+  obtain rfl := ((requireKeyEq_ok_iff ..).mp h1).2
+  replace h := SvmPeel.bind_loadU8_ok h
+  split at h <;> rename_i c
+  · obtain ⟨⟨⟩, s2, -, h⟩ := (bind_ok_iff ..).mp h
+    exact ⟨s2, by rw [if_pos (by simpa using c)]; exact h⟩
+  · obtain ⟨⟨⟩, s2, -, h⟩ := (bind_ok_iff ..).mp h
+    exact ⟨s2, by rw [if_neg (by simpa using c)]; exact h⟩
+
+/-- **A covered exit asks nothing of the source.** -/
+theorem limitOf_exit (rl root out : Ptr) (source : AccountView) (cap : UInt64) (s : SvmState) : limitOf rl root out source cap 1 s = storeU64 out 0 cap s := by
+  unfold limitOf; rw [if_pos (by decide)]
 
 /-- 1 says: the pool closes this seat, and the last slot for that is not over. -/
 theorem stillForced_ok {sd : Ptr} {now r : UInt64} {s t : SvmState} (h : stillForced sd now s = .ok r t) :

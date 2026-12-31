@@ -327,6 +327,12 @@ o("po_limit_size", *drop("  SolanaM.require ((← AccountView.dataLen source) ==
 o("po_limit_source", *drop("  requireKeyEq (AccountView.keyPtr source) (rl + FeedRelay.CfgOff.sourceAccount) RErr.feedProof"), ["SHUT.user.other-source", "SHUT.pyth.other-source"], "1033", "the sender picks the feed whose limit and pause count")
 o("po_limit_exit", "  if exitQ == 1 then storeU64 out 0 cap\n  else openLimit rl root out source cap", "  openLimit rl root out source cap", ["SHUT.user.paused-close", "SHUT.pyth.retired-close", "SHUT.pyth.retired-stop-loss"], "1034", "a stopped source holds the holders in")
 
+# ---- an opening and the source of the price (suite open-rows) ----
+def a(*x): o(*x); SUITE_OF[x[0]] = "open-rows"
+a("po_open_push", *drop("    pushFresh rl out source"), ["AGE.151.opens-not", "SECONDS.151.opens-not", "ONE.opens-not", "TURN.turns-not", "CONF.opens-not"], "1034", "an opening does not ask pushState")
+a("po_open_public", *drop("    pubFresh rl out source"), ["PYTH.old.opens-not", "PYTH.unsure.opens-not"], "1034", "an opening on a public feed does not ask the parser")
+a("po_open_clock", "  storeTwo now ts (q + 24)\n", "  storeTwo now now (q + 24)\n", ["SECONDS.151.opens-not"], "1034", "the slot is taken for the seconds")
+
 # ---- CloseWinner (op 21) ----
 o("po_cw_book", "(← bookAt cData mData lpData mid now)) == 0", "(← loadU64 cData CfgOff.bookLossAt)) == 0", ["PUMP.anybody-asks", "PUMP.all-that"], "1055", "the loss since the last fill is not seen: the winners stay")
 o("po_cw_calm_book", "  if (← hasBook cData mData) == 0 then return 0\n  pastStop", "  pastStop", ["PUSH.pyth-nobody-is-closed"], "1055", "report words of a public-feed pool are read as a loss: its winners are closed")
