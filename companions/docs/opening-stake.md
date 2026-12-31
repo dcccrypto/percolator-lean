@@ -27,9 +27,12 @@ taken his pool, and the stake stays in for as long as a stranger likes (`opening
 "Nobody holds a position against the pool" is the question that the pool itself asks before it pays its creator (op 5, 1036). The pool of a user's market
 stands in a closed dex, where nobody trades without the pool (`closed-dex.md`), so from then on the stake has nobody left to protect.
 
-**Only a market whose pool can have a notice** takes a stake, or a stranger could hold it as above: a user's (`maxMoveBps` 90) in a closed dex
-(1410 for any other), and one that is made after its lock's record: `Open` is refused when the market is there (1411). So no market from before
+**Only a market whose pool can have a notice** takes a stake, or a stranger could hold it as above: a user's (`maxMoveBps` 90) in a closed dex,
+with a trade fee that leaves room for a pool (1410 for any other), and one that is made after its lock's record: `Open` is refused when the market is there (1411). So no market from before
 the update of the RiskController gets a lock: its pool never has a notice.
+
+The room for a pool: its spread is at least two trade fees and has to be smaller than the opening margin minus the least margin (`dialsOk`). With
+margins of 20 % and 10 %, 4.99 % is the highest fee; at 5 % nobody can make a pool, and `Lock` refuses (`opening-stake-end.ts`, FEE).
 
 **What is a market?** Its address, its dex and its number. Each dex counts its own markets, and an address can be used again once its market is
 deleted. So an address can have the same number twice, in two dexes. The record keeps all three, and every check compares all three.
@@ -72,7 +75,7 @@ bytes free, that one 558. If it never comes, the market runs without a stake and
 | 1405, 1406 | the lock holds a stake already; it holds none |
 | 1408 | the notice has run out, but somebody holds a position against the pool |
 | 1409 | the last account is not the chain's clock |
-| 1410 | `Lock`: not a market of a user, or in an open dex |
+| 1410 | `Lock`: not a market of a user, in an open dex, or with a fee that no pool can have |
 | 1411 | `Open`: the market is there already |
 
 ## What is proved
@@ -104,6 +107,9 @@ a smaller one, is still possible: whether such a market is listed is for the pag
 ## Limits
 
 * **It holds the door, not the amount.** The stake pays losses, and a second wallet of the creator is a trader like any other.
+* **The market needs a new address.** A creator has one pool account for each address. If he makes a second market where he had one with a pool, he
+  cannot make another pool there, so he has no notice, and his stake is free only when the market is RESOLVED. Our client makes a new key for every
+  market; only the holder of the market's key can make one at its address, so nobody else can bring him there.
 * It works for new markets only (1411). A stake that was deposited before belongs to its owner's receipt and cannot be moved into a lock.
 * A market on terms that the relay and the controller refuse (982) gets a lock, but no pool and no price from our relay: it ends by itself, and the
   stake is free then. With a relay program of his own its maker can keep it running, and only himself waiting. The same for a market that somebody makes by hand in

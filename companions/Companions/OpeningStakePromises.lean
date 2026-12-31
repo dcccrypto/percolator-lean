@@ -86,14 +86,15 @@ def OpenIsEmpty : Prop := OpenCall.ExactlyThisManyAccounts ∧ ∀ d : OpenCall,
   let r := Record.readBytes d.lock.committed.data
   r.market = d.mkt.key ∧ r.creator = d.creator.key ∧ r.controller = d.controller.key ∧ r.amount = 0
 
-/-- 2. `Lock`: only the creator, only once, only on a market of a user in a closed DEX, only into the pool that the market itself names as its buffer. The
-    record then holds what was locked, and the one call that is made is a deposit whose owner is the lock. -/
+/-- 2. `Lock`: only the creator, only once, only on a market of a user in a closed DEX, with a fee that leaves room for the spread of a pool, only into the
+    pool that the market itself names as its buffer. The record then holds what was locked, and the one call that is made is a deposit whose owner is the lock. -/
 def LocksOnce : Prop := LockCall.ExactlyThisManyAccounts ∧ ∀ d : LockCall, d.ok →
   let amount := byteArrayReadU64 d.ix 1
   (d.creator.signed ∧ d.lock.before.creator = d.creator.key ∧ d.lock.before.market = d.mkt.key ∧ d.lock.before.amount = 0 ∧ amount ≠ 0) ∧
   (d.pool.old.owner = d.insurance.key ∧ d.pool.before.poolKind = 1 ∧ d.pool.before.market = d.mkt.key ∧
     d.mkt.old.owner = d.core.key ∧ d.mkt.before.bufferAuth = d.pool.key ∧ d.mkt.before.maxMoveBps = USER_MOVE_BPS ∧
-    d.mkt.before.dex = d.dex.key ∧ (Dex.readBytes d.dex.old.data).closed ≠ 0) ∧
+    d.mkt.before.dex = d.dex.key ∧ (Dex.readBytes d.dex.old.data).closed ≠ 0 ∧
+    d.mkt.before.mmBps + 2 * d.mkt.before.tradeFeeBps < d.mkt.before.imBps) ∧
   IsLock d.after d.pid d.lock.key ∧
   d.lock.after = { d.lock.before with
     pool := d.pool.key, receipt := d.receipt.key, insurance := d.insurance.key, core := d.core.key

@@ -67,7 +67,7 @@ namespace OErr
   /-- The notice has run out, but somebody still holds a position against the pool. Anybody can close it (RiskController, op 22). -/
   def holders      : UInt64 := 1408
   def wrongClock   : UInt64 := 1409
-  /-- `Lock` on a market that is not a user's, or not in a closed DEX: its pool has no notice, so the stake could stay in for ever. -/
+  /-- `Lock` on a market that is not a user's, not in a closed DEX, or with a fee that no pool can have: there is no notice, so the stake could stay in for ever. -/
   def notUsers     : UInt64 := 1410
   /-- `Open` when the market is there already: its pool may be older than the notice. -/
   def tooLate      : UInt64 := 1411
@@ -191,6 +191,8 @@ open Lock in
     check ((← Percolator.Rec.Market.q.maxMoveBps mkt) == USER_MOVE_BPS) OErr.notUsers
     check (← same (Percolator.Rec.Market.q.dex mkt) (.account dex)) OErr.wrongMarket
     check ((← Percolator.Rec.Dex.q.closed dex) != 0) OErr.notUsers
+    -- a pool's spread is at least two fees and fits between the two margins (RiskController, `dialsOk`): with a higher fee nobody can make one
+    check ((← Percolator.Rec.Market.q.mmBps mkt) + 2 * (← Percolator.Rec.Market.q.tradeFeeBps mkt) < (← Percolator.Rec.Market.q.imBps mkt)) OErr.notUsers
     -- the market's own buffer pool: the one that alone can take money out of this market's buffer
     check ((← Pool.q.poolKind pool) == 1) OErr.wrongPool
     check (← same (Pool.q.market pool) (.account mkt)) OErr.wrongPool

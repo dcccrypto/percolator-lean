@@ -259,13 +259,14 @@ theorem take_reads (d : TakeCall) (v : TakeView) (ok : (take d.c.slot).read.eval
 
 theorem lock_reads (d : LockCall) (v : LockView) (ok : (lockStake d.c.slot).read.eval d.inputs = .ok v) :
     d.insurance.key ≠ d.pid ∧ d.lock.before.creator = d.creator.key ∧ d.lock.before.market = d.mkt.key ∧ d.lock.before.amount = 0 ∧
-    d.mkt.before.maxMoveBps = USER_MOVE_BPS ∧ d.mkt.before.dex = d.dex.key ∧ (Dex.readBytes d.dex.old.data).closed ≠ 0 ∧ d.pool.before.poolKind = 1 ∧ d.pool.before.market = d.mkt.key ∧ d.mkt.before.bufferAuth = d.pool.key ∧
+    d.mkt.before.maxMoveBps = USER_MOVE_BPS ∧ d.mkt.before.dex = d.dex.key ∧ (Dex.readBytes d.dex.old.data).closed ≠ 0 ∧
+    d.mkt.before.mmBps + 2 * d.mkt.before.tradeFeeBps < d.mkt.before.imBps ∧ d.pool.before.poolKind = 1 ∧ d.pool.before.market = d.mkt.key ∧ d.mkt.before.bufferAuth = d.pool.key ∧
     d.pool.before.percolatorProg = d.core.key ∧ 0 < byteArrayReadU64 d.ix 1 ∧
     (⟨byteArrayReadU64 d.ix 1, byteArrayReadU64 d.ix 9, d.mkt.before.marketId, d.pool.key, d.receipt.key, d.insurance.key,
       d.core.key, d.dex.key⟩ : LockView) = v := by
   simp only [lockStake] at ok
   query_ok [Record.q.creator, Record.q.market, Record.eval_q.amount, Pool.eval_q.poolKind, Pool.q.market, Pool.q.percolatorProg,
-    Market.q.bufferAuth, Market.q.dex, Dex.eval_q.closed, Market.eval_q.maxMoveBps, Market.eval_q.marketId, eval_readKey, Query.arg, Bool.not_eq_true', decide_eq_false_iff_not, decide_eq_true_eq] at ok
+    Market.q.bufferAuth, Market.q.dex, Dex.eval_q.closed, Market.eval_q.mmBps, Market.eval_q.tradeFeeBps, Market.eval_q.imBps, Market.eval_q.maxMoveBps, Market.eval_q.marketId, eval_readKey, Query.arg, Bool.not_eq_true', decide_eq_false_iff_not, decide_eq_true_eq] at ok
   exact ok
 
 /-! ### What one call does -/
@@ -382,7 +383,8 @@ theorem lock_did (d : LockCall) (ok : d.ok) :
       byteArrayReadU64 d.ix 1 ≠ 0) ∧
     (d.pool.old.owner = d.insurance.key ∧ d.pool.before.poolKind = 1 ∧ d.pool.before.market = d.mkt.key ∧
       d.mkt.old.owner = d.core.key ∧ d.mkt.before.bufferAuth = d.pool.key ∧ d.mkt.before.maxMoveBps = USER_MOVE_BPS ∧
-      d.mkt.before.dex = d.dex.key ∧ (Dex.readBytes d.dex.old.data).closed ≠ 0) ∧
+      d.mkt.before.dex = d.dex.key ∧ (Dex.readBytes d.dex.old.data).closed ≠ 0 ∧
+      d.mkt.before.mmBps + 2 * d.mkt.before.tradeFeeBps < d.mkt.before.imBps) ∧
     d.lock.new = { d.lock.old with data := afterWrites d.lock.old (Record.set (lockFields d)).words } ∧
     ∃ one, d.calls = [one] ∧ one.Is d.insurance.key
       [(d.pool.key, true, false), (d.receipt.key, true, true), (d.lock.key, false, true), (d.dex.key, true, false),
@@ -391,7 +393,7 @@ theorem lock_did (d : LockCall) (ok : d.ok) :
       (1 :: u64ToLeBytes (byteArrayReadU64 d.ix 1) ++ u64ToLeBytes (byteArrayReadU64 d.ix 9)) := by
   obtain ⟨met, -, made⟩ := d.met_signed lockStake dispatch_rows lockRow (lock_safe _) (lock_bounded _) deposit_sized ok
   obtain ⟨count, distinct, sat, v, new, read, computed⟩ := met
-  obtain ⟨other, creator, market, unused, users, inDex, shut, kind, ofMarket, auth, -, some_, -⟩ := lock_reads d v read
+  obtain ⟨other, creator, market, unused, users, inDex, shut, room, kind, ofMarket, auth, -, some_, -⟩ := lock_reads d v read
   obtain ⟨did, signs⟩ := made v new read computed
   have kept := d.signed_calls_keep_ours (fun _ => lockStake) dispatch_rows lockRow (fun _ => lock_safe _) (fun _ => lock_bounded _)
     deposit_sized other ok read computed (unsigned := fun _ _ _ => rfl)
@@ -400,7 +402,7 @@ theorem lock_did (d : LockCall) (ok : d.ok) :
   have poolOwner := (sat _ (.tail _ (.tail _ (.head _)))).owner
   have mktOwner := (sat _ (.tail _ (.tail _ (.tail _ (.tail _ (.tail _ (.head _))))))).owner
   obtain ⟨one, single, is⟩ := did.called
-  obtain rfl := (lock_reads d v read).2.2.2.2.2.2.2.2.2.2.2.2
+  obtain rfl := (lock_reads d v read).2.2.2.2.2.2.2.2.2.2.2.2.2
   have different (j : Fin 12) (ne : (0 : Fin 12) ≠ j) : d.key 0 ≠ d.key j := d.apart_of_distinct count distinct ne
   have free : d.key 0 ∉ [d.key 2, d.key 3, d.key 4, d.key 5, d.key 6, d.key 8] := by
     simp only [List.mem_cons, List.not_mem_nil, or_false, not_or]
@@ -408,7 +410,7 @@ theorem lock_did (d : LockCall) (ok : d.ok) :
       different _ (by decide), different _ (by decide)⟩
   have new := d.newData ok did.wrote (i := OpeningStake.Lock.lock) (List.mem_ofFn.mpr ⟨0, rfl⟩) free record.1 Record.readBytes
   refine ⟨signs, fun q apart own => kept.others d (fun _ => apart) own, record,
-    ⟨signed, creator, market, unused, fun zero => ?_⟩, ⟨poolOwner, kind, ofMarket, mktOwner, auth, users, inDex, shut⟩, new, one, single, is⟩
+    ⟨signed, creator, market, unused, fun zero => ?_⟩, ⟨poolOwner, kind, ofMarket, mktOwner, auth, users, inDex, shut, room⟩, new, one, single, is⟩
   rw [zero] at some_
   exact absurd some_ (by decide)
 

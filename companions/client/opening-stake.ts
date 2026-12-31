@@ -11,7 +11,7 @@ import { deriveRiskCfg, lockEnded } from "./risk.js";
 
 export const OS_IX = { Open: 0, Lock: 1, Ask: 2, Take: 3 } as const;
 export const OS_RECORD_SIZE = 288, OS_MAGIC = 0x534f4c50; // "PLOS"
-export const OSERR = { locked: 1400, wrongCreator: 1401, wrongMarket: 1402, wrongPool: 1403, wrongProgram: 1404, usedBefore: 1405, notUsed: 1406, wrongReceipt: 1407, /** the notice has run out, but somebody holds a position against the pool */ holders: 1408, wrongClock: 1409, /** the market is not a user's in a closed dex */ notUsers: 1410, /** `openLock` after the market was made */ tooLate: 1411 } as const;
+export const OSERR = { locked: 1400, wrongCreator: 1401, wrongMarket: 1402, wrongPool: 1403, wrongProgram: 1404, usedBefore: 1405, notUsed: 1406, wrongReceipt: 1407, /** the notice has run out, but somebody holds a position against the pool */ holders: 1408, wrongClock: 1409, /** the market is not a user's in a closed dex, or its fee leaves no room for a pool's spread */ notUsers: 1410, /** `openLock` after the market was made */ tooLate: 1411 } as const;
 
 const r = (pubkey: PublicKey): AccountMeta => ({ pubkey, isSigner: false, isWritable: false });
 const w = (pubkey: PublicKey): AccountMeta => ({ pubkey, isSigner: false, isWritable: true });
