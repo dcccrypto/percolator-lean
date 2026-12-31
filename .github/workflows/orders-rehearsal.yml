@@ -1,21 +1,25 @@
-# The switch of the order relay and of the order servers, every step, under a real launchd on a machine of GitHub: jobs, ports and folders of its own. Nothing live is touched.
+# Robustness of the order servers against closed accounts, on the files as they are built for each place, and the switch of the Mac's order server to the repaired file. Machines of GitHub only; nothing live is touched.
 name: orders-rehearsal
 on:
   push:
-    branches: ['rw/orders-slim-rehearsal']
+    branches: ['rw/orders-slim2-rehearsal']
 permissions:
   contents: read
   actions: read
 env:
   ELF_RUN: '52834727395'
+  OLD: 07edaecd80fc79bfd052149d4ca4baf99ef9d041
 jobs:
-  switch:
-    runs-on: macos-15
-    timeout-minutes: 45
+  rehearse:
     strategy:
       fail-fast: false
       matrix:
-        part: [relay, servers]
+        include:
+          - { part: switch, runner: macos-15 }
+          - { part: rows, runner: ubuntu-24.04 }
+          - { part: images, runner: ubuntu-24.04 }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
     name: ${{ matrix.part }}
     steps:
       - uses: actions/checkout@v4
@@ -26,30 +30,32 @@ jobs:
         working-directory: companions
       - uses: actions/download-artifact@v4
         with: { pattern: '*elf*', path: elfs, merge-multiple: true, run-id: '${{ env.ELF_RUN }}', github-token: '${{ github.token }}' }
-      - name: The files, built here, are the ones that the switches name
+      - name: The Mac's files, built here from their commits, are the ones that the switch names
         working-directory: companions
         run: |
-          set -eo pipefail; S=e2e/rw/switch; B="--bundle --platform=node --format=esm --packages=external --log-level=warning"
-          node_modules/.bin/esbuild orders-relay/relay.mjs $B --outfile=$S/shim-slim.mjs; node_modules/.bin/esbuild orders-server/server.ts $B --outfile=$S/orders-server-slim.mjs
-          mkdir -p /tmp/s35; git -C "$GITHUB_WORKSPACE" archive 6015f0436 companions | tar x -C /tmp/s35
-          ln -s "$PWD/node_modules" /tmp/s35/companions/node_modules; (cd /tmp/s35/companions && node_modules/.bin/esbuild orders-server/server.ts $B --outfile=/tmp/orders-server-35.mjs); cp /tmp/s35/companions/orders-relay/relay.mjs /tmp/shim.mjs
-          shasum -a 256 $S/*.mjs $S/*.sh /tmp/orders-server-35.mjs /tmp/shim.mjs | tee /tmp/files.txt
-          for f in shim-slim.mjs orders-server-slim.mjs; do h=$(shasum -a 256 $S/$f | cut -c1-64); grep -q "NEWSUM:-$h" $S/*.sh || { echo "$f is not the one that the switch names"; exit 1; }; done
-          grep -q '^e4ade5a7.*orders-server-35' /tmp/files.txt; grep -q '^0e3c4e65.*shim.mjs' /tmp/files.txt
+          set -eo pipefail; S=e2e/rw/switch2; B="--bundle --platform=node --format=esm --packages=external --log-level=warning"
+          mkdir -p /tmp/old /tmp/out; git -C "$GITHUB_WORKSPACE" archive "$OLD" companions | tar x -C /tmp/old; ln -s "$PWD/node_modules" /tmp/old/companions/node_modules
+          (cd /tmp/old/companions && node_modules/.bin/esbuild orders-server/server.ts $B --outfile=/tmp/orders-server-slim.mjs)
+          node_modules/.bin/esbuild orders-server/server.ts $B --outfile=$S/orders-server-slim2.mjs; node_modules/.bin/esbuild orders-relay/relay.mjs $B --outfile=e2e/rw/switch/shim-slim.mjs
+          shasum -a 256 /tmp/orders-server-slim.mjs $S/orders-server-slim2.mjs $S/servers-slim2.sh e2e/rw/switch/shim-slim.mjs | tee /tmp/out/files.txt
+          h=$(shasum -a 256 $S/orders-server-slim2.mjs | cut -c1-64); grep -q "NEWSUM:-$h" $S/servers-slim2.sh; h=$(shasum -a 256 /tmp/orders-server-slim.mjs | cut -c1-64); grep -q "OLDSUM=$h" $S/servers-slim2.sh; grep -q '^97dc53e3.*shim-slim' /tmp/out/files.txt
       - name: Core source (the scene reads its records)
-        if: matrix.part == 'servers'
         run: git init -q src/percolator-lean-a653dcf && git -C src/percolator-lean-a653dcf fetch -q --depth 1 https://github.com/dcccrypto/percolator-lean 1dad92c45ed619ce894e63ff5b96c180ad720ea4 && git -C src/percolator-lean-a653dcf checkout -q FETCH_HEAD && mkdir -p src/percolator-lean-a653dcf/build companions/build && cp elfs/*.so src/percolator-lean-a653dcf/build/ && cp elfs/*.so companions/build/
-      - name: Rehearsal
+      - name: ${{ matrix.part }}
         working-directory: companions
         run: |
-          mkdir -p /tmp/out; export PATH=/opt/homebrew/bin:$PATH S=$PWD/e2e/rw/switch; cp /tmp/files.txt /tmp/out/
-          if [ ${{ matrix.part }} = relay ]; then RELAY_TODAY=/tmp/shim.mjs MODULES=$PWD/node_modules node $S/rehearse-relay.mjs > /tmp/out/relay.log 2>&1 && r=0 || r=$?
-          else
-            python3 -I -c 's=open("e2e/rw/orders-servers.ts").read(); i=s.index("console.log(`a whole fill in the hacked hand"); open("e2e/rw/switch-scene.ts","w").write(s[:i]+open("e2e/rw/switch/scene.ts").read()+s[i:])'
-            export CORE_SO=$GITHUB_WORKSPACE/elfs/percolator.so RISK_SO=$GITHUB_WORKSPACE/elfs/risk_controller.so LTV_SO=$GITHUB_WORKSPACE/elfs/long_tail_vault.so RELAY_SO=$GITHUB_WORKSPACE/elfs/feed_relay.so
-            RELAY=e2e/rw/switch/shim-slim.mjs SERVER_TODAY=/tmp/orders-server-35.mjs THREE=1 ONLY=switch REHEARSE=$S SERVER=orders-server/server.ts e2e/rw/run.sh switch-scene > /tmp/out/servers.log 2>&1 && r=0 || r=$?; cp -r $S/logs-switch /tmp/out/ 2>/dev/null || true
-          fi
-          cut -c1-500 /tmp/out/${{ matrix.part }}.log | tail -90; exit $r
+          export CORE_SO=$GITHUB_WORKSPACE/elfs/percolator.so RISK_SO=$GITHUB_WORKSPACE/elfs/risk_controller.so LTV_SO=$GITHUB_WORKSPACE/elfs/long_tail_vault.so RELAY_SO=$GITHUB_WORKSPACE/elfs/feed_relay.so
+          export RELAY=e2e/rw/switch/shim-slim.mjs; bad=0
+          rows() { ONLY=shut-funded,shut-funded-later,part-close SERVER=$2 e2e/rw/run.sh orders-servers > "/tmp/out/$1.log" 2>&1 && r=0 || r=$?; echo "== $1: exit $r"; grep -E '^FAIL|^NUM|ok' "/tmp/out/$1.log" | cut -c1-300 | tail -20 || true; [ $r = 0 ] || bad=1; }
+          case ${{ matrix.part }} in
+          rows) rows mac "$PWD/e2e/rw/switch2/orders-server-slim2.mjs" ;;
+          images) while read -r name digest sha; do i=ghcr.io/dcccrypto/percolator-devnet-one@$digest; docker pull -q --platform linux/arm64 "$i"; have=$(docker image inspect "$i" -f '{{index .Config.Labels "perc.orders.sha"}}'); echo "$name $digest servers of $have"; [ "$have" = "$sha" ] || bad=1
+              c=$(docker create --platform linux/arm64 "$i"); docker cp "$c:/app/orders/orders-server.mjs" "/tmp/$name.mjs"; shasum -a 256 "/tmp/$name.mjs"; rows "$name" "/tmp/$name.mjs"; done < e2e/rw/switch2/IMAGES ;;
+          switch) export PATH=/opt/homebrew/bin:$PATH S=$PWD/e2e/rw/switch2
+            python3 -I -c 's=open("e2e/rw/orders-servers.ts").read(); i=s.index("console.log(`a whole fill in the hacked hand"); open("e2e/rw/switch-scene.ts","w").write(s[:i]+open("e2e/rw/switch2/scene.ts").read()+s[i:])'
+            SERVER_TODAY=/tmp/orders-server-slim.mjs THREE=1 ONLY=switch REHEARSE=$S SERVER=orders-server/server.ts e2e/rw/run.sh switch-scene > /tmp/out/switch.log 2>&1 || bad=1; cp -r $S/logs-switch /tmp/out/ 2>/dev/null || true; cut -c1-600 /tmp/out/switch.log | tail -110 ;;
+          esac
+          exit $bad
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: 'rehearsal-${{ matrix.part }}', path: /tmp/out, retention-days: 30 }
