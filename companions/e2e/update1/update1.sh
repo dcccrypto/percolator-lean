@@ -108,7 +108,7 @@ import json, os, sys
 a = json.load(open(sys.argv[1]))["unlocked"]; b = json.load(open(sys.argv[2])) if os.path.exists(sys.argv[2]) else None
 print("pools made without a lock since step 1: " + ("not known, no list from step 1" if b is None else f"{len(set(a) - set(b))} " + " ".join(sorted(set(a) - set(b)))))
 PY
-     for i in 1 2 3 4 5; do row $i; lists "$NS" "$NZ"; done; log "step 6 on this machine is done. Now, by the operator: READY.md, part 'After step 5'.";;
+     for i in 1 2 3 4 5; do row $i; lists "$NS" "$NZ"; done; log "step 6 on this machine is done. Now, by the operator: the last row of the table in READY.md, and 'The hour after'.";;
   *) key; where; row "$N"; files; for i in 1 2 3 4 5; do [ "$i" -lt "$N" ] && [ "$(at $i)" != new ] && die "step $i is not done: the chain has its $(at $i) program."; [ "$i" -gt "$N" ] && [ "$i" != 5 ] && [ "$(at $i)" = new ] && [ "$(at "$N")" != new ] && die "step $i is done already, but $N is not: out of order."; done
      if [ "$(at "$N")" = other ]; then die "$NAME: the program on the chain is neither the old nor the new one."; fi
      if [ "$(at "$N")" = new ]; then log "$NAME is new already"; else
