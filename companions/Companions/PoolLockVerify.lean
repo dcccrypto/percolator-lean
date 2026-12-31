@@ -7,7 +7,7 @@
      `old_pool_free`: a pool whose byte of the attested cap is under 128, which is every pool that an older program made, is not locked, whatever stands in its other bytes.
   3. `initReportKey_ok`, `initLock_ok`, `born_locked`: InitRisk, step by step from its first state to its last, ends with the lock on a market of a user, and takes no report key that looks like one.
      `userPool_ok` (in `born_locked` too): who makes such a pool is who takes the money out, and the market has `GoodTerms`: no funding that goes on without trades. `userMarket_ok`: the relay asks for the same.
-  4. `only_closes_after_the_end`: after the end the gate that every fill passes (`postFillGate`) succeeds only if the seat is flat, or on its side and not larger.
+  4. `only_closes_after_the_end`: after the end the gate that every fill against the pool passes (`postFillGate`) succeeds only if the seat is flat, or on its side and not larger.
   5. `dueNow_before`, `dueNow_ok`, `duePx_ok`, `duePx_near`, `duePx_pays_at_most`: from the end on its price is at most 1 % from the mark, has no fee and never costs more than the seat has.
   6. `half_is_carried`: a pool can carry a side that is worth half of its money.
   7. `lockGate_free`, `openEnded_free`, `pastEnd_free`, `closeOne_before`: a pool without a lock is served as before, and so is op 22 on every pool before its end.
@@ -415,8 +415,8 @@ theorem initLock_ok {m c : Ptr} {s t : SvmState} (h : initLock m c s = .ok () t)
     · rw [MemBytes.readU64_writeU64_disj _ _ _ _ (by omega) (by omega) (by omega), MemBytes.readU64_writeU64_disj _ _ _ _ (by omega) (by omega) (by omega),
         MemBytes.readU64_writeU64_disj _ _ _ _ (by omega) (by omega) (by omega), rd_self]
 
-/-- The terms of a user's market that keep its pool while the price stands still: the least margin is at most $0.001, and funding has no base rate, is at most 5 per 10,000 in 8 hours and fades
-    within 3,600 slots, or there is none. And what a trader who is closed can lose: the liquidation fee is at most 1 % of the position, the least margin at most 10 %. -/
+/-- The terms of a user's market that keep its pool while the price stands still: the least margin is at most $0.001, and funding has no base rate, is at most 5 per 10,000 in 8 hours and has a decay
+    of 1 to 3,600 slots, or there is none. And what a trader who is closed can lose: the liquidation fee is at most 1 % of the position, the least margin at most 10 %. -/
 abbrev GoodTerms (s : SvmState) (m : Ptr) : Prop :=
   (s.readU64 (m + MktOff.liqFeeBps)).toNat ≤ 100 ∧ (s.readU64 (m + MktOff.mmBps)).toNat ≤ 1000 ∧ (s.readU64 (m + MktOff.minMm)).toNat ≤ 1000 ∧ ((s.readU64 (m + MktOff.fundingCfg) >>> 32) &&& 0xFFFF).toNat ≤ 5 ∧
     (s.readU64 (m + MktOff.fundingCfg) = 0 ∨
@@ -679,7 +679,7 @@ private theorem or_zero_left {a b : UInt64} (h : a ||| b = 0) : a = 0 := by
   rw [UInt64.toNat_or, show (0 : UInt64).toNat = 0 from rfl] at h
   exact UInt64.toNat_inj.mp (Nat.le_zero.mp (h ▸ Nat.left_le_or))
 
-/-- **No successful fill opens anything from the end on.** Every fill of every op passes `postFillGate`. It starts in `s`, right after the fill; `s1` is the state after its first step, `pfgLp`,
+/-- **No successful fill opens anything from the end on.** Every fill against the pool passes `postFillGate` (op 23 trades two seats with each other and tells Core that both only close). It starts in `s`, right after the fill; `s1` is the state after its first step, `pfgLp`,
     and `s2` after its second, `pfgRec`, which has split what the fill did. -/
 theorem no_opening_after_the_end {c m lp td sim : Ptr} {s t : SvmState} (h : postFillGate c m lp td sim s = .ok () t) :
     ∃ s1 s2, pfgLp m lp sim s = .ok () s1 ∧ pfgRec c td sim s1 = .ok () s2 ∧

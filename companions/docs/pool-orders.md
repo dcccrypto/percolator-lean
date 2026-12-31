@@ -277,7 +277,7 @@ Not covered: an attack that goes on for days takes a tenth a day until somebody 
 ($352 in spread and fees) made the pool pay the seat from then on, with the price standing still: $12 a day at the highest limit that the relay takes for a user's market (5 per 10,000 in 8 hours; until
 30 Dec it took 100, and any base rate: $91 a day). `orders-funding.ts`. The most that a limit allows, on the value of the pool's own position, is 0.15 % a day at 5 and 3 % at 100: with a fifth of its money in a position 0.03 % or 0.6 % of the pool a day,
 with a half 0.075 % or 1.5 %. Those numbers are for a premium that never fades; a user's market
-must let it fade within 3,600 slots, so it takes new trades, with their spread and fees, to go on.
+must have a decay of at most 3,600 slots: without new trades, with their spread and fees, at most 37 % of the premium is left after that time, and it goes on to nothing.
 
 The cap counts all open interest of the market, but binds every opening: in a closed dex there is no other way to a position than this program. On a public feed's market in an open dex two users can trade with each other in Core and do not
 pass this program. What binds them is Core's `maxOi`, in contracts, fixed when the market is made: set it to about the cap at the first price.
@@ -307,7 +307,7 @@ order clears them. Units of a seat go with Core Op 13 and then op 6, which anybo
 
 ## A seat whose margin is too small
 Core leaves a position under its maintenance margin to somebody who takes it over with their own money, one at a time. A seat does not need anybody: the other side is the pool, and this program
-signs for both. (From the end of a pool that its creator has given notice for, op 22 closes every seat, not only the thin ones, and without the fee: [creator-lock.md](creator-lock.md).) Op 22 `CloseUnder` (anybody) takes a list of up to 8 seats, 7 in a transaction without a lookup table, about 10,500 CU each, no Refresh before it. For each seat:
+signs for both. (From the end of a pool that its creator has given notice for, op 22 closes every seat while mark and source are within 1 %, not only the thin ones, and without the fee: [creator-lock.md](creator-lock.md).) Op 22 `CloseUnder` (anybody) takes a list of up to 8 seats, 7 in a transaction without a lookup table, about 10,500 CU each, no Refresh before it. For each seat:
 
 1. Money and gains, booked or not, reach the line at the mark, or would with the gain up to the source's price now: **left out, without an error**, so a gift to one seat does not protect the others,
    and nobody loses a position for a price that is over. On a user's market the source's price counts only while the seat has the maintenance margin at the mark. The line is the maintenance margin; on a user's market a quarter of the way from there to the opening margin (12.5 % with 10 and 20), about 34 slots

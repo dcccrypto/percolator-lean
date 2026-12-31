@@ -79,4 +79,4 @@ An error or event number means something only together with the program that sen
 |---|---|---|
 | 982 | FeedRelay and, with the same meaning, RiskController | PositionCustody, another meaning; not deployed with this set |
 | 1056, 1057, 1058 | RiskController: the lock | LongTailVault, other meanings, as 1040 to 1055 before; not deployed with this set |
-| event 173 | RiskController: notice | PushFeed: pausers. The two share 161 to 172 as well |
+| event 173 | RiskController: notice | PushFeed: pausers. The two also share 161, 162 and 169 to 172 |
