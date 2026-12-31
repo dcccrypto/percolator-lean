@@ -13,7 +13,7 @@ import Companions.PoolLock
 # Companions.OpeningStake
 
 The opening stake of a market stays in the market's loss buffer until the market is RESOLVED, or until the creator's public notice for
-his pool has run out and nobody holds a position against the pool.
+his pool has run out, nobody holds a position against the pool and none is open in Core.
 
 Who launches a market puts the first money into its buffer pool (`Percolator.InsuranceModule`, kind 1). The pool gives a receipt to
 whoever deposits, and the owner of a receipt can take the money out while people trade. Here the owner of that receipt is not the
@@ -23,7 +23,7 @@ the receipt in `Ask` and `Take` only, for the creator only, and only when the st
 Why the notice: without bad debt a market is RESOLVED only after its price has stopped. While the token's price is still posted, for another market of the
 same token say, anybody can pass it on to this one for cents a day. RESOLVED alone would let a stranger hold the stake for as long. The notice is the RiskController's (`Companions.PoolLock`): the same one that frees the
 creator's pool, 7 days ahead, once. So one notice frees both. Only the pool of a user's market has one, in a closed DEX, and only if it was
-made after the RiskController's update. So `Lock` takes no other market, and `Open` comes before the market is made.
+made after the RiskController's update. So `Lock` takes only a user's market in a closed DEX on terms that allow a pool, and `Open` comes before the market is made.
 
 A market is its address, its DEX and its number: a DEX counts its own markets, so an address can have the same number twice, in two DEXes.
 
@@ -55,7 +55,7 @@ def EVT_ASK  : UInt64 := 193
 def EVT_TAKE : UInt64 := 194
 
 namespace OErr
-  /-- The market is not RESOLVED, and no notice for its pool has run out: the stake is locked. -/
+  /-- The market is not RESOLVED, and the account given is not a pool of this market whose notice has run out: the stake is locked. -/
   def locked       : UInt64 := 1400
   def wrongCreator : UInt64 := 1401
   def wrongMarket  : UInt64 := 1402
@@ -64,7 +64,8 @@ namespace OErr
   def usedBefore   : UInt64 := 1405
   def notUsed      : UInt64 := 1406
   def wrongReceipt : UInt64 := 1407
-  /-- The notice has run out, but somebody still holds a position against the pool. RiskController, op 22, closes it. Or a position is still open in Core, the pool's own too. -/
+  /-- The notice has run out, but somebody still holds a position against the pool. RiskController, op 22, closes it while the market is active, the mark is
+      within 1 % of the source and the pool can take it over; the record of a seat that is closed in Core already goes with op 6. Or a position is still open in Core, the pool's own too. -/
   def holders      : UInt64 := 1408
   def wrongClock   : UInt64 := 1409
   /-- `Lock` on a market that is not a user's, not in a closed DEX, or on terms on which the RiskController makes no pool: there is no notice, so the stake could stay in for ever. -/
@@ -239,7 +240,7 @@ def lockEntry (input : Ptr) : SolanaM Unit :=
 def CLOCK : Pubkey := ⟨0xc974c71817d5a706, 0xb65e1d6998635628, 0x5c6d4b9ba3b85e8b, 0x215b5573⟩
 
 /-- `risk` is the RiskController's account of this market's pool, born locked; its creator gave notice, the end has come, and no record of
-    a position against the pool is open, and no position at all in Core. From the end on nobody opens one (RiskController, 1057), and op 22 closes the ones that are open. -/
+    a position against the pool is open, and no position at all in Core. From the end on nobody opens one (RiskController, 1057), and anybody can close the ones that are open (`OErr.holders`). -/
 @[inline] def poolEnd {n : Nat} {l : Nat} (lock mkt risk clock : Fin n) : Query (Fin n) l Unit := do
   check (← same (.owner risk) (Record.q.controller lock)) OErr.locked
   check ((← size risk) == RiskController.CfgOff.size) OErr.locked
@@ -261,7 +262,7 @@ def CLOCK : Pubkey := ⟨0xc974c71817d5a706, 0xb65e1d6998635628, 0x5c6d4b9ba3b85
   -- no position at all is open in Core, the pool's own neither: in a wind-down it can stay open after the traders' are cleared, with a loss that the buffer has yet to pay. Anybody can close it (Core ops 10 and 12, or 13)
   check ((← Percolator.Rec.Market.q.activeLegs mkt) == 0) OErr.holders
 
-/-- The stake is free: the market is RESOLVED, or its pool has ended. -/
+/-- The stake is free: the market is RESOLVED, or its pool has ended and no position is open. -/
 @[inline] def free {n : Nat} {l : Nat} (lock mkt risk clock : Fin n) : Query (Fin n) l Unit := do
   branch ((← Percolator.Rec.Market.q.status mkt) == STATUS_RESOLVED) (Query.pure ()) (poolEnd lock mkt risk clock)
 

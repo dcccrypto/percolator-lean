@@ -1,6 +1,6 @@
 /**
  * OpeningStake: the first money in a market's buffer pool stays there until the market is RESOLVED, or until the creator's notice for his pool has run out and
- * nobody holds a position against it (Companions/OpeningStake.lean, docs/opening-stake.md).
+ * nobody holds a position against it and none is open in Core (Companions/OpeningStake.lean, docs/opening-stake.md).
  *
  * In a launch: `openLock` and `approveLock` go into the transaction that makes the empty accounts, `lockStake` takes the place of the deposit
  * in the transaction that makes the market.
@@ -71,7 +71,7 @@ export function lockedStake(program: PublicKey, a: { market: PublicKey; creator:
 }
 /**
  * Is a stake in this market free, and if not, what is missing? It reads neither the lock nor the receipt: "free" does not say that there is a stake, or that it was not asked for already. `now`: the chain's clock in seconds. `riskAccount`: the pool of the market's creator.
- * "locked": no notice, or its end has not come. "positions": the end has come, somebody holds a position against the pool (op 22 of the RiskController closes it while the mark is within 1 % of the source), or a position is still open in Core, the pool's own too: in a wind-down, or a leftover worth no contract (Core op 10, then 13, or 12 if it owes more than it has; from anybody).
+ * "locked": no notice, or its end has not come. "positions": the end has come, somebody holds a position against the pool (op 22 of the RiskController closes it while the market is active, the mark is within 1 % of the source and the pool can take it over; the record of a seat that is closed in Core already, or worth no contract, stays until op 6, `syncRec`), or a position is still open in Core, the pool's own too: in a wind-down, or a leftover worth no contract (Core op 10, then 13, or 12 if it owes more than it has; from anybody).
  */
 export function stakeFree(a: { marketAccount: Acct; riskAccount: Acct; now: bigint }): "free" | "locked" | "positions" {
   const m = a.marketAccount?.data, c = a.riskAccount?.data; if (m && m[4] === 2) return "free"; if (!m || !c || !lockEnded(c, a.now)) return "locked";

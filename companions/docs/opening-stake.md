@@ -21,7 +21,8 @@ later has a receipt of its own and is not locked.
 
 So one notice frees both of the creator's stakes: his pool and this one. From the end of the notice on nobody opens a position against the
 pool (1057), and anybody may close the ones that are open (op 22 of the RiskController), while the market is active, its mark is within 1 % of the
-source and the pool can take the position over (`creator-lock.md`). So whoever keeps a position and keeps the price moving can delay the creator for as
+source and the pool can take the position over (`creator-lock.md`). A seat that is closed in Core already, by Core's own liquidation or in a wind-down, leaves
+its record in the RiskController: op 22 passes it by, and anybody clears it with op 6 (`SyncRec`), after Core ops 10 and 13 if units worth no contract are left (DUST, DOWN). So whoever keeps a position and keeps the price moving can delay the creator for as
 long as he pays for that. Passing the price on is not enough any more.
 
 **Why not RESOLVED alone**, as in #126. Without bad debt a market is RESOLVED only after its price has stopped. While the token's price is posted, for a second
@@ -84,10 +85,10 @@ buffer lowers the number, for about $0.001 a time. Below `minShares` the call is
 
 | code | |
 |---|---|
-| 1400 | the stake is locked |
+| 1400 | the stake is locked, or the account given is not the ended pool of this market |
 | 1402, 1403, 1404, 1407 | another number or dex, pool, program or receipt than the record's. Another creator or market address: `InvalidSeeds`, before 1401 |
 | 1405 | `Lock`: it holds a stake already. A lock that holds none answers 1404 to `Ask` and `Take`, before 1406 |
-| 1408 | the notice has run out, but somebody holds a position against the pool, or one is still open in Core |
+| 1408 | the notice has run out, but somebody holds a position against the pool, its record was not cleared yet (op 6), or one is still open in Core |
 | 1409 | the last account is not the chain's clock |
 | 1410 | `Lock`: not a market of a user, in an open dex, or on terms on which no pool can be made |
 | 1411 | `Open`: the market is there already |

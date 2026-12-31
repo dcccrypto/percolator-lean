@@ -71,7 +71,8 @@ if (!OLD) part("OWES", () => { // in the wind-down the pool owes more than it ha
 });
 if (!OLD) part("DUST", () => { // in a running market: the last seat goes broke, Core cuts the pool's side to nothing, and the pool keeps units that are worth no contract (creator-lock.md, Keeper). They hold the stake, and anybody clears them
   const m = market(), { c, W } = m, a = c.sit("a", 900n * U, 5n * U); m.say(); toEnd(m); W.patch(a.pfl, (d: Buffer) => d.writeBigUInt64LE(0n, PflOff.capital)); for (let i = 0; i < 400 && W.markOf(c.p) > 80n * U; i++) W.step(c.p, 80n * U); // his money is taken away by hand but for the locked margin of 50, then he loses 100: he owes, and the buffer pays
-  const was = c.M().buffer; yes("DUST.the-last-seat-goes-broke", W.send(core.liquidatePortfolio(W.core, { dex: W.dex, portfolio: a.pfl, markets: [c.m] }))); W.send(rc.syncRec(W.rc, { cfg: c.p.rcfg, takerPortfolio: a.pfl, market: c.m }));
+  const was = c.M().buffer; yes("DUST.the-last-seat-goes-broke", W.send(core.liquidatePortfolio(W.core, { dex: W.dex, portfolio: a.pfl, markets: [c.m] }))); { const held = m.recs(); W.under(c.p, [a]); check("DUST.op-22-leaves-the-record-of-a-seat-closed-in-core", held !== 0n && m.recs() === held, `${held}`); no("DUST.the-record-holds-it", m.ask(), E.holders); }
+  yes("DUST.anybody-clears-the-record", W.send(rc.syncRec(W.rc, { cfg: c.p.rcfg, takerPortfolio: a.pfl, market: c.m })));
   check("DUST.the-pool-keeps-a-leg", m.recs() === 0n && c.M().status === 0 && c.M().activeLegs === 1n && c.M().oiShort === 0n, `mark ${usd(W.markOf(c.p))}, the buffer paid ${usd(was - c.M().buffer)}; ${c.M().activeLegs} open, ${c.M().oiShort} contracts short, status ${c.M().status}, record ${m.recs()}`); no("DUST.he-waits", m.ask(), E.holders); check("DUST.the-client-sees-it", m.free() === "positions");
   yes("DUST.anybody-clears-it", W.send([W.refreshOf(c.p.lp), core.clearDeadLeg(W.core, { market: c.m, portfolio: c.p.lp })])); yes("DUST.he-asks", m.ask()); m.alive(); yes("DUST.is-paid", m.take()); check("DUST.less-his-part-of-the-loss", c.M().status === 0 && m.got() > STAKE - 20n * U && m.got() < STAKE, usd(m.got()));
 });
@@ -98,8 +99,8 @@ if (!OLD) part("FALSE", () => {
     const says = (k: PublicKey) => OS.stakeFree({ marketAccount: W.get(c.m), riskAccount: W.get(k), now: W.ts }), of = (t: string) => bad.find((b) => b[0] === t)![1]; check("FALSE.the-client.free", says(good) === "free"); for (const t of ["of-another-dex", "for-an-earlier-market-at-the-address", "without-a-notice", "whose-end-is-a-second-away"]) check(`FALSE.the-client.a-pool-${t}`, says(of(t)) === "locked"); check("FALSE.the-client.a-pool-with-a-short-open", says(of("with-a-short-open")) === "positions"); }
   { // a clock of his own
     const k = at(SYSVAR_CLOCK_PUBKEY, W.get(SYSVAR_CLOCK_PUBKEY)!.data), x = OS.askStake(m.os, { ...m.a, riskCfg: good }); x.keys[7] = { ...x.keys[7], pubkey: k }; no("FALSE.another-clock", W.send(x, [m.who]), E.wrongClock); }
-  { // the end is read from the pool of this market, not from one of his other markets that has ended
-    const p2 = W.user(1_000n * U, {}, { lLaunch: 400n, lev: [400n, 400n, 400n] }, P0); W.send(rc.notice(W.rc, { cfg: p2.rcfg, creator: p2.l.creator.publicKey }), [p2.l.creator]); W.days(7); no("FALSE.his-other-market-has-ended", m.ask({ riskCfg: p2.rcfg }), E.locked); }
+  { // the end is read from the pool of this market, not from another market that has ended (another creator's here; the program does not ask whose)
+    const p2 = W.user(1_000n * U, {}, { lLaunch: 400n, lev: [400n, 400n, 400n] }, P0); W.send(rc.notice(W.rc, { cfg: p2.rcfg, creator: p2.l.creator.publicKey }), [p2.l.creator]); W.days(7); no("FALSE.another-market-has-ended", m.ask({ riskCfg: p2.rcfg }), E.locked); }
   { // a stranger's signature
     const x = OS.askStake(m.os, { ...m.a, riskCfg: good }); x.keys[1].isSigner = false; no("FALSE.without-his-signature", W.send(x), null); }
 });

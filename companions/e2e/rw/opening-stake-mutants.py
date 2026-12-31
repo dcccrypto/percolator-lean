@@ -28,7 +28,7 @@ M = [  # name, [(old, new)], suite, row that must fail, what a missing guard all
   ("os_fund_base", "(f &&& 0xFFFF) == 0 && ", "", "fundingCfg-base"),
   ("os_fund_stays", "f >>> 48 >= 1 && ", "", "fundingCfg-stays"),
   ("os_fund_late", " && f >>> 48 <= USER_MAX_FADE", "", "fundingCfg-late")]],
- ("os_signed", [("(creator, { signer := true }), (receipt, { writable := true, minSize := Receipt.size })", "(creator, {}), (receipt, { writable := true, minSize := Receipt.size })")], END, "FALSE.without-his-signature", "a stranger asks for the creator, and the stake stops paying losses"),
+ ("os_signed", [("(creator, { signer := true }), (receipt, { writable := true, minSize := Receipt.size })", "(creator, {}), (receipt, { writable := true, minSize := Receipt.size })")], END, "FALSE.without-his-signature", "a stranger starts the creator's request: the stake can gain no more, and `lockedStake` answers 0"),
  ("os_once", gone("    check ((← Record.q.amount lock) == 0) OErr.usedBefore\n"), OWN, "OS2.not-with-another-receipt", "a second deposit overwrites the record, and the first receipt is lost to him"),
  ("os_resolved", [("== STATUS_RESOLVED) (Query.pure ())", "== STATUS_RESOLVED) (check false OErr.locked)")], END, "RESOLVED.asks", "the price has died, and the stake stays in without a notice"),
  ("os_lock_dex", gone("    check (← same (Percolator.Rec.Market.q.dex mkt) (.account dex)) OErr.wrongMarket\n"), OWN, "OS7.not-another-dex", "the closed dex is not the market's"),
