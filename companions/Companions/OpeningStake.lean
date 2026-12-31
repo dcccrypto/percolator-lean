@@ -20,7 +20,7 @@ whoever deposits, and the owner of a receipt can take the money out while people
 creator but an address of this program, the lock: one for each market and creator, `["opst", market, creator]`. The lock signs for
 the receipt in `Ask` and `Take` only, for the creator only, and only when the stake is free (`free`).
 
-Why the notice: a market is RESOLVED only after its price has stopped. While the token's price is still posted, for another market of the
+Why the notice: without bad debt a market is RESOLVED only after its price has stopped. While the token's price is still posted, for another market of the
 same token say, anybody can pass it on to this one for cents a day. RESOLVED alone would let a stranger hold the stake for as long. The notice is the RiskController's (`Companions.PoolLock`): the same one that frees the
 creator's pool, 7 days ahead, once. So one notice frees both. Only the pool of a user's market has one, in a closed DEX, and only if it was
 made after the RiskController's update. So `Lock` takes no other market, and `Open` comes before the market is made.
@@ -64,7 +64,7 @@ namespace OErr
   def usedBefore   : UInt64 := 1405
   def notUsed      : UInt64 := 1406
   def wrongReceipt : UInt64 := 1407
-  /-- The notice has run out, but somebody still holds a position against the pool. Anybody can close it (RiskController, op 22). -/
+  /-- The notice has run out, but somebody still holds a position against the pool. RiskController, op 22, closes it. -/
   def holders      : UInt64 := 1408
   def wrongClock   : UInt64 := 1409
   /-- `Lock` on a market that is not a user's, not in a closed DEX, or on terms on which the RiskController makes no pool: there is no notice, so the stake could stay in for ever. -/
@@ -141,7 +141,7 @@ def openEntry (input : Ptr) : SolanaM Unit :=
 @[inline] def calmFunding (f : UInt64) : Bool :=
   f == 0 || (((f >>> 32) &&& 0xFFFF) <= USER_MAX_FUND_8H && (f &&& 0xFFFF) == 0 && f >>> 48 >= 1 && f >>> 48 <= USER_MAX_FADE)
 
-/-- Everything that the RiskController asks of the market itself before it makes a pool that is born locked (`userPool`, `FeedRelay.checkUserTerms`, `dialsOk`). These terms
+/-- The trading terms that the RiskController asks for before it makes a pool that is born locked (`userPool`, `FeedRelay.checkUserTerms`, `dialsOk`). These terms
     never change, so a market that misses one never has a notice, and whoever keeps its price alive would keep the stake in. -/
 @[inline] def poolTerms {n : Nat} {l : Nat} (mkt : Fin n) : Query (Fin n) l Unit := do
   check ((← Percolator.Rec.Market.q.maxMoveBps mkt) == USER_MOVE_BPS) OErr.notUsers
@@ -239,7 +239,7 @@ def lockEntry (input : Ptr) : SolanaM Unit :=
 def CLOCK : Pubkey := ⟨0xc974c71817d5a706, 0xb65e1d6998635628, 0x5c6d4b9ba3b85e8b, 0x215b5573⟩
 
 /-- `risk` is the RiskController's account of this market's pool, born locked; its creator gave notice, the end has come, and no record of
-    a position against the pool is open. From the end on nobody opens one (RiskController, 1057) and anybody may close every one. -/
+    a position against the pool is open. From the end on nobody opens one (RiskController, 1057), and op 22 closes the ones that are open. -/
 @[inline] def poolEnd {n : Nat} {l : Nat} (lock mkt risk clock : Fin n) : Query (Fin n) l Unit := do
   check (← same (.owner risk) (Record.q.controller lock)) OErr.locked
   check ((← size risk) == RiskController.CfgOff.size) OErr.locked

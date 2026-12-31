@@ -61,7 +61,7 @@ export function parseLock(b: Buffer): Lock {
 type Acct = { owner: PublicKey; data: Buffer } | null;
 /**
  * What the creator of this market has locked, in USDC atoms as deposited; 0n when there is no lock that counts, or once he has asked for it, which he can only when it is free. `receiptAccount`: the receipt that the lock names. The program stores which InsuranceModule,
- * Core and RiskController a lock used, but cannot know which ones are right, so this is the place where they are compared. Ask it for markets of our Launcher only (`onePool` of risk.ts): elsewhere a market can have a second pool. Losses may have made the stake smaller since.
+ * Core and RiskController a lock used, but cannot know which ones are right, so this is the place where they are compared: pass your own ids, never the lock's. Say "locked" only if the four checks of docs/creator-lock.md hold (record of our Launcher, `onePool`, our dex, our relay) and `stakeFree` is not "free". Losses may have made the stake smaller since.
  */
 export function lockedStake(program: PublicKey, a: { market: PublicKey; creator: PublicKey; percolator: PublicKey; insuranceModule: PublicKey; controller: PublicKey; marketAccount: Acct; lockAccount: Acct; receiptAccount: Acct }): bigint {
   const m = a.marketAccount, l = a.lockAccount, t = a.receiptAccount; if (!m || !l || !t || !m.owner.equals(a.percolator) || !l.owner.equals(program) || l.data.length !== OS_RECORD_SIZE || l.data.readUInt32LE(0) !== OS_MAGIC) return 0n;
@@ -70,8 +70,8 @@ export function lockedStake(program: PublicKey, a: { market: PublicKey; creator:
   return x.market.equals(a.market) && x.creator.equals(a.creator) && x.percolator.equals(a.percolator) && x.insuranceModule.equals(a.insuranceModule) && x.controller.equals(a.controller) && x.pool.equals(bufferAuth) && x.dex.equals(new PublicKey(m.data.subarray(16, 48))) && x.marketId === m.data.readBigUInt64LE(8) ? x.amount : 0n;
 }
 /**
- * May the creator ask for the stake now, and if not, what is missing? `now`: the chain's clock in seconds. `riskAccount`: the pool of the market's creator.
- * "locked": no notice, or its end has not come. "positions": the end has come, somebody holds a position against the pool (op 22 of the RiskController closes it).
+ * Is a stake in this market free, and if not, what is missing? It reads neither the lock nor the receipt: "free" does not say that there is a stake, or that it was not asked for already. `now`: the chain's clock in seconds. `riskAccount`: the pool of the market's creator.
+ * "locked": no notice, or its end has not come. "positions": the end has come, somebody holds a position against the pool (op 22 of the RiskController closes it while the mark is within 1 % of the source).
  */
 export function stakeFree(a: { marketAccount: Acct; riskAccount: Acct; now: bigint }): "free" | "locked" | "positions" {
   if (a.marketAccount && a.marketAccount.data[4] === 2) return "free"; const c = a.riskAccount?.data; if (!c || !lockEnded(c, a.now)) return "locked";

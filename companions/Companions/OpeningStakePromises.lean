@@ -81,7 +81,7 @@ def StakeFree (c : Chain) (r : Record) : Prop :=
 def CalmFunding (f : UInt64) : Prop :=
   f = 0 ∨ (f >>> 32) &&& 0xFFFF ≤ 5 ∧ f &&& 0xFFFF = 0 ∧ 1 ≤ f >>> 48 ∧ f >>> 48 ≤ 3600
 
-/-- The terms on which the RiskController makes a pool that can have a notice, all that it asks of the market itself. -/
+/-- The terms on which the RiskController makes a pool that can have a notice. It also asks who makes the pool and in which DEX. -/
 def PoolTerms (m : Market) : Prop :=
   m.maxMoveBps = USER_MOVE_BPS ∧ USER_MIN_IM_BPS ≤ m.imBps ∧ USER_MIN_MM_BPS ≤ m.mmBps ∧ m.mmBps ≤ USER_MAX_MM_BPS ∧ m.mmBps + 2 * m.tradeFeeBps < m.imBps ∧
   USER_MIN_STALE ≤ m.maxStaleness ∧ m.maxStaleness ≤ USER_MAX_STALE ∧ m.liqFeeBps ≤ USER_MAX_LIQ_FEE ∧ m.minMm ≤ USER_MAX_MIN_MM ∧ CalmFunding m.fundingCfg
