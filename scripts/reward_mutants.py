@@ -32,13 +32,14 @@ def build(name, insurance):
     env = dict(os.environ, LEAN_PATH=f"{SVM}/lib/lean:.lake/build/lib/lean"); r = run(f"{SVM}/bin/lean-svm", "build", module, entry, "-o", f"build/{so}", env=env)
     if r.returncode: print(f"BAD {name}: no program\n{r.stdout[-1500:]}"); return None
     print(f"sha256 {hashlib.sha256(open('build/' + so, 'rb').read()).hexdigest()}  {so} of {name}", flush=True); return so
-def test(*names): return run("cargo", "test", "--release", "--no-fail-fast", "--locked", "--", *names, "--nocapture", "--test-threads", "1", cwd="svm-runner").stdout
+def test(*names):  # with one thread "test NAME ... " and the first row stand in one line
+    return re.sub(r"(?m)^(test \S+ \.\.\. )(?=(ok|FAIL) [A-Z])", r"\1\n", run("cargo", "test", "--release", "--no-fail-fast", "--locked", "--", *names, "--nocapture", "--test-threads", "1", cwd="svm-runner").stdout)
 def one(name):
     if name == "none":
         for insurance in (False, True):
             if not build(name, insurance): return False
         out = test(*sorted({r[4] for r in ROWS})); done = re.search(r"test result: ok\. (\d+) passed; 0 failed", out); rows = [r[5] for r in ROWS if r[5] and not re.search(rf"^ok {re.escape(r[5])}: ", out, re.M)]
-        ok = bool(done) and int(done.group(1)) == len({r[4] for r in ROWS}) and not rows; print(f"control: {done.group(0) if done else out[-1500:]}; rows without an ok: {rows}"); return ok
+        ok = bool(done) and int(done.group(1)) == len({r[4] for r in ROWS}) and not rows; print("\n".join(l for l in out.split("\n") if re.match(r"test \S|(ok|FAIL) [A-Z]", l))); print(f"control: {done.group(0) if done else out[-1500:]}; rows without an ok: {rows}"); return ok
     _, f, old, new, t, row, answer = next(r for r in ROWS if r[0] == name); src = open(f).read()
     if src.count(old) != 1: print(f"BAD {name}: the text occurs {src.count(old)} times"); return False
     line = src[:src.index(old)].count("\n") + 1; insurance = f == D; so = "insurance_module.so" if insurance else "reward_module.so"; shutil.copy(f"build/{so}", f"/tmp/{so}")

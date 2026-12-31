@@ -90,7 +90,7 @@ jobs:
           gh run download "$GITHUB_RUN_ID" -n reward-elf -R "$GITHUB_REPOSITORY" -D /tmp/new && cp /tmp/new/*.so build/ && sha256sum build/*.so
       - name: Suite
         working-directory: svm-runner
-        run: set -o pipefail; r=0; cargo test --release --no-fail-fast --locked -- --test-threads 4 --nocapture 2>&1 | tee /tmp/t.log | tail -60 || r=$?; grep '^test result' /tmp/t.log; grep -E '^test .*FAILED|^    .*::' /tmp/t.log || true; exit $r
+        run: set -o pipefail; r=0; cargo test --release --no-fail-fast --locked -- --test-threads 4 --nocapture 2>&1 | tee /tmp/t.log | tail -60 || r=$?; grep -E '^test |^(ok|FAIL) |^(owed|claim|open|asked|deposit|the next)' /tmp/t.log; grep -E '^test .*FAILED|^    .*::' /tmp/t.log || true; exit $r
   mutants:
     needs: build
     if: needs.build.outputs.changed == 'yes'
