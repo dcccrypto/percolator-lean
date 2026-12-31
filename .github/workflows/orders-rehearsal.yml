@@ -31,7 +31,7 @@ jobs:
         run: |
           set -eo pipefail; S=e2e/rw/switch; B="--bundle --platform=node --format=esm --packages=external --log-level=warning"
           node_modules/.bin/esbuild orders-relay/relay.mjs $B --outfile=$S/shim-slim.mjs; node_modules/.bin/esbuild orders-server/server.ts $B --outfile=$S/orders-server-slim.mjs
-          mkdir -p /tmp/s35; git archive 6015f0436 . | tar x -C /tmp/s35 || (cd .. && git archive 6015f0436 companions | tar x -C /tmp/s35); [ -d /tmp/s35/companions ] || { mkdir /tmp/x; mv /tmp/s35/* /tmp/x/; mkdir /tmp/s35/companions; mv /tmp/x/* /tmp/s35/companions/; }
+          mkdir -p /tmp/s35; git -C "$GITHUB_WORKSPACE" archive 6015f0436 companions | tar x -C /tmp/s35
           ln -s "$PWD/node_modules" /tmp/s35/companions/node_modules; (cd /tmp/s35/companions && node_modules/.bin/esbuild orders-server/server.ts $B --outfile=/tmp/orders-server-35.mjs); cp /tmp/s35/companions/orders-relay/relay.mjs /tmp/shim.mjs
           shasum -a 256 $S/*.mjs $S/*.sh /tmp/orders-server-35.mjs /tmp/shim.mjs | tee /tmp/files.txt
           for f in shim-slim.mjs orders-server-slim.mjs; do h=$(shasum -a 256 $S/$f | cut -c1-64); grep -q "NEWSUM:-$h" $S/*.sh || { echo "$f is not the one that the switch names"; exit 1; }; done
