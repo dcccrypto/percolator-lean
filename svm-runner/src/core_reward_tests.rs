@@ -251,3 +251,66 @@ fn new_records_need_sol() {
         r.w.needs_sol(key, r.program, size, ix, &signers);
     }
 }
+
+/// One line per case, for the reader and for the mutants: what the program answered, and whether it is the answer.
+fn case(wrong: &mut Vec<String>, name: &str, sent: Sent, answer: Option<u64>) {
+    let right = match (&sent, answer) {
+        (Ok(_), None) => true,
+        (Err(e), Some(code)) => e.contains(&format!("Custom({code})")),
+        _ => false,
+    };
+    println!("{} {name}: {sent:?}", if right { "ok" } else { "FAIL" });
+    if !right {
+        wrong.push(name.into());
+    }
+}
+
+/// `Collect` and `StartEpoch` with one account that is not the reward's: each is refused with its own number.
+#[test]
+fn accounts_of_somebody_else() {
+    let mut r = Reward::new();
+    r.step(0);
+    r.step(5);
+    let (ann, bob) = (r.w.owner(100 * U), r.w.owner(100 * U));
+    r.w.trade(r.mkt, &ann, &bob, U).unwrap();
+    let other = r.w.market();
+    let vault = create_tok_acc(&mut r.w.svm, &r.w.mint, &r.authority, U);
+    let nobody = Address::new_unique();
+    let mut wrong = vec![];
+    for (name, op, at, account, code) in [
+        ("COLLECT.core", 5, 8, nobody, 400), ("COLLECT.dex", 5, 3, nobody, 401), ("COLLECT.market", 5, 1, other, 402),
+        ("COLLECT.mint", 5, 4, nobody, 403), ("COLLECT.vault", 5, 6, vault, 413), ("COLLECT.claim", 5, 2, nobody, 407),
+        ("COLLECT.escrow", 5, 5, r.escrow, 413), ("COLLECT.token", 5, 7, nobody, 120),
+        ("START.market", 1, 2, other, 402), ("START.claim", 1, 3, nobody, 407), ("START.vault", 1, 4, vault, 413),
+    ] {
+        let mut ix = r.ix(op);
+        ix.accounts[at].pubkey = account;
+        case(&mut wrong, name, r.send_ix(ix), Some(code));
+    }
+    r.step(1);
+    r.epoch = create_prog_acc_kp(&mut r.w.svm, &r.program, EPOCH_SIZE);
+    case(&mut wrong, "START.one-is-open", r.send(1), Some(405));
+    assert!(wrong.is_empty(), "{wrong:?}");
+}
+
+/// The market pays another address now. `Collect` calls nobody, and what the vault holds is sold to the end, also a pot
+/// that is smaller than a batch.
+#[test]
+fn a_market_that_pays_another_address() {
+    let mut r = Reward::new();
+    r.step(0);
+    let mut market = r.w.svm.get_account(&r.mkt).unwrap();
+    let at = field("Market", "rewardRecipient").0;
+    market.data[at..at + 32].copy_from_slice(Address::new_unique().as_ref());
+    r.w.svm.set_account(r.mkt, market).unwrap();
+    let accrued = r.w.of_market(r.mkt, "rewardAccrued");
+    assert!(accrued > 0);
+    let mut wrong = vec![];
+    case(&mut wrong, "OTHER.collect", r.send(5), None);
+    assert_eq!((r.w.of_market(r.mkt, "rewardAccrued"), token_amount(&r.w.svm, &r.quote)), (accrued, 0));
+    let mut vault = r.w.svm.get_account(&r.quote).unwrap();
+    vault.data[64..72].copy_from_slice(&999u64.to_le_bytes());
+    r.w.svm.set_account(r.quote, vault).unwrap();
+    case(&mut wrong, "OTHER.the-last-pot", r.send(1), None);
+    assert!(wrong.is_empty(), "{wrong:?}");
+}

@@ -16,7 +16,7 @@ env:
   # the eleven files of the pin, then Core and InsuranceModule of closed-dex on 0a696c46
   PIN_RUN: "51619253736"
   LIVE_RUN: "52944195612"
-  # the test Core of this branch, from the build of ec0265af
+  # the test Core of this branch, from the build of 733c2d2b
   TEST_CORE_RUN: "53018918598"
   LIVE_REWARD: 93d033e7fd219c386f15534156644795fe4ffd83cf1fd1fdee65f585dfcc866c
   LIVE_INSURANCE: 16eca38d2aa3af631403843891e19db3b5f96661ac42001b67f7ced58bd59898
@@ -91,6 +91,28 @@ jobs:
       - name: Suite
         working-directory: svm-runner
         run: set -o pipefail; r=0; cargo test --release --no-fail-fast --locked -- --test-threads 4 --nocapture 2>&1 | tee /tmp/t.log | tail -60 || r=$?; grep '^test result' /tmp/t.log; grep -E '^test .*FAILED|^    .*::' /tmp/t.log || true; exit $r
+  mutants:
+    needs: build
+    if: needs.build.outputs.changed == 'yes'
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: "${{ github.event.pull_request.head.sha }}" }
+      - run: curl -sSfL --retry 8 --retry-all-errors -o /tmp/e.sh https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh && sh /tmp/e.sh -y --default-toolchain none && echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - uses: actions/cache/restore@v4
+        with: { path: .lake, key: "rewardb-${{ github.run_id }}", restore-keys: "rewardb-" }
+      - uses: actions/cache/restore@v4
+        with: { path: "~/.cargo/registry\nsvm-runner/target", key: "svmr-${{ hashFiles('svm-runner/Cargo.lock') }}" }
+      - env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          for a in "$PIN_RUN core-elfs" "$LIVE_RUN closed-dex-elf"; do set -- $a; gh run download "$1" -n "$2" -R "$GITHUB_REPOSITORY" -D "/tmp/$2"; mkdir -p build; cp "/tmp/$2"/*.so build/; done
+          gh run download "$GITHUB_RUN_ID" -n reward-elf -R "$GITHUB_REPOSITORY" -D /tmp/new && cp /tmp/new/*.so build/
+          sha256sum build/reward_module.so build/insurance_module.so svm-runner/src/{core_reward,reward_rows,insurance}_tests.rs scripts/reward_mutants.py | tee /tmp/mutants.log
+      - run: set -o pipefail; python3 -I scripts/reward_mutants.py all 2>&1 | tee -a /tmp/mutants.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: mutants-log, path: /tmp/mutants.log }
   proofs:
     if: startsWith(github.head_ref, 'rw/reward')
     runs-on: ubuntu-latest
