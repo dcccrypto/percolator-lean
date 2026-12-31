@@ -56,10 +56,16 @@ jobs:
         working-directory: companions
         run: |
           export CORE_SO=$GITHUB_WORKSPACE/$PIN/build/percolator.so RISK_SO=$PWD/build/risk_controller.so KEEPER=$GITHUB_WORKSPACE/keeper
-          e2e/rw/run.sh sol-orders > /tmp/sol-orders.log 2>&1 && r=0 || r=$?
-          grep -E "^FAIL|^NUM|^note|ok / " /tmp/sol-orders.log | cut -c1-600; exit $r
+          # every scene but `budget` with room for many refusals a day, then `budget` with its own 4 at once: else four refusals early on close the market for every later scene
+          r=0
+          REFUSED_A_DAY=100000 ONLY=all,away,node,home,doubt,wrong,robots,apart,purse,clock,slow,servers e2e/rw/run.sh sol-orders > /tmp/sol-orders.log 2>&1 || r=$?
+          echo "== all scenes but budget"; grep -E "^FAIL|^NUM|^note|ok / " /tmp/sol-orders.log | cut -c1-600
+          ONLY=budget e2e/rw/run.sh sol-orders > /tmp/sol-orders-budget.log 2>&1 || r=$?
+          echo "== budget"; grep -E "^FAIL|^NUM|^note|ok / " /tmp/sol-orders-budget.log | cut -c1-600; exit $r
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() }}
         with:
           name: sol-orders-log
-          path: /tmp/sol-orders.log
+          path: |
+            /tmp/sol-orders.log
+            /tmp/sol-orders-budget.log
