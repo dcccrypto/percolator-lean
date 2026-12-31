@@ -882,7 +882,7 @@ theorem duePx_ok {m q can qty px : UInt64} {buys : Bool} {s t : SvmState} (h : d
   clear h
   obtain ⟨-, eg, es⟩ := (Math.mulDiv64_ok_iff ..).mp hg
   rw [g1, g2] at eg
-  subst es
+  rw [es] at h0
   obtain ⟨most, s1, hp, h1'⟩ := (bind_ok_iff ..).mp h0
   clear h0
   refine ⟨most, s1, hp, ?_⟩
