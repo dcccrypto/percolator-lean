@@ -1,13 +1,13 @@
 name: orders-982
-on: { push: { branches: ['lab/orders-982'] } }
+on: { push: { branches: ['lab/orders-982b'] } }
 permissions: { contents: read, actions: read }
-concurrency: { group: orders-982, cancel-in-progress: true }
+concurrency: { group: orders-982b, cancel-in-progress: true }
 env: { CORE_REV: 39e23e76ab5791ab434e624874b5980b65c0cad0, PIN: src/percolator-lean-a653dcf, FILES_RUN: "52888837360" }
 jobs:
   t:
     runs-on: ubuntu-latest
     timeout-minutes: 90
-    strategy: { fail-fast: false, matrix: { what: [under, orders, three-1, three-2, three-3] } }
+    strategy: { fail-fast: false, matrix: { what: [under, orders] } }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
