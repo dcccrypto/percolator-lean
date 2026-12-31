@@ -40,7 +40,7 @@ export class List {
   missing(slot, value, others) { const here = new Set(value.map((x) => x.pubkey)), out = new Set(); for (const [k, s] of [...others, ...[...this.rows].map(([k]) => [k, 0])]) if (!here.has(k) && !((this.rows.get(k)?.slot ?? 0) > slot) && !((this.gone.get(k) ?? -1) >= s)) out.add(k); return [...out]; }
   /** A list of the node and what became of those that it leaves out (`looked`: { slot, keys, value }). True: the list here is now at least as new as this one. `sure`: the slot that our line calls confirmed */
   took({ slot, value }, looked, sure) {
-    if (this.from === undefined || slot < this.from) return false; this.late = slot - sure > BEHIND;
+    if (this.from === undefined || slot < this.from) return false; this.late = Math.max(slot, looked?.slot ?? 0) - sure > BEHIND; if (this.late) return false; /* (our line is late, or that slot is none: what is told from now on would look older than this list) */
     for (const x of value) this.write(x.pubkey, x.account, slot); looked?.keys.forEach((k, i) => this.write(k, looked.value[i], looked.slot));
     if (slot > this.slot) { this.slot = slot; this.reads++; } return slot === this.slot;
   }
