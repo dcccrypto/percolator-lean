@@ -10,7 +10,7 @@
   4. `only_closes_after_the_end`: after the end the gate that every fill against the pool passes (`postFillGate`) succeeds only if the seat is flat, or on its side and not larger.
   5. `endStage_ok`, `dueNow_before`, `dueNow_ok`, `dueNow_last`: op 22 closes every seat from the end on while mark and source are at most 1 % apart, and from a day after it on whatever they are.
      `duePx_ok`, `duePx_near`, `duePx_pays_at_most`: its price is at most 1 % from the mark, has no fee and never costs more than the seat has.
-  6. `half_is_carried`: a pool can carry a side that is worth half of its money.
+  6. `half_is_carried`: a pool can carry a side that is worth half of its money. `lastShare_ok` (in 5): from that day on op 23 cuts a side to this, wherever the source is.
   7. `lockGate_free`, `openEnded_free`, `pastEnd_free`, `endStage_free`, `closeOne_before`: a pool without a lock is served as before, and so is op 22 on every pool before its end.
 -/
 import Companions.PoolOrdersVerify
@@ -854,6 +854,17 @@ theorem dueNow_ok {m c r : UInt64} {s t : SvmState} (h : dueNow m c s = .ok r t)
   rcases markBehind_ok hb with o | ⟨-, a, b'⟩
   · exact absurd (by rw [o]; rfl) y
   · exact .inr ⟨by simpa using z, a, b'⟩
+
+/-- **From `LAST_CALL` after the end on op 23 cuts a side to half of the pool's money, whatever the mark and the source's price are**; before that `lastShare` is `pairShare`. -/
+theorem lastShare_ok {mark c : UInt64} {s : SvmState} :
+    lastShare mark c s = if s.readU64 (c + 72) = 2 then .ok POOL_SHARE s else pairShare mark (s.readU64 (c + 56)) (s.readU64 (c + 64)) s := by
+  unfold lastShare
+  show SolanaM.bind (loadU64 c 72) _ s = _
+  unfold SolanaM.bind loadU64 rawLoadU64
+  dsimp only
+  by_cases h : s.readU64 (c + 72) = 2
+  · rw [if_pos h, h]; rfl
+  · rw [if_neg h, ite_eq_right (by simpa using h)]; rfl
 
 /-- **The price of such a close.** On the worse side of the mark, never past the source's price, and never further from the mark than a hundredth of it nor than the seat's money `can` goes. No fee is in it. -/
 theorem duePx_ok {m q can qty px : UInt64} {buys : Bool} {s t : SvmState} (h : duePx m q can qty buys s = .ok px t)

@@ -1673,7 +1673,7 @@ def LAST_CALL : UInt64 := 86400
 
 A pool with as many longs as shorts holds nothing, so its book sees no loss however far the price runs. But when one side leaves, the pool takes its place at
 the price of that moment, and a covered close has no limit of size: closing always works. So the limit is on what there is to take over. No side of a user's
-market stays worth more than half of the pool's money (`POOL_SHARE`; all of it while the mark is behind, `pairShare`): what is above is closed against a seat of the other side, in one Core trade in which the
+market stays worth more than half of the pool's money (`POOL_SHARE`; all of it while the mark is behind, `pairShare`, but not from a day after a pool's end on, `lastShare`): what is above is closed against a seat of the other side, in one Core trade in which the
 pool has no part. A side opens at a fifth of the pool at most, so this begins when the price has run to more than twice what it was. -/
 
 /-- The contracts that the seats of one side hold. The sum of the records may be too high after Core closed a broke seat, so it counts at most what the side
@@ -1693,7 +1693,13 @@ pool has no part. A side opens at a fifth of the pool at most, so this begins wh
   if (← markBehind mark lo hi) == 1 then return 1
   return POOL_SHARE
 
-/-- The contracts by which the larger side is worth more than its part of the pool's money (`share`: `pairShare`). -/
+/-- `pairShare` until `LAST_CALL` after a pool's end (`endStage`, 72 of the table `c`), and half from then on, wherever the source is: the pool can take a side of that size
+    over (`half_is_carried`), so op 22 can close whoever is left. -/
+@[noinline] def lastShare (mark c : UInt64) : SolanaM UInt64 := do
+  if (← loadU64 c 72) == 2 then return POOL_SHARE
+  pairShare mark (← loadU64 c 56) (← loadU64 c 64)
+
+/-- The contracts by which the larger side is worth more than its part of the pool's money (`share`: `lastShare`). -/
 @[noinline] def sideOver (cData mData lpData : Ptr) (share : UInt64) : SolanaM UInt64 := do
   let eq ← poolWorth mData lpData (← loadU64 cData CfgOff.marketId)
   let most ← perOne (eq / share) (← loadU64 mData MktOff.markPrice)
@@ -1763,7 +1769,7 @@ pool has no part. A side opens at a fifth of the pool at most, so this begins wh
   let mkt : AccountView := ← loadU64 c 16
   let mData := AccountView.dataPtr mkt
   let mark ← loadU64 mData MktOff.markPrice
-  let qty ← pairQty c t (← pairShare mark (← loadU64 c 56) (← loadU64 c 64))
+  let qty ← pairQty c t (← lastShare mark c)
   if qty == 0 then return ()
   let px ← pairNear mData t mark (← pairPx mark (← loadU64 c 56) (← loadU64 c 64)) qty
   cpiPairTrade c t qty px
