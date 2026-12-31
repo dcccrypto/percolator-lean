@@ -418,7 +418,7 @@ function final(id: string, j: Job, sig: string, logs: string[]) { if (j.sure) re
 const SURE_MS = 2_500, END_MS = 3_000; let sureBusy = false; setInterval(async () => {
   if (sureBusy) return; const v = [...jobs].filter(([, j]) => j.filled && !j.sure && j.s && now() - j.seen!.at > SURE_MS); if (!v.length) return; sureBusy = true; v.sort((a, b) => (a[1].asked ?? 0) - (b[1].asked ?? 0)); /* after a long stall there are more than one question holds: in turns */
   try {
-    const names_ = v.flatMap(([id, j]) => [...j.sigs].slice(-4).map((sig) => ({ id, j, sig }))).slice(0, 200), st = await Promise.race([conn.getSignatureStatuses(names_.map((x) => x.sig)).catch(() => null), sleep(3000).then(() => null)]);
+    const names_ = v.flatMap(([id, j]) => [...new Set([j.seen!.sig, ...[...j.sigs].slice(-4)])].map((sig) => ({ id, j, sig }))).slice(0, 200), st = await Promise.race([conn.getSignatureStatuses(names_.map((x) => x.sig)).catch(() => null), sleep(3000).then(() => null)]);
     for (const x of names_) x.j.asked = now();
     for (const [i, x] of (st?.value ?? []).entries()) { if (!x || x.err || x.confirmationStatus === "processed" || names_[i].j.sure) continue; const { id, j, sig } = names_[i]; let logs: string[] = []; if (sig !== j.seen!.sig || !j.seen!.word.px) logs = (await Promise.race([conn.getTransaction(sig, { commitment: "confirmed", maxSupportedTransactionVersion: 0 }).catch(() => null), sleep(1000).then(() => null)]))?.meta?.logMessages ?? []; final(id, j, sig, logs); }
     // "nothing was filled" is the word of a confirmed read of the seat, at a slot after the order's last one: one question for all of them. The newest block may still be dropped
