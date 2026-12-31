@@ -3,7 +3,7 @@ name: orders-rehearsal
 on:
   push:
     branches: ['rw/orders-next-rehearsal']
-    paths: ['companions/e2e/rw/switch3/**']
+    paths: ['companions/e2e/rw/switch3/**', '.github/workflows/orders-rehearsal.yml']
 permissions:
   contents: read
   actions: read
@@ -55,8 +55,9 @@ jobs:
           relay) RELAY_TODAY=/tmp/shim-slim.mjs MODULES=$PWD/node_modules node $S/rehearse-relay.mjs > /tmp/out/relay.log 2>&1 || bad=1; cut -c1-600 /tmp/out/relay.log | tail -110 ;;
           images) [ -s $S/IMAGES ] || { echo "no image yet"; exit 0; }
             while read -r name digest sha; do i=ghcr.io/dcccrypto/percolator-devnet-one@$digest; docker pull -q --platform linux/arm64 "$i"; have=$(docker image inspect "$i" -f '{{index .Config.Labels "perc.orders.sha"}}'); echo "$name $digest servers of $have"; [ "$have" = "$sha" ] || bad=1
-              c=$(docker create --platform linux/arm64 "$i"); docker cp "$c:/app/orders/orders-server.mjs" "/tmp/$name.mjs"; shasum -a 256 "/tmp/$name.mjs"
-              ONLY=shut-funded,shut-funded-later,odd-messages,part-close SERVER=/tmp/$name.mjs RELAY=orders-relay/relay.mjs e2e/rw/run.sh orders-servers > "/tmp/out/$name.log" 2>&1 && r=0 || { r=$?; bad=1; }; echo "== $name: exit $r"; grep -E '^FAIL|^NUM|ok' "/tmp/out/$name.log" | cut -c1-300 | tail -20; done < $S/IMAGES ;;
+              c=$(docker create --platform linux/arm64 "$i"); docker cp "$c:/app/orders/orders-server.mjs" "/tmp/$name.mjs"; docker cp "$c:/app/orders/shim.mjs" "/tmp/$name-relay.mjs"; shasum -a 256 "/tmp/$name.mjs" "/tmp/$name-relay.mjs"
+              RELAY=/tmp/$name-relay.mjs node --test --test-timeout=180000 orders-relay/relay.test.mjs orders-relay/relay-lists.test.mjs > "/tmp/out/$name-relay.log" 2>&1 || { bad=1; grep "^not ok" "/tmp/out/$name-relay.log"; }; tail -8 "/tmp/out/$name-relay.log"
+              ONLY=shut-funded,shut-funded-later,odd-messages,part-close SERVER=/tmp/$name.mjs RELAY=/tmp/$name-relay.mjs e2e/rw/run.sh orders-servers > "/tmp/out/$name.log" 2>&1 && r=0 || { r=$?; bad=1; }; echo "== $name: exit $r"; grep -E '^FAIL|^NUM|ok' "/tmp/out/$name.log" | cut -c1-300 | tail -20; done < $S/IMAGES ;;
           esac
           exit $bad
       - uses: actions/upload-artifact@v4
