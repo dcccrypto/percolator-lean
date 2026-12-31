@@ -79,7 +79,7 @@ def StakeFree (c : Chain) (r : Record) : Prop :=
 
 /-- No funding, or: at most 5 per 10,000 in 8 hours, no base rate, and it fades within 3,600 slots. -/
 def CalmFunding (f : UInt64) : Prop :=
-  f = 0 ∨ (f >>> 32) &&& 0xFFFF ≤ 5 ∧ f &&& 0xFFFF = 0 ∧ 1 ≤ f >>> 48 ∧ f >>> 48 ≤ 3600
+  f = 0 ∨ (f >>> 32) &&& 0xFFFF ≤ 5 ∧ f &&& 0xFFFF = 0 ∧ f >>> 48 ≥ 1 ∧ f >>> 48 ≤ 3600
 
 /-- The terms on which the RiskController makes a pool that can have a notice. It also asks who makes the pool and in which DEX. -/
 def PoolTerms (m : Market) : Prop :=
