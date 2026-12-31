@@ -74,6 +74,7 @@ export function lockedStake(program: PublicKey, a: { market: PublicKey; creator:
  * "locked": no notice, or its end has not come. "positions": the end has come, somebody holds a position against the pool (op 22 of the RiskController closes it while the mark is within 1 % of the source).
  */
 export function stakeFree(a: { marketAccount: Acct; riskAccount: Acct; now: bigint }): "free" | "locked" | "positions" {
-  if (a.marketAccount && a.marketAccount.data[4] === 2) return "free"; const c = a.riskAccount?.data; if (!c || !lockEnded(c, a.now)) return "locked";
+  const m = a.marketAccount?.data, c = a.riskAccount?.data; if (m && m[4] === 2) return "free"; if (!m || !c || !lockEnded(c, a.now)) return "locked";
+  if (!c.subarray(40, 72).equals(m.subarray(16, 48)) || c.readBigUInt64LE(232) !== m.readBigUInt64LE(8)) return "locked"; // the pool of an earlier market at this address
   return c.readBigUInt64LE(440) === 0n && c.readBigUInt64LE(448) === 0n ? "free" : "positions";
 }

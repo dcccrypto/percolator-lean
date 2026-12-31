@@ -17,7 +17,7 @@ his pool has run out and nobody holds a position against the pool.
 
 Who launches a market puts the first money into its buffer pool (`Percolator.InsuranceModule`, kind 1). The pool gives a receipt to
 whoever deposits, and the owner of a receipt can take the money out while people trade. Here the owner of that receipt is not the
-creator but an address of this program, the lock: one for each market and creator, `["opst", market, creator]`. The lock signs for
+creator but an address of this program, the lock: one for each market and creator, `["opst", market, creator]`. To take anything out, the lock signs for
 the receipt in `Ask` and `Take` only, for the creator only, and only when the stake is free (`free`).
 
 Why the notice: without bad debt a market is RESOLVED only after its price has stopped. While the token's price is still posted, for another market of the

@@ -1,4 +1,4 @@
-# OpeningStake: the first money in a market's buffer stays while the market runs
+# OpeningStake: the first money in a market's buffer stays while people trade
 
 Program: `Companions/OpeningStake.lean`. Promises: `Companions/OpeningStakePromises.lean`. Proofs: `Companions/OpeningStakeVerify.lean`.
 Client: `client/opening-stake.ts`. Tests: `e2e/litesvm/openingstake.ts`, `e2e/rw/opening-stake-end.ts`. Not deployed. First version by Squid (#126).
@@ -131,6 +131,7 @@ a smaller one, is still possible: whether such a market is listed is for the pag
   program of his own and make a second, empty pool, give notice for that one and free the stake 7 days later, while people trade against the
   first. So a page shows a lock only after the four checks above.
 * Somebody else can lock money in a market too. The notice of the market's creator, or RESOLVED, frees it, not his own.
+* Whoever holds the upgrade key of this program, the InsuranceModule, Core or the RiskController can undo it.
 * The rent of the record and of the receipt stays: there is no instruction that closes them.
 * As for every pool, 0.001 USDC of the first deposit stays in the pool.
 * The program has to come after the RiskController of the update (`update-1.md`, step 5): older pools have no notice.

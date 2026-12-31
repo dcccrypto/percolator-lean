@@ -75,6 +75,8 @@ if (!OLD) part("FALSE", () => {
     ["not-born-locked", w((b) => { b[6] &= 0x7f; }), E.locked], ["the-first-half-of-the-mark", w((b) => { b[216] ^= 1; }), E.locked], ["the-second-half", w((b) => { b[224] ^= 1; }), E.locked], ["without-a-notice", c.p.rcfg, E.locked], ["whose-end-is-a-second-away", w((b) => b.writeBigUInt64LE((W.ts as bigint) + 1n, 200)), E.locked],
     ["with-a-long-open", w((b) => b.writeBigUInt64LE(1n, 440)), E.holders], ["with-a-short-open", w((b) => b.writeBigUInt64LE(1n, 448)), E.holders]];
   for (const [t, k, code] of bad) { no(`FALSE.ask.a-pool-${t}`, m.ask({ riskCfg: k }), code); no(`FALSE.take.a-pool-${t}`, m.take(1n, { riskCfg: k }), code); }
+  { // the client answers as the program does, for the pool of an earlier market at the address too
+    const says = (k: PublicKey) => OS.stakeFree({ marketAccount: W.get(c.m), riskAccount: W.get(k), now: W.ts }), of = (t: string) => bad.find((b) => b[0] === t)![1]; check("FALSE.the-client.free", says(good) === "free"); for (const t of ["of-another-dex", "for-an-earlier-market-at-the-address", "without-a-notice", "whose-end-is-a-second-away"]) check(`FALSE.the-client.a-pool-${t}`, says(of(t)) === "locked"); check("FALSE.the-client.a-pool-with-a-short-open", says(of("with-a-short-open")) === "positions"); }
   { // a clock of his own
     const k = at(SYSVAR_CLOCK_PUBKEY, W.get(SYSVAR_CLOCK_PUBKEY)!.data), x = OS.askStake(m.os, { ...m.a, riskCfg: good }); x.keys[7] = { ...x.keys[7], pubkey: k }; no("FALSE.another-clock", W.send(x, [m.who]), E.wrongClock); }
   { // the end is read from the pool of this market, not from one of his other markets that has ended
