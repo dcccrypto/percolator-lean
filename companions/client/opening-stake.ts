@@ -61,7 +61,7 @@ export function parseLock(b: Buffer): Lock {
 type Acct = { owner: PublicKey; data: Buffer } | null;
 /**
  * What the creator of this market has locked, in USDC atoms as deposited; 0n when there is no lock that counts, or when he has taken all of it. `receiptAccount`: the receipt that the lock names. The program stores which InsuranceModule,
- * Core and RiskController a lock used, but cannot know which ones are right, so this is the place where they are compared. Ask it for markets of our Launcher only: elsewhere a market can have a second pool. Losses may have made the stake smaller since.
+ * Core and RiskController a lock used, but cannot know which ones are right, so this is the place where they are compared. Ask it for markets of our Launcher only (`onePool` of risk.ts): elsewhere a market can have a second pool. Losses may have made the stake smaller since.
  */
 export function lockedStake(program: PublicKey, a: { market: PublicKey; creator: PublicKey; percolator: PublicKey; insuranceModule: PublicKey; controller: PublicKey; marketAccount: Acct; lockAccount: Acct; receiptAccount: Acct }): bigint {
   const m = a.marketAccount, l = a.lockAccount, t = a.receiptAccount; if (!m || !l || !t || !m.owner.equals(a.percolator) || !l.owner.equals(program) || l.data.length !== OS_RECORD_SIZE || l.data.readUInt32LE(0) !== OS_MAGIC) return 0n;

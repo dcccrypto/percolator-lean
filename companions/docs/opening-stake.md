@@ -110,7 +110,8 @@ a smaller one, is still possible: whether such a market is listed is for the pag
 * A creator who loses his key loses the stake: it stays in the buffer and pays losses. Nobody else can free it, we neither.
 * **One pool for each market** is what our Launcher gives: only the creator in its record can make one. Who makes a market by hand can name a record
   program of his own and make a second, empty pool, give notice for that one and free the stake 7 days later, while people trade against the
-  first. So a page shows a lock only for a market of our Launcher, as it does for the pool.
+  first. So a page shows a lock only for a market of our Launcher, as it does for the pool: `onePool` of
+  `client/risk.ts` says whether it is one.
 * Somebody else can lock money in a market too. The notice of the market's creator, or RESOLVED, frees it, not his own.
 * The rent of the record and of the receipt stays: there is no instruction that closes them.
 * As for every pool, 0.001 USDC of the first deposit stays in the pool.
