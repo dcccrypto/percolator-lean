@@ -730,3 +730,20 @@ fn accounts_of_a_wrong_length() {
         }
     }
 }
+
+/// A deposit into either pool with a DEX account that is read-only.
+#[test]
+fn row_d_deposit_with_a_read_only_dex() {
+    for kind in [Kind::Insurance, Kind::Buffer] {
+        let mut p = Pool::new(kind, 0);
+        let (who, cash) = (Keypair::new(), p.cash());
+        let from = create_tok_acc(&mut p.w.svm, &p.w.mint, &who.pubkey(), 100 * U);
+        let receipt = create_prog_acc_kp(&mut p.w.svm, &p.ins, RECEIPT_SIZE);
+        let mut ix = p.deposit(receipt.pubkey(), who.pubkey(), from, 100 * U);
+        let dex = p.w.dex;
+        ix.accounts.iter_mut().filter(|a| a.pubkey == dex).for_each(|a| a.is_writable = false);
+        let paid = p.w.send(ix, &[&receipt, &who]);
+        println!("deposit: {paid:?}");
+        assert_eq!((paid.is_ok(), p.cash()), (true, cash + 100 * U));
+    }
+}

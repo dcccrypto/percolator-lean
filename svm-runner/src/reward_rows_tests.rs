@@ -1,0 +1,130 @@
+//! What a bidder has won and not yet claimed, next to a Core that is another program. And the DEX account, which the
+//! calls to the Core only read.
+use super::*;
+use crate::core_reward_tests::{Reward, ASKS, PENDING};
+use crate::world::{elf, field, U};
+
+const FEES: u64 = 400_000;
+
+type Bidder = (Keypair, Address, Address, Keypair);
+
+impl Reward {
+    /// This reward with another program as its Core: the DEX and the market are records of that program.
+    fn of_core(file: &str) -> Self {
+        let mut r = Reward::new();
+        let other = Address::new_unique();
+        r.w.svm.add_program(other, &elf(file)).unwrap();
+        for key in [r.w.dex, r.mkt] {
+            let mut account = r.w.svm.get_account(&key).unwrap();
+            account.owner = other;
+            r.w.svm.set_account(key, account).unwrap();
+        }
+        r.w.core = other;
+        r
+    }
+
+    fn put(&mut self, account: Address, at: usize, value: u64) {
+        let mut held = self.w.svm.get_account(&account).unwrap();
+        held.data[at..at + 8].copy_from_slice(&value.to_le_bytes());
+        self.w.svm.set_account(account, held).unwrap();
+    }
+
+    /// The market's record says that it owes the reward this much.
+    fn says(&mut self, accrued: u64) {
+        self.put(self.mkt, field("Market", "rewardAccrued").0, accrued);
+    }
+
+    fn held(&self) -> u64 {
+        token_amount(&self.w.svm, &self.quote)
+    }
+
+    /// Another bidder with 90 tokens takes the place of the one before, who is returned.
+    fn next_bidder(&mut self) -> Bidder {
+        let new = Keypair::new();
+        self.w.svm.airdrop(&new.pubkey(), 1_000_000_000).unwrap();
+        let source = create_tok_acc(&mut self.w.svm, &self.target, &new.pubkey(), 90 * U);
+        let paid = create_tok_acc(&mut self.w.svm, &self.w.mint, &new.pubkey(), 0);
+        let receipt = create_prog_acc_kp(&mut self.w.svm, &self.program, BID_SIZE);
+        self.now(None, (new, source, paid, receipt)).1
+    }
+
+    /// From here on the calls are about this epoch and this bidder.
+    fn now(&mut self, epoch: Option<Keypair>, bidder: Bidder) -> (Option<Keypair>, Bidder) {
+        let epoch = epoch.map(|e| std::mem::replace(&mut self.epoch, e));
+        let old = (std::mem::replace(&mut self.bidder, bidder.0), std::mem::replace(&mut self.source, bidder.1),
+            std::mem::replace(&mut self.paid, bidder.2), std::mem::replace(&mut self.receipt, bidder.3));
+        (epoch, old)
+    }
+
+    /// The Core pays `FEES` once. They are sold in one epoch to one bidder, who has not claimed yet. Returns the
+    /// epoch, the bidder and what is owed; the next epoch and the next bidder stand ready.
+    fn one_epoch(&mut self) -> (Keypair, Bidder, u64) {
+        self.step(0);
+        self.put(self.quote, 64, FEES);
+        self.says(FEES);
+        self.open().unwrap();
+        self.step(2);
+        self.step(3);
+        let owed = read_u64(&self.w.svm, &self.config.pubkey(), PENDING);
+        assert!(FEES * 9 / 10 < owed && owed < FEES);
+        let next = create_prog_acc_kp(&mut self.w.svm, &self.program, EPOCH_SIZE);
+        let first = std::mem::replace(&mut self.epoch, next);
+        let bidder = self.next_bidder();
+        (first, bidder, owed)
+    }
+
+    /// The bidder of the first epoch claims now, and gets all of it.
+    fn first_is_paid(&mut self, epoch: Keypair, bidder: Bidder, owed: u64) {
+        self.now(Some(epoch), bidder);
+        println!("owed {owed}, in the vault {}", self.held());
+        let claimed = self.send(4);
+        println!("claim: {claimed:?}");
+        assert_eq!((claimed.is_ok(), token_amount(&self.w.svm, &self.paid)), (true, owed));
+    }
+}
+
+/// The market's record says more than what comes. The next epoch is sold and claimed, then the first bidder claims.
+#[test]
+fn row_a_record_that_says_more() {
+    let mut r = Reward::of_core("noop.so");
+    let (epoch, bidder, owed) = r.one_epoch();
+    r.says(owed);
+    r.open().unwrap();
+    println!("the next pot {} with {} in the vault, of which {owed} are owed", read_u64(&r.w.svm, &r.epoch.pubkey(), 48),
+        r.held());
+    for _ in 0..8 {
+        r.step(2);
+    }
+    r.step(3);
+    println!("the next bidder claims: {:?}", r.send(4));
+    r.first_is_paid(epoch, bidder, owed);
+}
+
+/// The Core uses the accounts and the signature that it is given.
+#[test]
+fn row_b_core_that_uses_what_it_gets() {
+    let mut r = Reward::of_core("test_core.so");
+    let (epoch, bidder, owed) = r.one_epoch();
+    let elsewhere = create_tok_acc(&mut r.w.svm, &r.w.mint, &Address::new_unique(), 0);
+    r.w.vault = elsewhere;
+    r.says(1);
+    let opened = r.open();
+    println!("open: {opened:?}, in the vault {}, elsewhere {}", r.held(), token_amount(&r.w.svm, &elsewhere));
+    assert_eq!((r.held(), token_amount(&r.w.svm, &elsewhere)), (FEES, 0));
+    r.first_is_paid(epoch, bidder, owed);
+}
+
+/// The fees are asked for with a DEX account that is read-only.
+#[test]
+fn row_c_fees_with_a_read_only_dex() {
+    let mut r = Reward::new();
+    let fee = r.w.of_market(r.mkt, "rewardAccrued");
+    assert!(fee > 0);
+    r.step(0);
+    let mut ix = r.ix(ASKS);
+    let dex = r.w.dex;
+    ix.accounts.iter_mut().filter(|a| a.pubkey == dex).for_each(|a| a.is_writable = false);
+    let asked = r.send_ix(ix);
+    println!("asked: {asked:?}");
+    assert_eq!((asked.is_ok(), r.held()), (true, fee));
+}

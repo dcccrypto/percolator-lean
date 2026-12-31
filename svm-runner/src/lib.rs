@@ -26,6 +26,7 @@ mod ewma_crank_tests;
 mod governance_and_incentives_tests;
 mod insurance_tests;
 mod our_track_tests;
+mod reward_rows_tests;
 mod unfunded_companion_tests;
 
 use litesvm::LiteSVM;

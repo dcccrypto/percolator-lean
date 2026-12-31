@@ -7,25 +7,30 @@ const SLOTS: u64 = 32;
 /// The lowest rate the reward of these stories is set up with: 0.3 target atoms per quote atom.
 const LOWEST: u64 = 300_000;
 
-struct Reward {
-    w: World,
-    program: Address,
-    config: Keypair,
-    authority: Address,
-    mkt: Address,
-    quote: Address,
-    target: Address,
-    escrow: Address,
-    epoch: Keypair,
-    bidder: Keypair,
-    source: Address,
-    paid: Address,
-    receipt: Keypair,
+pub(crate) struct Reward {
+    pub(crate) w: World,
+    pub(crate) program: Address,
+    pub(crate) config: Keypair,
+    pub(crate) authority: Address,
+    pub(crate) mkt: Address,
+    pub(crate) quote: Address,
+    pub(crate) target: Address,
+    pub(crate) escrow: Address,
+    pub(crate) epoch: Keypair,
+    pub(crate) bidder: Keypair,
+    pub(crate) source: Address,
+    pub(crate) paid: Address,
+    pub(crate) receipt: Keypair,
 }
+
+/// The operation that asks the Core for the fees of the market.
+pub(crate) const ASKS: u8 = 1;
+/// The place of `pendingClaims` in the config.
+pub(crate) const PENDING: usize = 344;
 
 impl Reward {
     /// A market whose fees go to a reward, and one trade that paid some. The accounts are there; no call was made yet.
-    fn new() -> Self {
+    pub(crate) fn new() -> Self {
         let mut w = World::new();
         let program = Address::new_unique();
         w.svm.add_program(program, &elf("reward_module.so")).unwrap();
@@ -52,7 +57,7 @@ impl Reward {
     }
 
     /// The five calls: set up, start an epoch, bid 10 tokens, settle, claim.
-    fn ix(&self, op: u8) -> Instruction {
+    pub(crate) fn ix(&self, op: u8) -> Instruction {
         let (w, config, bidder) = (&self.w, self.config.pubkey(), self.bidder.pubkey());
         let (changed, read) = (|k| AccountMeta::new(k, false), |k| AccountMeta::new_readonly(k, false));
         let accounts = match op {
@@ -79,15 +84,23 @@ impl Reward {
         Instruction { program_id: self.program, accounts, data }
     }
 
-    fn send(&mut self, op: u8) -> Sent {
-        let ix = self.ix(op);
+    /// The market is asked for its fees and the next epoch starts.
+    pub(crate) fn open(&mut self) -> Sent {
+        self.send(1)
+    }
+
+    pub(crate) fn send(&mut self, op: u8) -> Sent {
+        self.send_ix(self.ix(op))
+    }
+
+    pub(crate) fn send_ix(&mut self, ix: Instruction) -> Sent {
         let signers: Vec<&Keypair> = [&self.config, &self.epoch, &self.receipt, &self.bidder].into_iter()
             .filter(|k| ix.accounts.iter().any(|a| a.is_signer && a.pubkey == k.pubkey())).collect();
         self.w.send(ix, &signers)
     }
 
     /// The call `op` works, after the epoch is over if it settles.
-    fn step(&mut self, op: u8) {
+    pub(crate) fn step(&mut self, op: u8) {
         if op == 3 {
             self.w.wait(SLOTS);
         }

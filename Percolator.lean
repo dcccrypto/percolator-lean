@@ -5,6 +5,7 @@ import Percolator.Core.Proofs.TradeRequestBytes
 import Percolator.Core.Proofs.TradeOthers
 import Percolator.Core.Proofs.PortfolioFresh
 import Percolator.Core.Proofs.Program
+import Percolator.TestCore
 import Percolator.TestMatcher
 import Percolator.Oracle.Impl.Formats
 import Percolator.InsuranceModule
