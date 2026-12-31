@@ -23,8 +23,14 @@ What is different from the points below for a feed of version 2 (FeedRelay sourc
 - **The posted price is late, and the pool pays for it.** For a user's token it is made from a 20 s average of the token's one or two pools and Jupiter's current price, and posted when it has moved by 0.4 %
   or every 8 s. Who watches the DEX pools himself can open before it moves
   and keeps the jump less his costs, again and again on a volatile token. Only a wide spread and a small cap hold it down (`docs/risk-spec-2.11.md`).
-- **A token that falls below 10 units of its feed keeps a mark of 10 units.** That is 99.9 % below the least price a feed can start with (10,000 units).
-  Below it the mark stands above the real price until the token is back (rows `Z` of `e2e/litesvm/pushgov.ts`).
+- **A token that falls far enough stops its mark.** With a position open, a falling mark stops at 111 units of the feed: its largest step, 0.9 %, rounds to nothing from there on.
+  That is 98.9 % below the least price a feed can start with (10,000 units). While the position stays open the relay refuses the crank (104), also when the token is back, and after `maxStaleness`
+  anybody can start the wind-down, which is final (`feed-relay-spec.md`, "Very low prices"; `e2e/rw/low-mark.ts`). Until somebody does, holders can still close against the pool at that
+  late mark, and once no position is left the next crank sets the mark to the feed's price again.
+- **With no position in the market the mark follows down to 10 units**, 99.9 % below that least price, and back up with the token. Below 10 units it stands above the real price until then
+  (`e2e/rw/low-mark.ts`; rows `Z` of `e2e/litesvm/pushgov.ts` for the feed's own price).
+- **A position that is opened while the mark is below 111 units holds it there.** The pool can open there. The mark then stays, also when the token is back, and the cranks are accepted:
+  while the pushers go on posting, the market does not go stale, and `maxStaleness` gives nobody a wind-down. The mark moves again when no position is left (`e2e/rw/low-mark.ts`).
 - **The mark is late.** A token that loses 95 % at once needs about half an hour until the mark is there. All that time nobody can open with a
   pool, and holders close at the late mark. **If the holder is losing, the pool pays the difference** (`docs/risk-known-limits.md`, point 1).
 - **A crash costs the market's buffer more than its traders' losses.** The price check is only at the pool. Somebody can trade with himself in Core at the late
