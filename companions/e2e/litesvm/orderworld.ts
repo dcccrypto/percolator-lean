@@ -81,7 +81,7 @@ export class OrderWorld extends UserWorld {
   book(p: GPool) { return ord.lossBook(this.data(p.rcfg), this.bookArgs(p)); }
   /** op 21 with the pool's accounts alone */
   look(p: GPool): Sent { return this.send(ord.look(this.at(p))); }
-  drop(s: Seat, k = s.key): Sent { return this.send(ord.dropClose(this.at(s.pool), { seat: s.seat, signer: k.publicKey }), [k]); }
+  drop(s: Seat, k = s.key, relayCfg?: PublicKey): Sent { return this.send(ord.dropClose(this.at(s.pool), { seat: s.seat, signer: k.publicKey, relayCfg }), [k]); }
   /** op 18, which this program does not have any more: a seat takes over the position of `loser` */
   op18(s: Seat, loser: PublicKey, qty: bigint): Sent { const p = s.pool, d = Buffer.alloc(16), rec = (x: PublicKey) => rc.deriveTakerRec(this.rc, p.rcfg, x)[0], k = (pubkey: PublicKey, isWritable = true, isSigner = false) => ({ pubkey, isWritable, isSigner }); d[0] = 18; d.writeBigUInt64LE(qty, 8);
     return this.send([...[loser, s.pfl].filter((x) => this.held(x).length).map((x) => this.refreshOf(x)), new TransactionInstruction({ programId: this.rc, data: d, keys: [k(p.rcfg), k(this.core, false), k(this.dex, false), k(p.l.market.publicKey), k(loser), k(rec(loser)), k(s.pfl), k(s.seat), k(rec(s.pfl)), k(s.kp.publicKey, false, true)] })], [s.kp]); }

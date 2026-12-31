@@ -258,7 +258,7 @@ jobs:
         env:
           SUITE: ${{ matrix.part }}
         run: |
-          case $SUITE in orders) S="closed-dex orders";; waits) S="closed-waits closed-cuts closed-rounds orders-funding orders-pays";; servers-three) S="orders-servers"; export THREE=1;; servers-relay-*) S="orders-servers"; export RELAY=orders-relay/relay.mjs PART=${SUITE#servers-relay-}/2;; servers-*) S="orders-servers"; export PART=${SUITE#servers-}/2;; random) S="orders-fuzz orders-book orders-attack";; esac
+          case $SUITE in orders) S="closed-dex orders";; waits) S="closed-wish closed-waits closed-cuts closed-rounds orders-funding orders-pays";; servers-three) S="orders-servers"; export THREE=1;; servers-relay-*) S="orders-servers"; export RELAY=orders-relay/relay.mjs PART=${SUITE#servers-relay-}/2;; servers-*) S="orders-servers"; export PART=${SUITE#servers-}/2;; random) S="orders-fuzz orders-book orders-attack";; esac
           CORE_SO=$GITHUB_WORKSPACE/$PIN/build/percolator.so e2e/rw/run.sh $S > /tmp/ord.log 2>&1 && r=0 || r=$?; grep -E "^FAIL|^NUM|ok / " /tmp/ord.log | cut -c1-400 | tail -40; exit $r
       - name: The numbers of docs/closed-dex.md
         if: ${{ !cancelled() && startsWith(matrix.part, 'page') }}
