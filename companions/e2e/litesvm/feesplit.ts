@@ -131,7 +131,7 @@ for (const a of [1n, 2n, 3n, 4n, 5n, 6n, 7n, 9n, 624n, 625n, 9_999n, 10_001n]) {
   const f = W.of(M(l), "rewardAccrued"), x = pay(l, p.lp); check("FS10.wind-down-pays-all-four", W.of(M(l), "status") === BigInt(WINDDOWN) && is(l, f, x, { buffer: true, pool: true }), shown(f, x));
   for (const k of [s.pfl, p.lp]) { W.must(W.refreshOf(k)); W.must(W.clearIx(M(l), k)); } W.must(W.resolveIx(M(l)));
   W.patch(W.vault, (b) => b.writeBigUInt64LE(b.readBigUInt64LE(64) + 20n * U, 64)); const g = put(l, 20n * U), y = pay(l, p.lp);
-  check("FS10.resolved-the-buffer's-part-goes-to-the-liquidity", W.of(M(l), "status") === BigInt(RESOLVED) && is(l, g, y, { buffer: false, pool: true }) && W.conserved(), shown(g, y));
+  check("FS10.resolved-the-buffer-still-gets-its-part", W.of(M(l), "status") === BigInt(RESOLVED) && is(l, g, y, { buffer: true, pool: true }) && W.conserved(), shown(g, y));
 }
 
 // ================================================================ the older market, after all this

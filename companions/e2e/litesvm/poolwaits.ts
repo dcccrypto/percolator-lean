@@ -11,7 +11,7 @@ import * as C from "../../core2/index.js";
 
 const E = LC.LERR, P = 100_000_000n, W = new LauncherWorld(), A = W.feed(1), WAIT = 505, usd = (x: bigint) => `$${(Number(x) / 1e6).toFixed(6)}`;
 const total = (l: Launch) => C.parseInsPool(W.data(l.pool)).totalShares, buffer = (l: Launch) => W.of(l.market.publicKey, "buffer");
-const MIN_SHARES = 20_000n; // Launcher.lean, MIN_POOL_SHARES
+const MIN_SHARES = 2_000n; // Launcher.lean, MIN_POOL_SHARES
 /** a trade of 10 contracts: fees of 1 % of $1,000 wait in the market */
 const fees = (l: Launch, a = W.owner(10_000n * U), b = W.owner(10_000n * U)) => { W.trade(l.market.publicKey, a, b, 10n * U); return W.of(l.market.publicKey, "rewardAccrued"); };
 /** pays out; what the protocol, the creator and the buffer got */

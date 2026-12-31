@@ -213,8 +213,8 @@ for (const cls of [1, 0] as const) {
   const size = 10n * U + 1n + 3n * U + 7n + 123_457n + U; W.trade(M, b, a, size, 0n, true); check(`E.${nm}-flat`, W.leg(a.pfl, M) < 0 && W.leg(b.pfl, M) < 0);
   const p0 = W.balance(t.protocol), c0 = W.balance(t.creator); W.must(W.resolveIx(M)); check(`R0.${nm}-resolved`, W.of(M, "status") === BigInt(RESOLVED));
   const left = W.of(M, "rewardAccrued"), kept = W.of(M, "buffer"); W.refused(`E.${nm}-close-waits-for-the-fees`, W.closeMarketIx(M, l.creator.publicKey), [], null);
-  W.must(W.distributeIx(l, t)); const pc = (left * 3000n) / 10_000n + (left * 2000n) / 10_000n;
-  check(`R1.${nm}-resolved-buffer-share-to-protocol`, W.balance(t.protocol) - p0 === pc && W.balance(t.creator) - c0 === left - pc && W.of(M, "buffer") === kept && W.of(M, "rewardAccrued") === 0n && W.conserved(), `${left}`);
+  W.must(W.distributeIx(l, t)); const pc = (left * 3000n) / 10_000n + (held ? 0n : (left * 2000n) / 10_000n), bc = held ? (left * 2000n) / 10_000n : 0n;
+  check(`R1.${nm}-resolved-buffer-share-${held ? "to-the-stakers" : "to-protocol"}`, W.balance(t.protocol) - p0 === pc && W.balance(t.creator) - c0 === left - pc - bc && W.of(M, "buffer") === kept + bc && W.of(M, "rewardAccrued") === 0n && W.conserved(), `${left}`);
   check(`R1.${nm}-the-buffer-holds-the-stake-and-its-part`, kept === stake + sumB, `${kept} in the buffer`);
   if (held) W.refused(`E.${nm}-close-with-money-in-the-buffer`, W.closeMarketIx(M, l.creator.publicKey), [], null, "the stakers' money is still in it");
   else { W.must(W.closeMarketIx(M, l.creator.publicKey)); check(`E.${nm}-closes-without-stakers`, W.get(M) === null); W.markets = W.markets.filter((k) => !k.equals(M)); }
