@@ -8,7 +8,7 @@
   3. `initReportKey_ok`, `initLock_ok`, `born_locked`: InitRisk, step by step from its first state to its last, ends with the lock on a market of a user, and takes no report key that looks like one.
      `userPool_ok` (in `born_locked` too): who makes such a pool is who takes the money out, and the market has `GoodTerms`: no funding that goes on without trades. `userMarket_ok`: the relay asks for the same.
   4. `only_closes_after_the_end`: after the end the gate that every fill against the pool passes (`postFillGate`) succeeds only if the seat is flat, or on its side and not larger.
-  5. `endStage_ok`, `dueNow_before`, `dueNow_ok`, `dueNow_last`: op 22 closes every seat from the end on while mark and source are at most 1 % apart, and from a day after it on whatever they are.
+  5. `endStage_ok`, `dueNow_before`, `dueNow_ok`, `dueNow_last`: whether op 22 asks no margin of a seat: never before the end, from it on only while mark and source are at most 1 % apart, from a day after it on whatever they are.
      `duePx_ok`, `duePx_near`, `duePx_pays_at_most`: its price is at most 1 % from the mark, has no fee and never costs more than the seat has.
   6. `half_is_carried`: a pool can carry a side that is worth half of its money. `lastShare_ok` (in 5): from that day on op 23 cuts a side to this, wherever the source is.
   7. `lockGate_free`, `openEnded_free`, `pastEnd_free`, `endStage_free`, `closeOne_before`: a pool without a lock is served as before, and so is op 22 on every pool before its end.
@@ -791,7 +791,7 @@ theorem dueNow_before {m c : UInt64} {s : SvmState} (h : s.readU64 (c + 72) = 0)
   rw [h]
   rfl
 
-/-- **From `LAST_CALL` after the end on op 22 closes every seat, whatever the mark and the source's price are**: `endStage` is 2 then (`endStage_ok`), and `dueNow` says 1 without looking at a price. -/
+/-- **From `LAST_CALL` after the end on op 22 asks no margin of any seat, whatever the mark and the source's price are**: `endStage` is 2 then (`endStage_ok`), and `dueNow` says 1 without looking at a price. -/
 theorem dueNow_last {m c : UInt64} {s : SvmState} (h : s.readU64 (c + 72) = 2) : dueNow m c s = .ok 1 s := by
   unfold dueNow
   show SolanaM.bind (loadU64 c 72) _ s = _
