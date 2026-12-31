@@ -4,8 +4,9 @@
   Core (market of 424 bytes, `Percolator/Records.lean`), in the style of its companions (client pre-created,
   self-signing config account; PDA-created records like `InsuranceModule.InitPool`; zero Core CPI).
 
-  What Core cannot do (VERIFIED): anyone may create a market on Core directly (Op 2). So this gate applies to LAUNCHER
-  markets (the only ones we list and serve), not to Core. It never touches funds (G4): it holds no token account and makes no Core CPI.
+  What Core cannot do (VERIFIED): anyone may create a market on Core directly (Op 2). So this gate applies to
+  launches under a launcher config that pins it, not to Core. It touches no market or token funds (G4): it holds no token account and
+  makes no Core CPI. The SOL it moves is a permit's rent.
 
   Instructions (1-byte opcode):
   0. `InitGate`         one-shot: caps, `open`, authority (Squads vault PDA), pins launcher + Core program ids.
@@ -14,7 +15,7 @@
   2. `RevokePermit`     authority: `revoked = 1`. No op clears it, and `GrantPermit` refuses the address of a permit that is there.
   3. `SetCaps`          authority: beta tuning of the caps.
   4. `SetOpen`          authority: toggle `open` (0 = permits required).
-  5. `RenounceAuthority` authority: `authority := 0`; from then on ops 1 to 5 are refused (GA freeze). Launches still count in the permits.
+  5. `RenounceAuthority` authority: `authority := 0`; from then on ops 1 to 5 are refused (GA freeze). A launch that passes the creator's permit still counts in it.
   6. `RecordLaunch`     called BY THE LAUNCHER (CPI) at the end of `LaunchMarket`. Authenticated by the
      launcher's own PDA signer `["lspl", rec.key, bump]` of the pinned launcher program (only that
      program can sign it, and only it calls this), so a call cannot be replayed or forged by a third
@@ -348,8 +349,9 @@ def writePermitSeeds (sbuf : Ptr) (cfgKeyPtr creatorKeyPtr : Ptr) (bump : UInt8)
   let rc ← sysInvokeSignedC buf infos 1 signersArr 1
   SolanaM.require (rc == 0) rc
 
-/-- `permitKey` and `bump` must be the canonical address and bump of `["bgpm", cfg, creator]` under this program. Other bumps give addresses
-    this program can sign for too, and a permit there would have its own `revoked` byte and its own count. -/
+/-- `permitKey` and `bump` must be the canonical address and bump of `["bgpm", cfg, creator]` under this program. Some lower bumps give
+    addresses this program can sign for too, and a permit there would have its own `revoked` byte and its own count. Only `GrantPermit` checks
+    this: `RecordLaunch` takes a permit that an older build granted at such an address, if the program was upgraded in place. -/
 @[noinline] def requirePermitPda (cfgKeyPtr creatorKeyPtr : Ptr) (bump : UInt8) (progId permitKeyPtr : Ptr) : SolanaM Unit := do
   let buf ← Launcher.derivePdaL TAG_PERMIT cfgKeyPtr creatorKeyPtr 32 progId GErr.badPermitAcct
   SolanaM.require (← pubkeyEq (buf + 72) permitKeyPtr) GErr.badPermitAcct

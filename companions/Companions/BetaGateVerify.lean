@@ -1,5 +1,5 @@
 /-
-  Companions.BetaGateVerify: a creator has one permit address. `GrantPermit` calls `requirePermitPda` before it makes the account; these
+  Companions.BetaGateVerify: a creator has one permit address at a gate. `GrantPermit` calls `requirePermitPda` before it makes the account; these
   theorems are about that function. That the handler calls it on its own accounts is read in the code and tested (e2e/litesvm/betagate.ts).
   Not part of the ELF (the entrypoint is `Companions.BetaGate.entrypoint`).
 -/
@@ -63,7 +63,8 @@ theorem permit_address {cfg creator prog permit : Ptr} {bump : UInt8} {s t : Svm
   · rw [ht]; exact hFr x (by omega)
 
 /-- THEOREM BG2 `one_permit_address`: two calls that return, at any two times and with any bumps, for the same gate, creator and program had
-    the same permit key and the same bump. So there is no second address at which a creator can be given a permit. -/
+    the same permit key and the same bump. So `GrantPermit`, which calls this check (read and tested, not proved), has no second address
+    for a creator at a gate. -/
 theorem one_permit_address {cfg creator prog permit cfg' creator' prog' permit' : Ptr} {bump bump' : UInt8} {s t s' t' : SvmState}
     (hP : Placed s cfg creator prog permit) (hP' : Placed s' cfg' creator' prog' permit')
     (h : requirePermitPda cfg creator bump prog permit s = .ok () t) (h' : requirePermitPda cfg' creator' bump' prog' permit' s' = .ok () t')
