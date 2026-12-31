@@ -38,11 +38,6 @@ jobs:
             mut-39e23e76-
       - name: Proof
         working-directory: companions
-        run: set -o pipefail; time lake build Companions.${{ matrix.m }} 2>&1 | cut -c1-6000 | tail -400
-      - uses: actions/cache/save@v4
-        if: always()
-        with:
-          path: |
-            src/percolator-lean-a653dcf/.lake
-            companions/.lake
-          key: mut-39e23e76-px-${{ matrix.m }}-${{ github.sha }}
+        run: |
+          lake build $(sed -n 's/^import \(Companions[^ ]*\).*/\1/p' Companions/${{ matrix.m }}.lean) > /tmp/deps.log 2>&1 || { tail -5 /tmp/deps.log; exit 1; }
+          lake env lean Companions/${{ matrix.m }}.lean > /tmp/p.log 2>&1; r=$?; echo "BEGIN"; grep -v "deprecated\|^Hint: Rep\|̵" /tmp/p.log | cut -c1-1200 | head -500; echo "END $r"; exit $r
