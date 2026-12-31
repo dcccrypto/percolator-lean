@@ -313,11 +313,11 @@ theorem canonBump_above {tag : UInt32} {k1 k2 pid ex : Ptr} {err b : UInt64} {s 
     writeU64_mem_outside _ _ _ _ (by omega) (by omega), writeU64_mem_outside _ _ _ _ (by omega) (by omega), writeU64_mem_outside _ _ _ _ (by omega) (by omega),
     writeU32_mem_outside _ _ _ _ (by omega) (by omega)]
 
-/-- **Op 24, for every input.** It succeeds only with the signature of the account from whose key the pool's address comes (with the market in the pool), only on a pool that is locked and
+/-- **Op 24, for every input.** It succeeds only with the signature of the account from whose key the pool's address comes (with the market in the pool, under this program: `pid` of the instruction), only on a pool that is locked and
     has no end, and then the end is 7 days of chain time from now, the lock stands, and no other byte of any account has changed. -/
 theorem notice_ok {input : Ptr} {s t : SvmState} (h : handleNotice input s = .ok () t)
     (hsp : 104 ≤ s.stackSp.toNat) (hlo : s.stackSp.toNat ≤ input.toNat) (hhi : input.toNat + 1000 ≤ 2 ^ 64) :
-    (∃ creator pid b u, AccountView.nextCursor (Input.firstAccount input) s = .ok creator s ∧ s.readU8 (creator + ABI.accIsSignerOffset) ≠ 0 ∧
+    (∃ creator n ix pid b u, Input.parseIxOnly input s = .ok (n, Input.firstAccount input, ix, pid) s ∧ AccountView.nextCursor (Input.firstAccount input) s = .ok creator s ∧ s.readU8 (creator + ABI.accIsSignerOffset) ≠ 0 ∧
       canonBump TAG_CFG (cfgOf input + CfgOff.market) (AccountView.keyPtr creator) pid (AccountView.keyPtr (Input.firstAccount input)) RErr.unauthorized s = .ok b u) ∧
     Locked s (cfgOf input) ∧ endOf s (cfgOf input) = NEVER ∧
     Locked t (cfgOf input) ∧ (endOf t (cfgOf input)).toNat = s.unixTimestamp.toNat + 604800 ∧
@@ -357,7 +357,7 @@ theorem notice_ok {input : Ptr} {s t : SvmState} (h : handleNotice input s = .ok
   have en : endOf t (cfgOf input) = ts + NOTICE_SECS := by unfold endOf; rw [m, e3, rd_self]
   have ent : (endOf t (cfgOf input)).toNat = s.unixTimestamp.toNat + 604800 := by
     rw [en, UInt64.toNat_add, show NOTICE_SECS.toNat = 604800 from rfl, ← ets']; omega
-  refine ⟨⟨creator, pid, bump, s1, hcr, by simpa using sig, h1⟩, (ab.locked a b).mp l, by rw [← ab.endOf a b]; exact nev, ?_, ent, fun x hx hout => ?_⟩
+  refine ⟨⟨creator, n, ix, pid, bump, s1, by rw [← er]; rw [e0] at h0; exact h0, hcr, by simpa using sig, h1⟩, (ab.locked a b).mp l, by rw [← ab.endOf a b]; exact nev, ?_, ent, fun x hx hout => ?_⟩
   · have o6 := at6 b
     have m8 : t.readU8 (cfgOf input + CfgOff.attMaxTier) = s3.readU8 (cfgOf input + CfgOff.attMaxTier) := by show t.mem _ = s3.mem _; rw [e4]
     unfold Locked Marked
@@ -563,38 +563,38 @@ theorem born_locked {input : Ptr} {s t : SvmState} (h : handleInit input s = .ok
   have er : rcfg = Input.firstAccount input := (parse_ok h0).2
   try dsimp only at h
   subst er
-  obtain ⟨-, h⟩ := SvmPeel.bind_require_ok h
-  obtain ⟨payer, c1, h⟩ := SvmPeel.bind_pureM_ok h
-  obtain ⟨percProg, c2, h⟩ := SvmPeel.bind_pureM_ok h
-  obtain ⟨dex, c3, h⟩ := SvmPeel.bind_pureM_ok h
-  obtain ⟨mkt, c4, h⟩ := SvmPeel.bind_pureM_ok h
-  obtain ⟨lpPfl, c5, h⟩ := SvmPeel.bind_pureM_ok h
-  obtain ⟨rcPda, c6, h⟩ := SvmPeel.bind_pureM_ok h
+  replace h := (SvmPeel.bind_require_ok h).2
+  have h2 := SvmPeel.bind_pureM_ok h; clear h; obtain ⟨payer, c1, h⟩ := h2
+  have h2 := SvmPeel.bind_pureM_ok h; clear h; obtain ⟨percProg, c2, h⟩ := h2
+  have h2 := SvmPeel.bind_pureM_ok h; clear h; obtain ⟨dex, c3, h⟩ := h2
+  have h2 := SvmPeel.bind_pureM_ok h; clear h; obtain ⟨mkt, c4, h⟩ := h2
+  have h2 := SvmPeel.bind_pureM_ok h; clear h; obtain ⟨lpPfl, c5, h⟩ := h2
+  have h2 := SvmPeel.bind_pureM_ok h; clear h; obtain ⟨rcPda, c6, h⟩ := h2
   refine ⟨n, ix, progId, payer, percProg, dex, mkt, lpPfl, rcPda, h0, ⟨c1, c2, c3, c4, c5, c6⟩, ?_⟩
   clear h0 c1 c2 c3 c4 c5 c6
   repeat first
-    | with_reducible obtain ⟨_, -, h⟩ := SvmPeel.bind_pureM_ok h
+    | with_reducible (have h2 := SvmPeel.bind_pureM_ok h; clear h; obtain ⟨_, -, h⟩ := h2)
     | dsimp only at h
-  obtain ⟨⟨⟩, u1, r1, h⟩ := (bind_ok_iff ..).mp h
-  obtain ⟨b0, u2, r2, h⟩ := (bind_ok_iff ..).mp h
+  have h2 := (bind_ok_iff ..).mp h; clear h; obtain ⟨⟨⟩, u1, r1, h⟩ := h2
+  have h2 := (bind_ok_iff ..).mp h; clear h; obtain ⟨b0, u2, r2, h⟩ := h2
   try dsimp only at h
-  obtain ⟨bump, -, h⟩ := SvmPeel.bind_pureM_ok h
+  have h2 := SvmPeel.bind_pureM_ok h; clear h; obtain ⟨bump, -, h⟩ := h2
   repeat first
-    | with_reducible obtain ⟨_, -, h⟩ := SvmPeel.bind_pureM_ok h
+    | with_reducible (have h2 := SvmPeel.bind_pureM_ok h; clear h; obtain ⟨_, -, h⟩ := h2)
     | dsimp only at h
-  obtain ⟨⟨⟩, u3, r3, h⟩ := (bind_ok_iff ..).mp h
+  have h2 := (bind_ok_iff ..).mp h; clear h; obtain ⟨⟨⟩, u3, r3, h⟩ := h2
   repeat first
-    | with_reducible obtain ⟨_, -, h⟩ := SvmPeel.bind_pureM_ok h
+    | with_reducible (have h2 := SvmPeel.bind_pureM_ok h; clear h; obtain ⟨_, -, h⟩ := h2)
     | dsimp only at h
   trace_state
-  obtain ⟨⟨⟩, v3, r4, h⟩ := (bind_ok_iff ..).mp h
+  have h2 := (bind_ok_iff ..).mp h; clear h; obtain ⟨⟨⟩, v3, r4, h⟩ := h2
   obtain ⟨e4, one⟩ := userPool_ok r4
   subst e4
-  obtain ⟨⟨⟩, u4, r5, h⟩ := (bind_ok_iff ..).mp h
+  have h2 := (bind_ok_iff ..).mp h; clear h; obtain ⟨⟨⟩, u4, r5, h⟩ := h2
   repeat first
-    | with_reducible obtain ⟨_, -, h⟩ := SvmPeel.bind_pureM_ok h
+    | with_reducible (have h2 := SvmPeel.bind_pureM_ok h; clear h; obtain ⟨_, -, h⟩ := h2)
     | dsimp only at h
-  obtain ⟨now, u5, r6, h⟩ := (bind_ok_iff ..).mp h
+  have h2 := (bind_ok_iff ..).mp h; clear h; obtain ⟨now, u5, r6, h⟩ := h2
   suffices x : ∃ vm am u6 u7, initHead percProg dex mkt lpPfl ix (cfgOf input) bump vm am u5 = .ok () u6 ∧ initReportKey (AccountView.dataPtr mkt) (cfgOf input) (ix.ptr + 192) u6 = .ok () u7 ∧
       ∃ lam kink util spread launch lTier t0 t1 t2 l1 l2 l3 ep pad,
         initRest ix (AccountView.dataPtr mkt) (cfgOf input) lam kink util spread launch lTier t0 t1 t2 l1 l2 l3 ep now pad u7 = .ok () t by
@@ -612,7 +612,7 @@ theorem born_locked {input : Ptr} {s t : SvmState} (h : handleInit input s = .ok
   generalize hk : initReportKey = keyF at h ⊢
   iterate 12 with_reducible (have h2 := (bind_ok_iff ..).mp h; clear h; obtain ⟨⟨⟩, _, _, h⟩ := h2)
   trace_state
-  obtain ⟨⟨⟩, u7, a2, h⟩ := (bind_ok_iff ..).mp h
+  have h2 := (bind_ok_iff ..).mp h; clear h; obtain ⟨⟨⟩, u7, a2, h⟩ := h2
   refine ⟨_, _, _, u7, ?_, a2, _, _, _, _, _, _, _, _, _, _, _, _, _, _, h⟩
   unfold initHead
   repeat with_reducible first

@@ -430,24 +430,29 @@ instance (a b c : AccountView) (p : Ptr) : SvmPeel.PureOp (checkDestTok a b c p)
 
 /-- `bufHeld` only reads. -/
 theorem bufHeld_reads {pool mkt : AccountView} {cData mData : Ptr} {r : UInt64} {s t : SvmState} (h : bufHeld pool mkt cData mData s = .ok r t) : t = s := by
-  have o : SvmPeel.PureOp (bufOurs pool mkt cData mData) := by unfold bufOurs; dsimp only; infer_instance
+  have o : SvmPeel.PureOp (bufOurs pool mkt cData mData) := by
+    unfold bufOurs
+    refine ⟨?_⟩
+    repeat first
+      | exact PureM.pure _
+      | (refine PureM.bind SvmPeel.PureOp.pureM fun _ => ?_; try dsimp only)
+      | split
   have p : SvmPeel.PureOp (bufHeld pool mkt cData mData) := by unfold bufHeld; infer_instance
   exact p.pureM _ _ _ h
 
-/-- An `if` without an `else` that ran, as one step of its own. -/
-private theorem step_if {α : Type} {c : Prop} [Decidable c] {x : SolanaM Unit} {k : SolanaM α} {s t : SvmState} {r : α}
-    (h : (if c then (x >>= fun _ => k) else k) s = .ok r t) : ∃ u, (if c then x else pure ()) s = .ok () u ∧ k u = .ok r t := by
-  by_cases q : c
-  · rw [ite_eq_left q] at h ⊢
-    obtain ⟨⟨⟩, u, a, b⟩ := (bind_ok_iff _ _ _ _ _).mp h
-    exact ⟨u, a, b⟩
-  · rw [ite_eq_right q] at h ⊢
-    exact ⟨s, rfl, h⟩
+/-- The two ways of an `if` that ran. -/
+private theorem ite_run {α : Type} {c : Prop} [Decidable c] {x y : SolanaM α} {s t : SvmState} {r : α} (h : (if c then x else y) s = .ok r t) :
+    (c ∧ x s = .ok r t) ∨ (¬ c ∧ y s = .ok r t) := by
+  by_cases k : c
+  · exact .inl ⟨k, by rwa [ite_eq_left k] at h⟩
+  · exact .inr ⟨k, by rwa [ite_eq_right k] at h⟩
 
-private theorem step_if' {α : Type} {c : Prop} [Decidable c] {x : SolanaM Unit} {k : Unit → SolanaM α} {s t : SvmState} {r : α}
-    (h : ((if c then x else pure ()) >>= k) s = .ok r t) : ∃ u, (if c then x else pure ()) s = .ok () u ∧ k () u = .ok r t := by
-  obtain ⟨⟨⟩, u, a, b⟩ := (bind_ok_iff _ _ _ _ _).mp h
-  exact ⟨u, a, b⟩
+/-- An `if` without an `else` is a step of its own. -/
+private theorem join_if {α : Type} {c : Prop} [Decidable c] {x : SolanaM Unit} {k : SolanaM α} :
+    ((if c then x else pure ()) >>= fun _ => k) = (if c then (x >>= fun _ => k) else k) := by
+  by_cases q : c
+  · rw [ite_eq_left q, ite_eq_left q]
+  · rw [ite_eq_right q, ite_eq_right q]; rfl
 
 /-- Account `b` is the one after `a` in the accounts of the instruction, as they stand in `s`. -/
 def Next (s : SvmState) (a b : AccountView) : Prop := AccountView.nextCursor a s = .ok b s
@@ -507,23 +512,23 @@ theorem distribute_pays_the_buffer {input : Ptr} {s t : SvmState} (h : handleDis
     rfl
   try dsimp only at h
   subst er
-  obtain ⟨-, h⟩ := SvmPeel.bind_require_ok h
-  obtain ⟨mrec, c1, h⟩ := SvmPeel.bind_pureM_ok h
-  obtain ⟨percProg, c2, h⟩ := SvmPeel.bind_pureM_ok h
-  obtain ⟨dex, c3, h⟩ := SvmPeel.bind_pureM_ok h
-  obtain ⟨mkt, c4, h⟩ := SvmPeel.bind_pureM_ok h
-  obtain ⟨splitPda, c5, h⟩ := SvmPeel.bind_pureM_ok h
-  obtain ⟨mint, c6, h⟩ := SvmPeel.bind_pureM_ok h
-  obtain ⟨dexVault, c7, h⟩ := SvmPeel.bind_pureM_ok h
-  obtain ⟨protocolTok, c8, h⟩ := SvmPeel.bind_pureM_ok h
-  obtain ⟨creatorTok, c9, h⟩ := SvmPeel.bind_pureM_ok h
-  obtain ⟨tokProg, c10, h⟩ := SvmPeel.bind_pureM_ok h
-  obtain ⟨bufTok, c11, h⟩ := SvmPeel.bind_pureM_ok h
-  obtain ⟨bufPool, c12, h⟩ := SvmPeel.bind_pureM_ok h
+  replace h := (SvmPeel.bind_require_ok h).2
+  have h2 := SvmPeel.bind_pureM_ok h; clear h; obtain ⟨mrec, c1, h⟩ := h2
+  have h2 := SvmPeel.bind_pureM_ok h; clear h; obtain ⟨percProg, c2, h⟩ := h2
+  have h2 := SvmPeel.bind_pureM_ok h; clear h; obtain ⟨dex, c3, h⟩ := h2
+  have h2 := SvmPeel.bind_pureM_ok h; clear h; obtain ⟨mkt, c4, h⟩ := h2
+  have h2 := SvmPeel.bind_pureM_ok h; clear h; obtain ⟨splitPda, c5, h⟩ := h2
+  have h2 := SvmPeel.bind_pureM_ok h; clear h; obtain ⟨mint, c6, h⟩ := h2
+  have h2 := SvmPeel.bind_pureM_ok h; clear h; obtain ⟨dexVault, c7, h⟩ := h2
+  have h2 := SvmPeel.bind_pureM_ok h; clear h; obtain ⟨protocolTok, c8, h⟩ := h2
+  have h2 := SvmPeel.bind_pureM_ok h; clear h; obtain ⟨creatorTok, c9, h⟩ := h2
+  have h2 := SvmPeel.bind_pureM_ok h; clear h; obtain ⟨tokProg, c10, h⟩ := h2
+  have h2 := SvmPeel.bind_pureM_ok h; clear h; obtain ⟨bufTok, c11, h⟩ := h2
+  have h2 := SvmPeel.bind_pureM_ok h; clear h; obtain ⟨bufPool, c12, h⟩ := h2
   refine ⟨n, ix, progId, mrec, percProg, dex, mkt, splitPda, mint, dexVault, protocolTok, creatorTok, tokProg, bufTok, bufPool, h0, ⟨c1, c2, c3, c4, c5, c6, c7, c8, c9, c10, c11, c12⟩, ?_⟩
   clear h0 c1 c2 c3 c4 c5 c6 c7 c8 c9 c10 c11 c12
   svm_peel_all h
-  obtain ⟨held, s1, hh, h⟩ := (bind_ok_iff _ _ _ _ _).mp h
+  have h2 := (bind_ok_iff _ _ _ _ _).mp h; clear h; obtain ⟨held, s1, hh, h⟩ := h2
   have es := bufHeld_reads hh
   subst es
   try dsimp only at h
@@ -541,30 +546,45 @@ theorem distribute_pays_the_buffer {input : Ptr} {s t : SvmState} (h : handleDis
           cpiDeposit IxOp.depositBuffer percProg dex mkt splitPda bufTok mint dexVault tokProg mrec (planBuffer a bb (held != 0)) else pure ()) u2 = .ok () u3 ∧
         afterBuffer percProg dex mkt splitPda mint dexVault creatorTok tokProg bufTok mrec lp (splitProtocol a pb bb lb (held != 0)) (planBuffer a bb (held != 0))
           (splitLiquidity a pb bb lb (held != 0) (lp != mkt)) (splitCreator a pb bb lb (held != 0) (lp != mkt)) lb bump u3 = .ok () t := by
+    have fin (lp : AccountView) (u0 : SvmState) (h : (SolanaM.require (a > 0) LErr.nothingAccrued >>= fun _ => loadU8 (AccountView.dataPtr mrec) RecOff.splitBump >>= fun bump =>
+        (if splitProtocol a pb bb lb (held != 0) > 0 then
+          cpiClaimReward percProg dex mkt splitPda mint dexVault protocolTok tokProg (splitProtocol a pb bb lb (held != 0)) (AccountView.keyPtr mrec) bump else pure ()) >>= fun _ =>
+        (if planBuffer a bb (held != 0) + splitLiquidity a pb bb lb (held != 0) (lp != mkt) > 0 then
+          cpiClaimReward percProg dex mkt splitPda mint dexVault bufTok tokProg (planBuffer a bb (held != 0) + splitLiquidity a pb bb lb (held != 0) (lp != mkt)) (AccountView.keyPtr mrec) bump
+          else pure ()) >>= fun _ =>
+        (if planBuffer a bb (held != 0) > 0 then
+          cpiDeposit IxOp.depositBuffer percProg dex mkt splitPda bufTok mint dexVault tokProg mrec (planBuffer a bb (held != 0)) else pure ()) >>= fun _ =>
+        afterBuffer percProg dex mkt splitPda mint dexVault creatorTok tokProg bufTok mrec lp (splitProtocol a pb bb lb (held != 0)) (planBuffer a bb (held != 0))
+          (splitLiquidity a pb bb lb (held != 0) (lp != mkt)) (splitCreator a pb bb lb (held != 0) (lp != mkt)) lb bump) u0 = .ok () t) : 0 < a ∧ ∃ bump u1 u2 u3,
+        (if splitProtocol a pb bb lb (held != 0) > 0 then
+          cpiClaimReward percProg dex mkt splitPda mint dexVault protocolTok tokProg (splitProtocol a pb bb lb (held != 0)) (AccountView.keyPtr mrec) bump else pure ()) u0 = .ok () u1 ∧
+        (if planBuffer a bb (held != 0) + splitLiquidity a pb bb lb (held != 0) (lp != mkt) > 0 then
+          cpiClaimReward percProg dex mkt splitPda mint dexVault bufTok tokProg (planBuffer a bb (held != 0) + splitLiquidity a pb bb lb (held != 0) (lp != mkt)) (AccountView.keyPtr mrec) bump
+          else pure ()) u1 = .ok () u2 ∧
+        (if planBuffer a bb (held != 0) > 0 then
+          cpiDeposit IxOp.depositBuffer percProg dex mkt splitPda bufTok mint dexVault tokProg mrec (planBuffer a bb (held != 0)) else pure ()) u2 = .ok () u3 ∧
+        afterBuffer percProg dex mkt splitPda mint dexVault creatorTok tokProg bufTok mrec lp (splitProtocol a pb bb lb (held != 0)) (planBuffer a bb (held != 0))
+          (splitLiquidity a pb bb lb (held != 0) (lp != mkt)) (splitCreator a pb bb lb (held != 0) (lp != mkt)) lb bump u3 = .ok () t := by
+      obtain ⟨pos, h⟩ := SvmPeel.bind_require_ok h
+      replace h := SvmPeel.bind_loadU8_ok h
+      obtain ⟨⟨⟩, u1, h1, h⟩ := (bind_ok_iff _ _ _ _ _).mp h
+      obtain ⟨⟨⟩, u2, h2, h⟩ := (bind_ok_iff _ _ _ _ _).mp h
+      obtain ⟨⟨⟩, u3, h3, h⟩ := (bind_ok_iff _ _ _ _ _).mp h
+      exact ⟨of_decide_eq_true pos, _, u1, u2, u3, h1, h2, h3, h⟩
     trace_state
-    split at h
-    all_goals
-      rename_i z
+    rcases ite_run h with ⟨z, h⟩ | ⟨z, h⟩
+    · rw [ite_eq_left z]
+      refine ⟨mkt, s1, rfl, fin mkt s1 ?_⟩
       first
-        | rw [ite_eq_left z]
-        | rw [ite_eq_right z]
+        | exact h
+        | (simp only [join_if]; exact h)
+    · rw [ite_eq_right z]
+      obtain ⟨lp, u0, hl, h⟩ := (bind_ok_iff _ _ _ _ _).mp h
+      refine ⟨lp, u0, hl, fin lp u0 ?_⟩
       first
-        | (obtain ⟨lp, u0, hl, h⟩ := (bind_ok_iff _ _ _ _ _).mp h
-           refine ⟨lp, u0, hl, ?_⟩
-           obtain ⟨pos, h⟩ := SvmPeel.bind_require_ok h
-           replace h := SvmPeel.bind_loadU8_ok h
-           obtain ⟨u1, h1, h⟩ := step_if h
-           obtain ⟨u2, h2, h⟩ := step_if h
-           obtain ⟨u3, h3, h⟩ := step_if h
-           exact ⟨of_decide_eq_true pos, _, u1, u2, u3, h1, h2, h3, h⟩)
-        | (refine ⟨mkt, s1, rfl, ?_⟩
-           obtain ⟨pos, h⟩ := SvmPeel.bind_require_ok h
-           replace h := SvmPeel.bind_loadU8_ok h
-           obtain ⟨u1, h1, h⟩ := step_if h
-           obtain ⟨u2, h2, h⟩ := step_if h
-           obtain ⟨u3, h3, h⟩ := step_if h
-           exact ⟨of_decide_eq_true pos, _, u1, u2, u3, h1, h2, h3, h⟩)
+        | exact h
+        | (simp only [join_if]; exact h)
   obtain ⟨lp, u0, hl, pos, bump, u1, u2, u3, h1, h2, h3, h4⟩ := key
-  exact ⟨a, pb, bb, lb, held, ea.symm, pos, ep.symm, eb.symm, el.symm, hh, lp, bump, u0, u1, u2, u3, hl, h1, h2, h3, h4⟩
+  exact ⟨a, pb, bb, lb, held, by first | rfl | exact ea.symm, pos, by first | rfl | exact ep.symm, by first | rfl | exact eb.symm, by first | rfl | exact el.symm, hh, lp, bump, u0, u1, u2, u3, hl, h1, h2, h3, h4⟩
 
 end Companions.Launcher.Verify
