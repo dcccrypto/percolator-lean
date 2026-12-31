@@ -78,13 +78,17 @@ export class Answers {
   /** `startSlot`: this server does not know what it has signed before it started, so it takes no order for a slot in which that could still land (`since` in server.ts) */
   constructor(private startSlot: bigint, private mostBuried = 20_000, private eachBuried = 200) {}
   /** what an order must be before anything is done for it; also for one that comes a second time */
-  door(s: Signed, slot: bigint, ahead = AHEAD) {
+  /** what the order itself says: costs nothing to check, so it is checked before anything is spent on the order */
+  form(s: Signed, slot: bigint, ahead = AHEAD) {
     if (s.o.resting || s.o.trigger) throw new No("form", "these servers do not take resting orders yet");
     if (s.o.lastSlot <= s.o.madeSlot) throw new No("form", "its last slot is not after its first one");
     if (s.o.madeSlot <= this.startSlot) throw new No("old", "signed before this server started: look at the position before you sign again");
     if (s.o.madeSlot > slot + ahead) throw new No("busy", "signed for a slot that has not come here yet"); // a price must not be older than the slot from which the fill counts
     if (s.o.lastSlot < slot + LEFT) throw new No("over", "its last slot has passed, or is too near"); // the fill would come too late and cost the servers a fee
     if (s.o.lastSlot > slot + 50n) throw new No("long", "it lives longer than 50 slots");
+  }
+  door(s: Signed, slot: bigint, ahead = AHEAD) {
+    this.form(s, slot, ahead);
     if (!this.sure.has(s)) { if (!signedBy(s.sig, ord.orderMessage(s.o), s.key.toBytes())) throw new No("form", WRONG); this.sure.add(s); } // last: it costs the most
     const b = this.buried.get(whole(s)); if (b) throw b.no;
   }
@@ -203,6 +207,9 @@ export class Addresses {
   /** `v`: what a proxy says about who calls. Some write a list, and only its last entry is their own: the rest is what the caller has sent */
   static said(v: string) { return Addresses.of(v.slice(v.lastIndexOf(",") + 1).trim()); }
   static of(ip: string) { const v = ip.replace(/^::ffff:(?=\d+\.)/, ""); if (!v.includes(":")) return v; const [a, b] = v.split("::"), x = a ? a.split(":") : [], y = b ? b.split(":") : []; return [...x, ...(b === undefined ? [] : Array(Math.max(0, 8 - x.length - y.length)).fill("0")), ...y].slice(0, 4).map((h) => h.toLowerCase().replace(/^0+(?=.)/, "")).join(":"); }
+  private fined = new WeakMap<object, number>();
+  /** `fine`, but at most once in `every` for an address: what else it sends can not push its neighbours further into debt. False: not fined, it was not long ago */
+  fineOnce(ip: string, now: number, n: number, every = 10_000) { const x = this.one(ip, now); if (now - (this.fined.get(x) ?? -Infinity) < every) return false; this.fined.set(x, now); x.left -= n; return true; }
   private one(ip: string, now: number) { let x = this.at.get(ip); if (!x) this.at.set(ip, (x = { n: 0, left: this.burst, t: now })); x.left = Math.min(this.burst, x.left + (Math.max(0, now - x.t) * this.rate) / 1000); x.t = now; return x; }
   enter(ip: string, now: number): (() => void) | undefined { const x = this.one(ip, now); if (x.n >= this.most) return; x.n++; let in_ = true; return () => { if (in_) x.n--; in_ = false; }; }
   /** `cost`: more than one for what costs more */
@@ -212,6 +219,32 @@ export class Addresses {
   /** who is gone and has everything back is forgotten */
   clean(now: number) { for (const [ip, x] of this.at) if (!x.n && x.left + (Math.max(0, now - x.t) * this.rate) / 1000 >= this.burst) this.at.delete(ip); }
   get size() { return this.at.size; }
+}
+/** The seats that are on chain, by their address: the whole list now and then, new ones also by news. It only opens a way in: who is not in it is treated as without a list, but for the tenth of the budget that is held for the others (`Budget`). At most `most`: who was in it stays */
+export class Listed {
+  private at = new Set<string>(); private news = new Set<string>(); /** the news of the time before the read that is asked for now: a node that lags does not have them yet */ private before = new Set<string>();
+  constructor(private most = 20_000) {}
+  has(id: string) { return this.at.has(id); }
+  /** is this what a seat begins with? An account that is not opened yet has no mark */
+  static seat(b: Buffer) { return b.length >= 6 && b.readUInt32LE(0) === ord.SEAT_MAGIC && b[5] === 1; }
+  add(id: string) { if (this.news.size < this.most) this.news.add(id); if (this.at.size < this.most) this.at.add(id); }
+  /** the node says that there is no such seat: it was closed, and a closed one brings no news. Else it would stay until the next read, and whoever names it would ask again and again as one that is in the list */
+  drop(id: string) { this.at.delete(id); this.news.delete(id); this.before.delete(id); }
+  /** the whole list is asked for now. Its answer replaces the old one: what is gone goes, and what the news brought meanwhile, or since the read before, stays. True: there were more than it holds */
+  reading() { this.before = this.news; this.news = new Set(); return (ids: readonly string[]) => { const next = new Set<string>(), add = (id: string) => { if (next.size < this.most) next.add(id); }; for (const id of ids) if (this.at.has(id)) add(id); this.before.forEach(add); this.news.forEach(add); ids.forEach(add); this.at = next; return ids.length > this.most; }; }
+  get size() { return this.at.size; }
+}
+/** A budget of new seats, `most` at once and `rate` a second. While there is a list of seats a tenth of it is held for who is in the list; what of that is not needed goes back to all. Never more for the node than the budget */
+export class Budget {
+  private left: number; private held = 0; private at?: number;
+  constructor(private most: number, private rate: number) { this.left = most; }
+  /** `has`: the seat is in the list, and may draw on what is held for those. `list`: there is one */
+  may(now: number, has: boolean, list: boolean) {
+    const part = list ? 0.1 : 0, add = (Math.max(0, now - (this.at ?? now)) * this.rate) / 1000, held = this.held + add * part; this.at = now;
+    this.held = Math.min(this.most * part, held); this.left = Math.min(this.most * (1 - part), this.left + add * (1 - part) + Math.max(0, held - this.held));
+    if (this.left >= 1) this.left--; else if (has && this.held >= 1) this.held--; else return false;
+    return true;
+  }
 }
 /** Who gets this server's signature first and has a whole fill in its hand: it can hold it back to see where the price goes. After more than `most` requests
  *  in an hour that it did not answer in time, if that is more than one in five (one in fifty for an order that the third server has no price for), it is
