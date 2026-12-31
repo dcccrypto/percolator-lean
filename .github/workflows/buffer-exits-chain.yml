@@ -12,14 +12,14 @@ concurrency:
 jobs:
   tests:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
-        part: [sdk, sdk-before, site, site-before, site-wide, site-wide-base]
+        part: [sdk, sdk-before, site, site-before, site-types, site-lock, site-wide, site-wide-base]
     env:
       SDK_BASE: 2488dcc040113d17b0e4f66124d4593c21a31d80
-      SITE_BASE: 27d533ae
+      SITE_BASE: '809246953'
     steps:
       - uses: actions/checkout@v4
         with: { path: lean }
@@ -45,7 +45,7 @@ jobs:
         working-directory: sdk-new/lean
       - run: |
           sha256sum elf/core/*.so elf/addons/*.so; git -C site log --oneline -1; git -C sdk-new log --oneline -1
-          { echo "LEAN_SDK=$PWD/sdk/lean"; echo "LEAN_ELF_DIR=$PWD/elf/core"; echo "LEAN_ADDON_ELF_DIR=$PWD/elf/addons"; echo "LEAN_ORDERS_ELF_DIR=$PWD/elf/addons"; } >> "$GITHUB_ENV"
+          { echo "LEAN_SDK=$PWD/sdk/lean"; echo "LEAN_ELF_DIR=$PWD/elf/core"; echo "LEAN_ADDON_ELF_DIR=$PWD/elf/addons"; echo "LEAN_ORDERS_ELF_DIR=$PWD/elf/addons"; echo "LEAN_LOCK_ELF=$PWD/lean/companions/e2e/opening-stake-kit/opening_stake.so"; } >> "$GITHUB_ENV"
       - if: matrix.part == 'sdk'
         run: pnpm exec vitest run --config vitest.e2e.config.ts --reporter=verbose test/e2e/pool-waiting test/e2e/pool.test.ts test/e2e/payout-account test/e2e/hunt/r5-pool test/e2e/hunt/r29-c40 test/e2e/hunt/r6-council
         working-directory: sdk-new/lean
@@ -56,9 +56,11 @@ jobs:
           git checkout -q "$SDK_BASE" -- src
           pnpm exec vitest run --reporter=verbose test/unit/pool-waiting test/unit/fee-account > /tmp/red.log 2>&1 || true
           pnpm exec vitest run --config vitest.e2e.config.ts --reporter=verbose test/e2e/pool-waiting >> /tmp/red.log 2>&1 || true
+          echo "== r6-council on the code of before ==" >> /tmp/red.log
+          pnpm exec vitest run --config vitest.e2e.config.ts --reporter=dot test/e2e/hunt/r6-council >> /tmp/red.log 2>&1 || true
           sed 's/\x1b\[[0-9;]*m//g' /tmp/red.log | tee /tmp/plain.log; grep -qE 'Tests .*failed' /tmp/plain.log
       - if: matrix.part == 'site'
-        run: pnpm exec vitest run --reporter=verbose __tests__/engine/addons/buffer-exits __tests__/engine/addons/buffer.test.tsx __tests__/engine/addons/buffer-part __tests__/engine/addons/buffer-gain __tests__/engine/addons/payout-account
+        run: pnpm exec vitest run --reporter=verbose __tests__/engine/addons/buffer-exits __tests__/engine/addons/buffer.test.tsx __tests__/engine/addons/buffer-part __tests__/engine/addons/buffer-gain __tests__/engine/addons/payout-account __tests__/engine/addons/stake-lock-reads __tests__/engine/addons/stake-lock.test.tsx __tests__/engine/addons/launch-token-panel __tests__/engine/addons/programs-now
         working-directory: site/app
       - name: the new site tests on the code of before (they have to fail)
         if: matrix.part == 'site-before'
@@ -67,6 +69,12 @@ jobs:
           git checkout -q "$SITE_BASE" -- app/lib app/components
           cd app; pnpm exec vitest run --reporter=verbose __tests__/engine/addons/buffer-exits __tests__/engine/addons/payout-account > /tmp/red.log 2>&1 || true
           sed 's/\x1b\[[0-9;]*m//g' /tmp/red.log | tee /tmp/plain.log; grep -qE 'Tests .*failed' /tmp/plain.log
+      - if: matrix.part == 'site-types'
+        run: pnpm exec tsc --noEmit
+        working-directory: site/app
+      - if: matrix.part == 'site-lock'
+        run: pnpm exec vitest run --reporter=verbose __tests__/engine/addons/stake-lock.it.test.ts __tests__/engine/addons/buffer-exits.it.test.ts
+        working-directory: site/app
       - name: every other test that goes near the buffer or a payout
         if: startsWith(matrix.part, 'site-wide')
         working-directory: site
