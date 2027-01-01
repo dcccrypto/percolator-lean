@@ -76,6 +76,9 @@ it.skipIf(!ON)("a market with a closing date, from its launch to after the date"
   for (const k of people) { w.fund(k.publicKey); w.send([createAssociatedTokenAccountIdempotentInstruction(k.publicKey, ata(k), k.publicKey, mint), createTransferInstruction(w.tokenAccount(k.publicKey, HAS), ata(k), k.publicKey, HAS)], [k]).must(); }
   w.svm.addProgramFromFile(LOCKER.toBase58(), ELF);
   h.send = deliver(w, people);
+  // every wallet's browser has its own trading key
+  const newKey = () => { const key = Keypair.generate(); return { publicKey: key.publicKey, sign: async (m: Uint8Array) => nacl.sign.detached(m, key.secretKey), secretKey: key.secretKey }; };
+  for (const k of people) h.keys.set(k.publicKey.toBase58(), newKey());
   const elf = readFileSync(ELF!), rc = readFileSync(`${process.env.LEAN_ADDON_ELF_DIR}/risk_controller.so`);
   const programData = (b: Buffer, space = 45 + b.length) => { const d = Buffer.alloc(space); d.writeUInt32LE(3, 0); d.writeBigUInt64LE(1n, 4); b.copy(d, 45); return d; };
   const nodeData: Record<string, Buffer> = { [programDataOf(LOCKER).toBase58()]: programData(elf), [programDataOf(ctx.dep.risk!.program).toBase58()]: programData(rc, Math.max(193_461, 45 + rc.length)) };
@@ -151,7 +154,7 @@ it.skipIf(!ON)("a market with a closing date, from its launch to after the date"
 
   /** a trader's money and position: the page's own plan for the deposit, the order through the servers */
   const enters = async (me: Keypair, money: bigint, qty: bigint, buys: boolean) => {
-    const key = Keypair.generate(); h.keys.set(me.publicKey.toBase58(), { publicKey: key.publicKey, sign: async (m: Uint8Array) => nacl.sign.detached(m, key.secretKey) });
+    const key = h.keys.get(me.publicKey.toBase58());
     h.who = who(me);
     const plan = await planEnter({ ctx: c, pool, wallet: me.publicKey, key: key.publicKey, amount: money } as Any), d = h.send(plan.instructions, plan.signers); if (!d.ok) throw new Error(`deposit refused ${d.code} :: ${String(d.logs).replace(/\s+/g, " ").slice(-900)}`); invalidateReads(); post();
     const v = (await po.readSeat(conn, pool, me.publicKey))!, o = { seat: v.address, seq: v.seq, qty, worst: buys ? desk.price * 2n : desk.price / 2n, buys, reduceOnly: false, madeSlot: w.slot as bigint, lastSlot: (w.slot as bigint) + 40n }, bytes = po.orderMessage(o);
@@ -166,7 +169,7 @@ it.skipIf(!ON)("a market with a closing date, from its launch to after the date"
     say("2b alice closes a quarter by their own Close"); await act(async () => { await deskRef.close(w.market(market).markPrice, 25); }); await settle(40); errors(); post(); await books("2b after");
   });
   await step("3 the creator gives notice on their page", async () => {
-    await press("lpw-give-notice-"); shows("3 asked"); await press("lpw-notice-yes-"); errors();
+    await creatorPage("3 creator"); await press("lpw-give-notice-"); shows("3 asked"); await press("lpw-notice-yes-"); errors();
     const m = await item(creator); END = m.lock.end; say(`date: ${END} (now ${w.time}, ${END - w.time} s ahead)`);
     await creatorPage("3 creator after");
     await tradePage("3 alice", alice);
