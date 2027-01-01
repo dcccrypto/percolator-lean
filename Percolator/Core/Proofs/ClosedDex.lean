@@ -107,7 +107,7 @@ theorem everybodyWasLetIn : EverybodyWasLetIn := by
   have start : Reached Percolator.Core.program dep first := ⟨entry, other, first, [], fresh, .nil _⟩
   refine (along opsStep (Inv := fun x => ∀ q, Closed x dex → PortfolioOf x dep.progId dex q →
     ∃ e ∈ history, LetIn dex q e) path start (reached_numbered opsStep start)
-    (fun q _ is => absurd is.1 (fresh q)) ?_).2 p closed is
+    (fun q _ is => absurd is.1 (fresh.unowned q)) ?_).2 p closed is
   intro a b reached numbered step what before q closed is
   have live : LiveDex a dep.progId dex := (step.portfolios dex q is).elim (numbered.portfolios dex q) id
   have was : Closed a dex := by

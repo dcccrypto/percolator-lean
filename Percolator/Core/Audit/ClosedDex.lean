@@ -36,7 +36,7 @@ def ClosedForGood : Prop := ∀ (dep : Deployment) (dex : Pubkey) (c c' : Chain)
     holds an Op 5, signed by the DEX's key, that names this account. -/
 def EverybodyWasLetIn : Prop := ∀ (dep : Deployment) (dex p : Pubkey) (first c : Chain) (history : List TxEntry),
   dep.entrypoint = Percolator.Core.program → dep.progId ≠ systemProgId →
-  (∀ k, (first.acctOrEmpty k).owner ≠ dep.progId) → HistoryPath (EntryStep dep) first history c →
+  StartsNew dep.progId first → HistoryPath (EntryStep dep) first history c →
   Closed c dex → PortfolioOf c dep.progId dex p → ∃ e ∈ history, LetIn dex p e
 
 /-- **4. No position without a portfolio.** `ps` are portfolios of the closed DEX, and each of them was let in. Every
@@ -44,7 +44,7 @@ def EverybodyWasLetIn : Prop := ∀ (dep : Deployment) (dex p : Pubkey) (first c
 def EveryPositionIsOfSomebodyLetIn : Prop := ∀ (dep : Deployment) (dex : Pubkey) (first c : Chain)
     (history : List TxEntry),
   dep.entrypoint = Percolator.Core.program → dep.progId ≠ systemProgId →
-  (∀ k, (first.acctOrEmpty k).owner ≠ dep.progId) → HistoryPath (EntryStep dep) first history c → Closed c dex →
+  StartsNew dep.progId first → HistoryPath (EntryStep dep) first history c → Closed c dex →
   ∃ ps : List Pubkey, ps.Nodup ∧ (∀ p ∈ ps, PortfolioOf c dep.progId dex p ∧ ∃ e ∈ history, LetIn dex p e) ∧
     ∀ k, MarketOf c dep.progId dex k → Exact.Counted c ps k
 
