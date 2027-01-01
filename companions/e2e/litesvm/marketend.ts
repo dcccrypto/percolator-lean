@@ -160,7 +160,7 @@ guard("END.11", () => {
 
 // ================================================================ END.12: the split with a liquidity part, no creator's pool
 guard("END.12", () => {
-  const c = start([1_000n * U], { setup: (W) => W.fourParts(W.insurance) }); end(c); const { W, t } = c, f = fees(c), had = [W.balance(t.protocol), W.balance(t.creator)];
+  const c = start([1_000n * U], { setup: (W) => W.fourParts(W.relay) }); end(c); const { W, t } = c, f = fees(c), had = [W.balance(t.protocol), W.balance(t.creator)];
   W.must(distribute(c)); const p = part(f, LC.FEE_SPLIT.protocolBps), k = part(f, LC.FEE_SPLIT.bufferBps);
   check("END.12.four-parts", kept(c) === k && fees(c) === k && W.balance(t.protocol) - had[0] === p && W.balance(t.creator) - had[1] === f - p - k && W.conserved(), `counted ${usd(kept(c))}`);
 });
