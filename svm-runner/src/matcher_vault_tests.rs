@@ -366,7 +366,7 @@ fn refused(r: Result<u64, String>, code: u32, what: &str) {
     assert!(err.contains(&format!("InstructionError(0, Custom({code}))")), "{what}: {err}");
 }
 
-/// Alice's request for 95 % is due, Bob's for one share is new, and the vault stopped its AMM for both.
+/// Alice's request for 95 % is due, Bob's for one share is 150 slots old, and the vault stopped its AMM for both.
 fn stopped() -> (Vault, Lp, u64, Lp) {
     stopped_with(USD, |_, _| 1)
 }
@@ -382,6 +382,7 @@ fn stopped_with(deposit: u64, ask: impl Fn(u64, u64) -> u64) -> (Vault, Lp, u64,
     v.request(&bob, bobs);
     v.stop().unwrap();
     assert_eq!(v.armed(), shares + bobs);
+    v.crank(150);
     (v, alice, shares, bob)
 }
 
@@ -455,6 +456,7 @@ fn a_released_request_is_counted_by_the_next_stop() {
     v.request(&carol, shares);
     v.stop().unwrap();
     assert_eq!(v.armed(), shares + 1, "Bob's request counts again");
+    v.crank(150);
     refused(v.release(carol.rec), 502, "a large early request keeps its place");
 }
 
@@ -518,6 +520,10 @@ fn op_10_takes_a_request_until_the_slot_it_is_due() {
     v.release_with(bob.rec, bob.rec, at(now, now + 1)).expect("one slot of the delay is left");
     v.release_with(bob.rec, bob.rec, at(now + 1, now)).expect("one slot of the lockup is left");
     refused(v.release_with(bob.rec, bob.rec, at(now, now)), 515, "both are over");
+    // And only from 150 slots after it was made.
+    let made = |slot: u64| move |a: &mut Account| a.data[PVR_WITHDRAW_REQUEST_SLOT..][..8].copy_from_slice(&slot.to_le_bytes());
+    refused(v.release_with(bob.rec, bob.rec, made(now - 149)), 514, "149 slots old");
+    v.release_with(bob.rec, bob.rec, made(now - 150)).expect("150 slots old");
     let mut due = v.w.e.svm.get_account(&bob.rec).unwrap();
     at(now, now)(&mut due);
     v.w.e.svm.set_account(bob.rec, due).unwrap();
@@ -535,6 +541,7 @@ fn the_quarter_is_for_all_requests_outside_the_snapshot_together() {
     v.stop().unwrap();
     v.trade(1, 19 * USD).unwrap();
     assert_eq!(v.armed(), asked.iter().sum::<u64>());
+    v.crank(150);
 
     // 280 of the 1,180 that are left: a quarter is 295. What Alice asks for after the stop counts too.
     v.request(&alice, 20 * USD);
@@ -572,4 +579,35 @@ fn a_quarter_in_two_requests_is_paid_with_the_amm_full() {
     for _ in 0..10 { v.crank(100); }
     for lp in [&bob, &carol] { v.settle(lp).expect("paid while the position is open"); }
     assert_eq!(read_u64(&v.w.e.svm, &v.vault, PV_TOTAL_PENDING_SHARES), 0);
+}
+
+#[test]
+fn nobody_who_asks_after_a_release_is_paid_before_it() {
+    // 900 stay, Alice asks for 1,140 while the AMM is full; the vault stops it and the taker closes.
+    let (mut v, _stays) = Vault::new();
+    let alice = v.deposit(1_140 * USD, true);
+    for _ in 0..6 { v.crank(100); }
+    v.trade(0, 15 * USD).unwrap();
+    let n = read_u64(&v.w.e.svm, &alice.rec, PVR_SHARES);
+    v.request(&alice, n);
+    let due = read_u64(&v.w.e.svm, &alice.rec, PVR_WITHDRAW_UNLOCK_SLOT);
+    v.stop().unwrap();
+    v.trade(1, 20 * USD).unwrap();
+
+    // Somebody deposits so much that Alice is below a quarter, releases her and asks for his money back in the same slot.
+    let large = v.deposit(2_600 * USD, false);
+    let all = read_u64(&v.w.e.svm, &large.rec, PVR_SHARES);
+    refused(v.release(alice.rec), 514, "Alice has just asked");
+    v.crank(150);
+    v.release(alice.rec).expect("Op 10");
+    v.request(&large, all);
+    v.reopen().unwrap();
+    v.trade(0, 20 * USD).unwrap();
+
+    // 149 slots after Alice is due he still cannot leave, and she is paid with the AMM full.
+    while v.w.e.slot < due + 149 { let d = (due + 149 - v.w.e.slot).min(100); v.crank(d); }
+    refused(v.settle(&large), 514, "his delay counts");
+    v.settle(&alice).expect("Alice is paid");
+    v.crank(1);
+    v.settle(&large).expect("then he is");
 }
