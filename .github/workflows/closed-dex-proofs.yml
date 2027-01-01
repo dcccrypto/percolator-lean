@@ -2,13 +2,17 @@
 name: closed-dex-proofs
 on:
   push:
-    branches: ['rw/closed-dex', 'rw/core-bufferfix']
+    branches: ['rw/closed-dex', 'rw/core-bufferfix', 'ci/pipe-status']
 permissions:
   contents: read
   statuses: write
 env:
   LEAN_NUM_THREADS: 2
   TESTED: ${{ github.sha }}
+# `shell: bash` runs every step with -e and pipefail: a step fails when any command of a pipe fails.
+defaults:
+  run:
+    shell: bash
 jobs:
   proofs:
     runs-on: ubuntu-latest
@@ -29,7 +33,15 @@ jobs:
         if: always()
         with: { path: .lake, key: "closedp-${{ github.run_id }}" }
       - name: No sorry, standard axioms only
-        run: lake env lean scripts/AxiomAudit.lean | tail -20
+        run: lake env lean scripts/AxiomAudit.lean
+      # The step above is only worth something if it can fail: with one axiom added to the root module it must.
+      - name: The audit refuses an added axiom
+        run: |
+          printf '\naxiom selfTestAxiom : False\ntheorem selfTestTheorem : False := selfTestAxiom\n' >> Percolator.lean
+          lake build Percolator 2>&1 | tail -5
+          r=0; lake env lean scripts/AxiomAudit.lean > /tmp/selftest.log 2>&1 || r=$?
+          tail -5 /tmp/selftest.log
+          [ "$r" != 0 ] && grep -q 'rests on selfTestAxiom' /tmp/selftest.log
       - if: always()
         env: { GH_TOKEN: "${{ github.token }}", RESULT: "${{ job.status }}" }
         run: |
