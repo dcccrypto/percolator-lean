@@ -1,8 +1,8 @@
 # Percolator on Lean
 
-The on-chain programs of [Percolator](https://devnet.percolator.trade), an exchange for perpetual futures on Solana. The engine is [Toly's Percolator engine](https://github.com/aeyakovenko/percolator-lean); the exchange around it (launching a market, pricing, leverage, order fills, the creator's stake) is ours. The programs are written in [Lean 4](https://lean-lang.org) and compiled to Solana with [lean-svm](https://github.com/aeyakovenko/lean-svm).
+The on-chain programs of [Percolator](https://devnet.percolator.trade), an exchange for perpetual futures on Solana. The engine is [Toly's Percolator engine](https://github.com/aeyakovenko/percolator-lean), whose repository name ours keeps; the exchange around it (launching a market, pricing, leverage, order fills, the creator's stake) is ours. The programs are written in [Lean 4](https://lean-lang.org) and compiled to Solana with [lean-svm](https://github.com/aeyakovenko/lean-svm).
 
-**Not audited. It runs on devnet with test money only. Do not use it with money you cannot lose.**
+**Not audited. It runs on devnet with test money only.**
 
 - Try it: [devnet.percolator.trade](https://devnet.percolator.trade)
 - Program ids and the source of each deployed program: [devnet.percolator.trade/developers](https://devnet.percolator.trade/developers)
@@ -11,21 +11,21 @@ The on-chain programs of [Percolator](https://devnet.percolator.trade), an excha
 
 | Program | What it does | Source |
 |---|---|---|
-| Engine | Holds the markets, the money and the positions, and settles trades | engine commit, `Percolator/Core` |
-| Vault pricing | Quotes a price and a size to trades matched against a pool | engine commit, `Percolator/PropAmm.lean` |
-| Oracle | Writes a market's price from other price sources | engine commit, `Percolator/Oracle` |
-| Insurance | Pools that cover a market's losses; people put money in and hold shares | engine commit, `Percolator/Insurance` |
-| Rewards | Rounds in which people bid for the fees a market has earned | engine commit, `Percolator/Reward` |
+| Engine | Holds the markets, the money and the positions, and settles trades | [`Percolator/Core`](https://github.com/dcccrypto/percolator-lean/tree/0a696c46/Percolator/Core) |
+| Vault pricing | Quotes a price and a size to trades matched against a pool | [`PropAmm.lean`](https://github.com/dcccrypto/percolator-lean/blob/0a696c46/Percolator/PropAmm.lean) |
+| Oracle | Writes a market's price from other price sources | [`Percolator/Oracle`](https://github.com/dcccrypto/percolator-lean/tree/0a696c46/Percolator/Oracle) |
+| Insurance | Pools that cover a market's losses; people put money in and hold shares | [`Percolator/Insurance`](https://github.com/dcccrypto/percolator-lean/tree/0a696c46/Percolator/Insurance) |
+| Rewards | Rounds in which people bid for the fees a market has earned | [`Percolator/Reward`](https://github.com/dcccrypto/percolator-lean/tree/0a696c46/Percolator/Reward) |
 | Launcher | Makes a market in one step and splits its trade fees | [`Launcher.lean`](companions/Companions/Launcher.lean) |
-| Leverage and orders | The market's own pool takes the other side of trades, with limits that follow its money | [`RiskController.lean`](companions/Companions/RiskController.lean), [`PoolOrders.lean`](companions/Companions/PoolOrders.lean) |
-| Token price feed | Price servers post a token's price; it counts when enough of them agree | [`PushFeed.lean`](companions/Companions/PushFeed.lean) |
+| Leverage and orders | The market's own pool (its vault) takes the other side of trades, with limits that follow its money | [`RiskController.lean`](companions/Companions/RiskController.lean), [`PoolOrders.lean`](companions/Companions/PoolOrders.lean) |
+| Token price feed | Price robots post a token's price; it counts when enough of them agree | [`PushFeed.lean`](companions/Companions/PushFeed.lean) |
 | Token price relay | Passes that price into its market, and can stop it | [`FeedRelay.lean`](companions/Companions/FeedRelay.lean) |
 | Opening stake | Holds the creator's opening stake | [`OpeningStake.lean`](companions/Companions/OpeningStake.lean) |
-| Creator's first-loss stake | Deployed; the website does not use it | [`BufferTranche.lean`](companions/Companions/BufferTranche.lean) |
+| Creator's first-loss stake | Deployed from an older commit than this branch; the website does not use it | [`BufferTranche.lean`](https://github.com/dcccrypto/percolator-lean/blob/196f6e99/companions/Companions/BufferTranche.lean) |
 
-The **add-ons** (the last six) are on this branch, in [`companions/`](companions). So are the price servers that fill orders ([`companions/orders-server`](companions/orders-server)); they are TypeScript, not Lean.
+The **add-ons** (the rows from Launcher down) are on this branch, in [`companions/`](companions). So are the price servers that fill orders ([`companions/orders-server`](companions/orders-server)); they are TypeScript, not Lean. The price servers on devnet run a pinned commit (see below), so this branch can be ahead of them.
 
-The **engine** devnet runs is Toly's with [about 65 lines changed](https://github.com/dcccrypto/percolator-lean/compare/78333d06...0a696c46). The add-ons are built against the commit named as `CORE_REV` in [`.github/workflows/companions.yml`](.github/workflows/companions.yml).
+The **engine** devnet runs, at commit `0a696c46`, is Toly's with about 65 lines of program code changed ([comparison](https://github.com/dcccrypto/percolator-lean/compare/78333d06...0a696c46), which also shows proofs, tests and docs). The add-ons are built against the commit named as `CORE_REV` in [`.github/workflows/companions.yml`](.github/workflows/companions.yml).
 
 > The `Percolator/` folder on this branch, and `ARCHITECTURE.md`, `PROOFS.md` and `INVARIANTS.md` beside it, describe an **earlier engine**. Devnet does not run it, and the add-ons do not build against it.
 
@@ -33,7 +33,7 @@ The **engine** devnet runs is Toly's with [about 65 lines changed](https://githu
 
 You need [elan](https://github.com/leanprover/elan) (the Lean toolchain manager), git, and a machine with plenty of memory: the larger steps want tens of gigabytes.
 
-Build the engine and check its proofs:
+Build the engine's Core and check its program proofs:
 
 ```bash
 git clone -b rw/launch https://github.com/dcccrypto/percolator-lean && cd percolator-lean
@@ -71,6 +71,8 @@ A Lean theorem holds for every input it quantifies over, under the assumptions i
 | [percolator-oracle-keeper](https://github.com/dcccrypto/percolator-oracle-keeper/tree/rw/longtail-keeper) | Keeper, and [price robots](https://github.com/dcccrypto/percolator-oracle-keeper/tree/rw/feed-room-devnet) | `rw/longtail-keeper`, `rw/feed-room-devnet` |
 | [percolator-indexer](https://github.com/dcccrypto/percolator-indexer/tree/idx/pool-closes) | Trade history and public data | `idx/pool-closes` |
 | [percolator-infra](https://github.com/dcccrypto/percolator-infra) | Hosting | `main` |
+
+Devnet's servers run pinned commits of these branches (named in percolator-infra's [`images.yml`](https://github.com/dcccrypto/percolator-infra/blob/main/.github/workflows/images.yml)), so a branch can be ahead of what runs.
 
 ## Found a bug?
 
