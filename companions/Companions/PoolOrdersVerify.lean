@@ -11,8 +11,8 @@
   5. `pushes_take_a_tenth`: what a pool of a user's market can lose to whoever moves the price; `fadeOf_ok`, `room_comes_back`: no loss shuts it for good.
   6. `under_pays_at_most`, `perOne_ok`, `perOne_total`, `nearer_ok`, `underBase_ok`: a seat closed for too small a margin gets no price better than the mark or the source's, and
      never pays more than it has. `forcedNear_ok`, `pairNear_ok`: nor in the two other closes that its owner did not ask for.
-  7. `the_mark_moves_only_on_a_price_that_closes`: the relay and the controller ask one function whether a price counts; `mayDrop_forced`, `stillForced_ok`, `forceOver_ok`: a close by the
-     pool can be dropped or begun anew only after the last slot in which it can be filled; `askPrice_forced`: it waits for nothing and takes the prices that ops 22 and 23 take; `no_opening_at_the_stop`: where it can begin nobody opens against the pool again; `mayFill_ok`: meanwhile only closes are filled; `forced_part`: it
+  7. `the_mark_moves_only_on_a_price_that_closes`: the relay and the controller ask one function whether a price counts; `mayDrop_forced`, `stillForced_ok`: a close by the
+     pool can be dropped or begun anew only after the last slot in which it can be filled, and `forceOver_ok`: after that slot it does not outlive a look by `forceOver`; `askPrice_forced`: it waits for nothing and takes the prices that ops 22 and 23 take; `no_opening_at_the_stop`: where it can begin nobody opens against the pool again; `mayFill_ok`: meanwhile only closes are filled; `forced_part`: it
      closes no more than the pool holds of the other side and than the record covers; `ownOf_lateOf`, `ownOf_later`, `takeOver_keeps`, `nearOnly_ok`, `askOwn_forced`, `askFits_ok`, `wishFits_forced`, `withOwn_ok`: what the owner asked for goes with
      it, asking does not put the pool's close off, and the pool's own part never gets smaller by that; `numbersOver_ok`: a seat that closes leaves no number to the next one.
   8. `heldWord_ok`, `wasCut_ok`, `cut_waits`: when Core has cut the pool's position past this program the mark waits both ways until a look; `nothing_to_close_nothing_waits`: less than one contract stops nothing.
@@ -777,7 +777,7 @@ theorem mayDrop_forced {sd : Ptr} {now ts : UInt64} {s t : SvmState} (h : mayDro
 
 /-- **After its last slot no close by the pool stays on a seat that `forceOver` has looked at**: whatever the seat was before, it is the pool's to close after that only
     while the close can still be filled. (A wish of the owner that still has time then stands alone, and holds the seat as any wish.) Which ops do this: see `forceOver`.
-    And the close is not begun anew in that time: `stillForced` says so then, and op 21 returns. -/
+    (That it is not begun anew in that time is not said here: `stillForced_ok`, and op 21 returns when `stillForced` says 1.) -/
 theorem forceOver_ok {sd : Ptr} {now : UInt64} {s t : SvmState} (h : forceOver sd now s = .ok () t) (hsd : sd.toNat + 320 ≤ 2 ^ 64)
     (hf : t.readU8 (sd + SeatOff.state) = FORCED) : now.toNat ≤ (t.readU64 (sd + SeatOff.askSlot) + PUSH_LIFE).toNat := by
   have a6 := at_ sd SeatOff.state (by decide) hsd; have a7 := at_ sd SeatOff.askLate (by decide) hsd

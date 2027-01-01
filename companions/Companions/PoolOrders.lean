@@ -228,7 +228,7 @@ def agreeU (lo hi band : UInt64) : Bool := (hi - lo) * BPS_DEN <= lo * band
 
 /-- When the time for the pool's close is over, it goes to the owner's wish if that one still has time, and else it ends (`endForce`). Ops 14 to 17, the taking out of
     money and a new key do this before they act on the state; op 21 does it when it is about to mark the seat. Op 19 does not: a seat that is marked and has no
-    position left is freed by op 17 first. -/
+    position left is freed by one of the others first, by op 16 or 17 for example. -/
 @[noinline] def forceOver (s : Ptr) (now : UInt64) : SolanaM Unit := do
   if (← loadU8 s SeatOff.state) != FORCED then return ()
   if (← stillForced s now) == 1 then return ()
