@@ -71,8 +71,7 @@ jobs:
         with: { path: .lake, key: one-proof-none, restore-keys: one-proof- }
       - name: The modules that the change touches
         run: |
-          M=$(git diff-tree --no-commit-id --name-only -r HEAD 2>/dev/null | grep '^Percolator/.*\.lean$' | sed 's/\.lean$//; s|/|.|g')
-          [ -n "$M" ] || M="Percolator.Core.Proofs.ClosedDex Percolator.Core.Proofs.GrowthRows Percolator.Core.Proofs.InitDex Percolator.Core.Proofs.StoryBegin Percolator.Core.Proofs.BankruptcyBufferRows Percolator.Core.Proofs.LentRows Percolator.Core.Proofs.ExactSteps"
+          M="Percolator.Core.Audit.ClosedDex Percolator.Core.Audit.Cranks Percolator.Core.Audit.InitDex Percolator.Core.Impl.InitDex Percolator.Core.Impl.NewPortfolio Percolator.Core.Proofs.ApartRows Percolator.Core.Proofs.BankruptcyBufferRows Percolator.Core.Proofs.ClosedDex Percolator.Core.Proofs.CoveredRows Percolator.Core.Proofs.Cranks Percolator.Core.Proofs.ExactSteps Percolator.Core.Proofs.GrowthRows Percolator.Core.Proofs.InitDex Percolator.Core.Proofs.LentRows Percolator.Core.Proofs.MarketRows Percolator.Core.Proofs.NeverStep Percolator.Core.Proofs.OwnerOnlyRows Percolator.Core.Proofs.PaysRows Percolator.Core.Proofs.StoryBegin Percolator.Core.Proofs.StoryStart Percolator.Core.Proofs.UntouchedRows Percolator.Records"
           echo $M
           timeout 330m lake build $M > /tmp/b.log 2>&1 || { grep -nE '^error|error:' -A25 /tmp/b.log | head -500; tail -15 /tmp/b.log; exit 1; }
           tail -3 /tmp/b.log
