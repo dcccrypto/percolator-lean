@@ -3,6 +3,7 @@
 Usage, in a throwaway copy with all programs in build/ (it edits the sources and puts them back): reward_mutants.py list|all|NAME .. . `none` is the control: no edit, every row passes. Builds are not certified."""
 import hashlib, os, re, shutil, subprocess, sys
 S, C, M, D = "Percolator/Reward/Impl/StartEpoch.lean", "Percolator/Reward/Impl/Collect.lean", "Percolator/Reward/Impl/Market.lean", "Percolator/Insurance/Impl/Deposit.lean"
+FEES = "  check (m.accrued == 0) RErr.notCollected\n"
 GUARDS, OTHER = "accounts_of_somebody_else", "a_market_that_pays_another_address"
 def same(a, f, e): return f"  check (← same (.account {a}) (.field config Rec.Reward.{f}Off)) RErr.{e}\n"
 ROWS = [  # name, file, old, new, test, row in its output (or the test itself), what the program answers
@@ -12,6 +13,9 @@ ROWS = [  # name, file, old, new, test, row in its output (or the test itself), 
  ("rs_market", S, same("market", "market", "mktMismatch"), "", GUARDS, "START.market", "Custom(402)"),
  ("rs_vault", S, same("quoteVault", "quoteVault", "vaultMismatch"), "", GUARDS, "START.vault", "Custom(413)"),
  ("rs_token", S, "  check (LeanSVM.Verify.DslArith.pubkeyEq4 (← readKey token) splTokenProgId) PErr.invalidTokenProg\n", "", GUARDS, "START.token", "Custom(120)"),
+ ("rs_fees", S, FEES, "", GUARDS, "START.fees-first", "Custom(414)"),
+ ("rs_fees_up", S, FEES, "", "row_f_the_rate_goes_up_on_all_the_fees", "", "Custom(414)"),
+ ("rs_fees_down", S, FEES, "", "row_g_the_rate_goes_down_on_all_the_fees", "", "Custom(414)"),
  ("rc_core", C, same("core", "percProg", "progMismatch"), "", GUARDS, "COLLECT.core", "Custom(400)"),
  ("rc_dex", C, same("dex", "dex", "dexMismatch"), "", GUARDS, "COLLECT.dex", "Custom(401)"),
  ("rc_market", C, same("market", "market", "mktMismatch"), "", GUARDS, "COLLECT.market", "Custom(402)"),

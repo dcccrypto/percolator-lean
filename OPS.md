@@ -3,7 +3,7 @@
 What the programs of this source run, one line per operation. The test programs are left out.
 
 <!-- totals -->
-**76 of 77 operations are done.**
+**75 of 77 operations are done.**
 0 more are declared from the input on, but in an older handler form.
 0 more run a declared handler that still gets its accounts from code by hand.
 <!-- end -->
@@ -116,7 +116,7 @@ Vault (10 operations) and OracleAmm (4) come back after the port (percolator-lea
 | Incentives 12 | ApplyWeight | yes | - | 3e858059 | all |
 | Incentives 13 | OpenCheckpoint | yes | - | 3e858059 | all |
 | Reward 0 | InitReward | yes | - | 058f2d7b | all |
-| Reward 1 | StartEpoch | yes | - | 058f2d7b | all |
+| Reward 1 | StartEpoch | yes | - | not yet | all |
 | Reward 2 | SubmitBid | yes | - | 058f2d7b | all |
 | Reward 3 | SettleEpoch | yes | - | 058f2d7b | all |
 | Reward 4 | ClaimQuote | yes | - | 058f2d7b | all |

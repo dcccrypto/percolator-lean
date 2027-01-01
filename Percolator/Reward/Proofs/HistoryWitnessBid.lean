@@ -178,6 +178,10 @@ theorem startOk : start.ok ∧ start.total = 500000 ∧ start.pot = 500000 ∧ s
         exact ⟨rfl, rfl, rfl⟩
       vault := ⟨vaultIs.lives, vaultIs.program, by rw [vaultIs.size]; decide⟩
       authority := ⟨252, by unfold CanonicalBump; decide +kernel⟩
+      collected := fun _ => by
+        have claimed : collect.claim ≠ 0 := by rw [claims]; decide
+        exact (Percolator.Reward.Proofs.Collect.claimEmptiesTheMarket collect collectOk claimed
+          Percolator.Reward.Proofs.ClaimArrivesWitness.deployed).1
       pot := by
         rw [total, pot, before, pending, batch, rate, vaultIs.amount_]
         exact ⟨Nat.zero_le _, by decide, .inl (by decide), by decide, by decide⟩

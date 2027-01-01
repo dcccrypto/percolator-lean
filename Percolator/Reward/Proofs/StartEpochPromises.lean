@@ -408,6 +408,10 @@ theorem allowed (d : Call) (ok : d.ok) : d.Allowed := by
       accounts := ⟨market, vault, token⟩
       vault := ⟨funded _ _ r.vaultSat rfl _ (key_eq d 4), vaultProgram, ?_⟩
       authority := ⟨_, canonical d r.address⟩
+      collected := fun live => by
+        have zero := r.read.collected ((live_iff d).mpr live)
+        rw [marketData] at zero
+        exact zero
       pot := ⟨pot.2.2.2.2.1, pot.1, pot.2.1, pot.2.2.1, floor⟩
       room := ⟨slot, number⟩ }
   · change metaIsWritable d.metas d.config.key = true
@@ -569,6 +573,8 @@ theorem noReserveOnlyWhenOver : NoReserveOnlyWhenOver := by
   · next dust => exact dust.1
   · have := Nat.mul_pos some_ rate
     omega
+
+theorem feesComeFirst : FeesComeFirst := fun d ok => (allowed d ok).collected
 
 theorem nothingElseChanges : NothingElseChanges := by
   intro d ok

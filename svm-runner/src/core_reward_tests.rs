@@ -96,6 +96,16 @@ impl Reward {
         self.send(1)
     }
 
+    /// The same where the Core is another program: after `Collect` its record says that nothing is left.
+    pub(crate) fn open_of_another_core(&mut self) -> Sent {
+        self.send(ASKS)?;
+        let mut market = self.w.svm.get_account(&self.mkt).unwrap();
+        let at = field("Market", "rewardAccrued").0;
+        market.data[at..at + 8].fill(0);
+        self.w.svm.set_account(self.mkt, market).unwrap();
+        self.send(1)
+    }
+
     pub(crate) fn send(&mut self, op: u8) -> Sent {
         self.send_ix(self.ix(op))
     }
@@ -166,15 +176,14 @@ fn the_rate_stops_at_the_lowest() {
 fn only_money_that_is_there_is_sold() {
     let mut r = Reward::new();
     r.step(0);
-    r.send(1).expect_err("the vault is empty");
     r.step(5);
     let held = token_amount(&r.w.svm, &r.quote);
     // While the market is live, a pot below the smallest batch waits.
     let full = r.w.svm.get_account(&r.quote).unwrap();
-    let mut small = full.clone();
-    small.data[64..72].copy_from_slice(&999u64.to_le_bytes());
-    r.w.svm.set_account(r.quote, small).unwrap();
-    r.send(1).expect_err("smaller than a batch");
+    for amount in [0, 999] {
+        r.in_vault(amount);
+        assert!(r.send(1).is_err_and(|e| e.contains("Custom(408)")), "{amount} is smaller than a batch");
+    }
     r.w.svm.set_account(r.quote, full).unwrap();
     r.w.svm.expire_blockhash();
     r.w.svm.expire_blockhash();
@@ -226,35 +235,34 @@ fn a_market_that_is_no_longer_there() {
     assert!(wrong.is_empty(), "{wrong:?}");
 }
 
-/// Ten epochs that sell 1,000 atoms that somebody sent, and nobody collects the fees meanwhile. Each doubles the rate,
-/// for a bid of twice the reserve. One `Collect` puts all fees into the next pot, and an epoch without a bid halves it.
+/// While the market owes the reward something no epoch opens, also not on coins that somebody sent, and the rate stays.
+/// The fees can be collected at any time, and `Collect` and `StartEpoch` go through in one transaction.
 #[test]
-fn epochs_without_the_fees_move_the_rate() {
+fn no_epoch_before_the_fees_are_there() {
     let mut r = Reward::new();
     r.step(0);
+    let accrued = |r: &Reward| r.w.of_market(r.mkt, "rewardAccrued");
     let rate = |r: &Reward| read_u64(&r.w.svm, &r.config.pubkey(), 312);
-    let fees = r.w.of_market(r.mkt, "rewardAccrued");
-    let mut bids = 0;
-    for _ in 0..10 {
-        r.in_vault(token_amount(&r.w.svm, &r.quote) + 1_000);
-        r.step(1);
-        let mut bid = r.ix(2);
-        let amount = 2 * read_u64(&r.w.svm, &r.epoch.pubkey(), 56) + 2;
-        bid.data[1..9].copy_from_slice(&amount.to_le_bytes());
-        r.send_ix(bid).unwrap();
-        r.step(3);
-        bids += amount;
-        r.epoch = create_prog_acc_kp(&mut r.w.svm, &r.program, EPOCH_SIZE);
-        r.receipt = create_prog_acc_kp(&mut r.w.svm, &r.program, BID_SIZE);
-    }
-    println!("the rate went from {U} to {} for {bids} atoms of the target", rate(&r));
-    assert_eq!((rate(&r), r.w.of_market(r.mkt, "rewardAccrued")), (1024 * U, fees));
-    assert!(bids < 5 * U);
+    let fees = accrued(&r);
+    r.in_vault(1_000);
+    let early = r.send(1);
+    assert!(early.as_ref().is_err_and(|e| e.contains("Custom(414)")), "{early:?}");
+    assert_eq!((rate(&r), accrued(&r)), (U, fees));
+    let both = [r.ix(5), r.ix(1)];
+    let units = r.w.send_all(&both, &[&r.epoch]).unwrap();
+    println!("Collect and StartEpoch in one transaction: {units} units");
+    assert_eq!((read_u64(&r.w.svm, &r.epoch.pubkey(), 48), accrued(&r)), (fees + 1_000, 0));
+    // New fees while the epoch runs: the next one does not open without them, and nobody has to wait to collect them.
+    let (ann, bob) = (r.w.owner(100 * U), r.w.owner(100 * U));
+    r.w.trade(r.mkt, &ann, &bob, U).unwrap();
+    let more = accrued(&r);
+    assert!(more > 0);
+    r.step(3);
+    r.epoch = create_prog_acc_kp(&mut r.w.svm, &r.program, EPOCH_SIZE);
+    assert!(r.send(1).is_err_and(|e| e.contains("Custom(414)")));
     r.step(5);
     r.step(1);
-    assert!(read_u64(&r.w.svm, &r.epoch.pubkey(), 48) > fees);
-    r.step(3);
-    assert_eq!(rate(&r), 512 * U);
+    assert_eq!(read_u64(&r.w.svm, &r.epoch.pubkey(), 48), fees + 1_000 + more);
 }
 
 /// What bidders have not claimed yet is not sold again: the next pot is the rest, and the claim is paid in full.
@@ -374,6 +382,8 @@ fn accounts_of_somebody_else() {
     ix.accounts[5].pubkey = nobody;
     case(&mut wrong, "START.token", r.send_ix(ix), Some(120));
     r.w.svm.set_account(r.quote, right).unwrap();
+    case(&mut wrong, "START.fees-first", r.send(1), Some(414));
+    r.step(5);
     r.step(1);
     r.epoch = create_prog_acc_kp(&mut r.w.svm, &r.program, EPOCH_SIZE);
     case(&mut wrong, "START.one-is-open", r.send(1), Some(405));

@@ -39,6 +39,10 @@ theorem read_ok {d : Call} (A : d.Allowed) : startRead.eval d.inputs = .ok (read
     · rw [live_iff, marketData]
       exact Iff.rfl
   have idle : rewActiveQuote (d.cfgData d.c) = 0 := A.config.2
+  have none : (if d.live then d.market.before.rewardAccrued else 0) = 0 := by
+    split
+    · next live => exact A.collected live
+    · rfl
   obtain ⟨mkt, vault, token⟩ := A.accounts
   have keyOf : ∀ (i : Fin 6), d.inputs.key i = (d.metas[i.val]'(Nat.lt_of_lt_of_le i.isLt d.enough)).key := key_eq d
   have kConfig : d.inputs.key Start.config = d.config.key := keyOf 0
@@ -49,7 +53,7 @@ theorem read_ok {d : Call} (A : d.Allowed) : startRead.eval d.inputs = .ok (read
   unfold startRead
   svm_query_ok [LeanSVM.Verify.DslPubkeyQuery.readKey, LeanSVM.Verify.DslPubkeyQuery.pubkeyField, hm]
   simp only [configData, vaultData, kConfig, kEpoch, kMarket, kVault, kToken]
-  refine ⟨idle, decide_eq_true mkt, decide_eq_true vault, ?_, rfl⟩
+  refine ⟨idle, decide_eq_true mkt, decide_eq_true vault, ?_, none, rfl⟩
   rw [token]
   exact (DslArith.pubkeyEq4_eq_true_iff _ _).mpr rfl
 
@@ -249,7 +253,7 @@ theorem works : Works := by
     ⟨A.count, A.distinct, sat_ok A, _, b, read_ok A, computed⟩ ⟨trivial, trivial, trivial, trivial⟩ address
 
 theorem all : Promises :=
-  ⟨onlyIf, works, sellsOnlyWhatIsThere, opensTheNextEpoch, nothingElseChanges, noReserveOnlyWhenOver⟩
+  ⟨onlyIf, works, sellsOnlyWhatIsThere, opensTheNextEpoch, nothingElseChanges, noReserveOnlyWhenOver, feesComeFirst⟩
 
 #eval LeanSVM.Verify.Hygiene.auditNamespace "Percolator.Reward.Proofs.StartEpoch."
 

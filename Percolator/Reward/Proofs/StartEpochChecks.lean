@@ -155,6 +155,8 @@ structure Checked (x : Query.Inputs (Fin 6)) (a : StartRead) : Prop where
   market : x.key Start.market = rewMarket (x.acct Start.config).data
   quoteVault : x.key Start.quoteVault = rewQuoteVault (x.acct Start.config).data
   token : x.key Start.token = splTokenProgId
+  collected : Live Start.config Start.market Start.authority x →
+    byteArrayReadU64 (x.acct Start.market).data Percolator.Rec.Market.rewardAccruedOff.toNat = 0
   over : a.over = true ↔ ¬ Live Start.config Start.market Start.authority x ∨
     (byteArrayRead (x.acct Start.market).data Percolator.Rec.Market.statusOff.toNat = STATUS_RESOLVED ∧
       byteArrayReadU64 (x.acct Start.market).data Percolator.Rec.Market.totalPosPnlOff.toNat = 0 ∧
@@ -171,9 +173,12 @@ structure Checked (x : Query.Inputs (Fin 6)) (a : StartRead) : Prop where
 theorem checked {x : Query.Inputs (Fin 6)} {a : StartRead} (h : startRead.eval x = .ok a)
     (size : (x.acct Start.market).data.size < 2 ^ 64) : Checked x a := by
   dsl_unpack startRead at h
-  obtain ⟨active, market, quoteVault, token, m, hm, rfl⟩ := h
+  obtain ⟨active, market, quoteVault, token, m, hm, none, rfl⟩ := h
   have hM := market_ok _ _ _ hm size
-  exact ⟨active, market, quoteVault, (DslArith.pubkeyEq4_eq_true_iff _ _).mp token, hM.2, rfl, rfl, rfl, rfl, rfl,
+  have collected : Live Start.config Start.market Start.authority x →
+      byteArrayReadU64 (x.acct Start.market).data Percolator.Rec.Market.rewardAccruedOff.toNat = 0 := fun live =>
+    ((ite_eq_left live).symm.trans hM.1.symm).trans none
+  exact ⟨active, market, quoteVault, (DslArith.pubkeyEq4_eq_true_iff _ _).mp token, collected, hM.2, rfl, rfl, rfl, rfl, rfl,
     rfl, rfl, rfl⟩
 
 end Percolator.Reward.Proofs.StartEpoch

@@ -62,7 +62,7 @@ impl Reward {
         self.step(0);
         self.put(self.quote, 64, FEES);
         self.says(FEES);
-        self.open().unwrap();
+        self.open_of_another_core().unwrap();
         self.step(2);
         self.step(3);
         let owed = read_u64(&self.w.svm, &self.config.pubkey(), PENDING);
@@ -71,6 +71,43 @@ impl Reward {
         let first = std::mem::replace(&mut self.epoch, next);
         let bidder = self.next_bidder();
         (first, bidder, owed)
+    }
+
+    /// The next epoch, in a market that goes on and has paid new fees. A stranger wants its pot as small as it can be:
+    /// 1,000 atoms of its own without the fees, and with them only if the program asks for that. Returns pot and reserve.
+    fn smallest_pot(&mut self, traders: &mut [Owner; 2]) -> (u64, u64) {
+        self.w.wait(2);
+        self.w.price(self.mkt, PRICE);
+        self.w.trade(self.mkt, &traders[0], &traders[1], 2 * U).unwrap();
+        traders.reverse();
+        self.epoch = create_prog_acc_kp(&mut self.w.svm, &self.program, EPOCH_SIZE);
+        self.receipt = create_prog_acc_kp(&mut self.w.svm, &self.program, BID_SIZE);
+        self.put(self.quote, 64, self.held() + 1_000);
+        if self.send(1).is_err() {
+            self.open().unwrap();
+        }
+        let epoch = self.epoch.pubkey();
+        (read_u64(&self.w.svm, &epoch, 48), read_u64(&self.w.svm, &epoch, 56))
+    }
+
+    fn bids(&mut self, amount: u64) {
+        let mut bid = self.ix(2);
+        bid.data[1..9].copy_from_slice(&amount.to_le_bytes());
+        self.send_ix(bid).unwrap();
+    }
+
+    fn rate(&self) -> u64 {
+        read_u64(&self.w.svm, &self.config.pubkey(), 312)
+    }
+
+    /// Two traders, and a bidder who never runs out of tokens. Returns the traders.
+    fn goes_on(&mut self, lowest: u64) -> [Owner; 2] {
+        let mut set_up = self.ix(0);
+        set_up.data[25..33].copy_from_slice(&lowest.to_le_bytes());
+        self.send_ix(set_up).unwrap();
+        self.put(self.source, 64, u64::MAX / 2);
+        self.put(self.target, 36, u64::MAX / 2);
+        [self.w.owner(5_000 * U), self.w.owner(5_000 * U)]
     }
 
     /// The bidder of the first epoch claims now, and gets all of it.
@@ -89,7 +126,7 @@ fn row_a_record_that_says_more() {
     let mut r = Reward::of_core("noop.so");
     let (epoch, bidder, owed) = r.one_epoch();
     r.says(owed);
-    r.open().unwrap();
+    r.open_of_another_core().unwrap();
     println!("the next pot {} with {} in the vault, of which {owed} are owed", read_u64(&r.w.svm, &r.epoch.pubkey(), 48),
         r.held());
     for _ in 0..8 {
@@ -108,7 +145,7 @@ fn row_b_core_that_uses_what_it_gets() {
     let elsewhere = create_tok_acc(&mut r.w.svm, &r.w.mint, &Address::new_unique(), 0);
     r.w.vault = elsewhere;
     r.says(1);
-    let opened = r.open();
+    let opened = r.open_of_another_core();
     println!("open: {opened:?}, in the vault {}, elsewhere {}", r.held(), token_amount(&r.w.svm, &elsewhere));
     assert_eq!((r.held(), token_amount(&r.w.svm, &elsewhere)), (FEES, 0));
     r.first_is_paid(epoch, bidder, owed);
@@ -165,4 +202,69 @@ fn row_e_the_last_gain_comes_first() {
         println!("the next epoch after it: {pot}, reserve bid {reserve}");
         assert_eq!((pot, reserve > 0), (FEES + buffer, buffer > 0));
     }
+}
+
+/// Ten bids of twice the reserve make the rate 1,024 times as high. They are bids for all the fees, however the pots are
+/// opened. (This one and the next hold on the files of before too.)
+#[test]
+fn row_f_the_rate_goes_up_on_all_the_fees() {
+    let mut r = Reward::new();
+    let mut traders = r.goes_on(U);
+    let mut bids = 0;
+    for _ in 0..10 {
+        let (_, reserve) = r.smallest_pot(&mut traders);
+        r.bids(2 * reserve + 2);
+        bids += 2 * reserve + 2;
+        r.step(3);
+    }
+    println!("the next rate: {} after bids of {bids} atoms of the target", r.rate());
+    assert_eq!(r.rate(), 1_024 * U);
+    assert!(bids > 500 * U, "{bids} atoms are enough");
+}
+
+/// The rate falls only while nobody bids for all the fees. One bidder takes half the pot for one token each, when the
+/// reserve allows that and the pot is worth looking at: more than 5,000 atoms.
+#[test]
+fn row_g_the_rate_goes_down_on_all_the_fees() {
+    let mut r = Reward::new();
+    let mut traders = r.goes_on(1);
+    for _ in 0..10 {
+        let (pot, reserve) = r.smallest_pot(&mut traders);
+        if pot > 5_000 && reserve <= pot / 2 {
+            r.bids(pot / 2);
+        }
+        r.step(3);
+    }
+    println!("the next rate: {}, with one bidder who looks", r.rate());
+    assert!(r.rate() >= U / 4, "the rate is {}", r.rate());
+}
+
+/// Nobody trades but a stranger, so there are no fees to sell. With a smallest batch in each epoch, sent to the vault or
+/// paid as the fee of its own trade, it moves the rate for little, on the files of before and on these.
+#[test]
+fn row_h_a_market_without_fees() {
+    let mut r = Reward::new();
+    let mut traders = r.goes_on(U);
+    r.says(0);
+    let (mut bids, mut trades) = (0, 0);
+    for _ in 0..10 {
+        r.w.wait(2);
+        r.w.price(r.mkt, PRICE);
+        r.epoch = create_prog_acc_kp(&mut r.w.svm, &r.program, EPOCH_SIZE);
+        r.receipt = create_prog_acc_kp(&mut r.w.svm, &r.program, BID_SIZE);
+        r.put(r.quote, 64, r.held() + 1_000);
+        if r.send(1).is_err() {
+            r.w.trade(r.mkt, &traders[0], &traders[1], 3_000).unwrap();
+            traders.reverse();
+            trades += 1;
+            r.open().unwrap();
+        }
+        let reserve = read_u64(&r.w.svm, &r.epoch.pubkey(), 56);
+        r.bids(2 * reserve + 2);
+        bids += 2 * reserve + 2;
+        r.step(3);
+    }
+    println!("the next rate: {} after bids of {bids} atoms in a market without fees, {trades} own trades", r.rate());
+    assert_eq!(r.rate(), 1_024 * U);
+    assert!(bids < 5 * U);
 }

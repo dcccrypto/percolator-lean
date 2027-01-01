@@ -17,11 +17,11 @@ there is sold. `pendingClaims` is what the bidders of settled epochs are owed an
 epoch is not in it, and no second epoch can be opened while one runs. An epoch that ends without a bid adds nothing to
 it, and what rounding leaves of the shares stays in it (`ClaimQuote`).
 
-The fees of the market reach the vault by `Collect`. A `StartEpoch` without a `Collect` before it sells what is already
-there: whoever starts should put both into one transaction. The fees that nobody collected wait, and the rate moves
-without them: a stranger who sends the smallest batch to the vault, starts an epoch on it and bids twice the reserve
-doubles the rate for little, epoch after epoch. After one `Collect` during such an epoch, by anybody, the
-fees are in the vault for the next pot; an epoch without a bid halves the rate again, down to the lowest rate.
+ALL FEES COME FIRST. The fees of the market reach the vault by `Collect`, and while the market still owes this reward
+something no epoch opens (`FeesComeFirst`). So whoever starts puts both into one transaction; a trade in between would
+bring new fees. Without this rule a stranger could open epoch after epoch on a few coins of its own, with the fees out
+of sight, and move the rate for little: up with bids on tiny pots, or down with none. What other people send to the vault
+is sold too: in a market without fees the rate can be moved on such coins.
 
 NO SALE WITHOUT A RESERVE PRICE TOO EARLY. A pot is sold without a reserve price only when the market is gone, or it is
 resolved, every gain is claimed and the rewards are collected (`NoReserveOnlyWhenOver`); then a small last pot still
@@ -96,6 +96,8 @@ structure Call.Allowed (d : Call) : Prop where
   vault : d.quoteVault.old.lamports ≠ 0 ∧ d.quoteVault.old.owner = splTokenProgId ∧ 165 ≤ d.quoteVault.old.data.size
   /-- The claim address is this program's address for `["rewc", config]`. -/
   authority : AtCanonical d.claimSeeds d.pid d.authority.key
+  /-- The market owes this reward nothing: `Collect` has brought all that it accrued. -/
+  collected : d.live → d.market.before.rewardAccrued = 0
   /-- The vault covers what is owed, what is left is not empty and is a batch (or `over` holds); the pot is
       not empty, and the quotient for its reserve bid fits in 64 bits. -/
   pot : d.config.before.pendingClaims.toNat ≤ d.quoteVault.old.splAmount.toNat ∧ 0 < d.total ∧
@@ -142,7 +144,11 @@ def NothingElseChanges : Prop := ∀ d : Call, d.ok →
 def NoReserveOnlyWhenOver : Prop := ∀ d : Call, d.ok → 0 < d.config.before.rate.toNat → d.epoch.after.virtBids = 0 →
   d.over
 
+/-- 7. An epoch opens only when its market owes the reward nothing: every fee that it has accrued is in the vault, or was
+    sold before. -/
+def FeesComeFirst : Prop := ∀ d : Call, d.ok → d.live → d.market.before.rewardAccrued = 0
+
 def Promises : Prop :=
-  OnlyIf ∧ Works ∧ SellsOnlyWhatIsThere ∧ OpensTheNextEpoch ∧ NothingElseChanges ∧ NoReserveOnlyWhenOver
+  OnlyIf ∧ Works ∧ SellsOnlyWhatIsThere ∧ OpensTheNextEpoch ∧ NothingElseChanges ∧ NoReserveOnlyWhenOver ∧ FeesComeFirst
 
 end Percolator.Reward.Audit.StartEpoch

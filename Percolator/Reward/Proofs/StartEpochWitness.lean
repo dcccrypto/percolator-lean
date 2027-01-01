@@ -71,7 +71,8 @@ theorem opens : attempt.ok ∧ attempt.over ∧ attempt.total = 500 ∧ attempt.
         show metaIsWritable metas wEpoch = true by decide +kernel⟩
       signed := List.mem_singleton_self wEpoch, config := by unfold IsRecord; decide +kernel
       blank := by unfold IsRecord; decide +kernel, accounts := by decide +kernel, vault := by decide +kernel
-      authority := ⟨252, by unfold CanonicalBump; decide +kernel⟩, pot := by decide +kernel
+      authority := ⟨252, by unfold CanonicalBump; decide +kernel⟩, collected := by decide +kernel
+      pot := by decide +kernel
       room := by decide +kernel }
   refine ⟨works attempt allowed, ?_⟩
   decide +kernel

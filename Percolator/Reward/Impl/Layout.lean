@@ -38,6 +38,7 @@ namespace RErr
   def epochNotEnded  : UInt64 := 410
   def epochMismatch  : UInt64 := 411
   def vaultMismatch  : UInt64 := 413
+  def notCollected   : UInt64 := 414 -- the market still owes this reward: `Collect` first
 end RErr
 
 /-! ### Exact Byte Offsets: `RewardCfg` (368B), `EpochState` (96B), `BidReceipt` (120B) -/

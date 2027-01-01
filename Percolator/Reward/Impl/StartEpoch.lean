@@ -11,7 +11,8 @@ import Percolator.Reward.Impl.Market
 # Percolator.Reward.Impl.StartEpoch
 
 Op 1 `StartEpoch`, as one declared handler. The pot is what the quote vault holds beyond what is owed to bidders, so
-only money that has arrived is sold. No other program is called.
+only money that has arrived is sold, and all fees must have: while the market still owes this reward something no epoch
+opens, so nobody picks which fees are in the pot on which the rate moves. No other program is called.
 -/
 
 namespace Percolator.Reward.Handlers
@@ -50,6 +51,7 @@ open Start LeanSVM.Verify.Query in
   check (← same (.account quoteVault) (.field config Rec.Reward.quoteVaultOff)) RErr.vaultMismatch
   check (LeanSVM.Verify.DslArith.pubkeyEq4 (← readKey token) splTokenProgId) PErr.invalidTokenProg
   let m ← marketRead config market authority
+  check (m.accrued == 0) RErr.notCollected
   return { over := m.over
            held := ← word quoteVault 64
            pending := ← word config Rec.Reward.pendingClaimsOff
