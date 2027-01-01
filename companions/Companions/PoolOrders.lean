@@ -35,7 +35,7 @@ def TAG_SEAT   : UInt32 := 0x74616573 -- "seat"
 def MAGIC_SEAT : UInt32 := 0x54534C50 -- "PLST"
 def EVT_ORDER  : UInt64 := 170 -- [170, order number, price, quantity, 1 = covered exit]
 def EVT_UNDER  : UInt64 := 172 -- [172, 1 closed against the pool | 2 it owed more than it had: Core Op 12 | 3 against another seat (op 23), price, quantity, the first 8 bytes of its portfolio's address]
-def EVT_ASK    : UInt64 := 171 -- [171, 1 asked | 2 settled | 3 ended without a fill | 4 the owner's wish is dropped, by op 17 or by a new key | 5 the pool closes the seat (op 21), price, quantity, chain time of the wish]
+def EVT_ASK    : UInt64 := 171 -- [171, 1 asked | 2 settled | 3 ended without a fill | 4 the owner's wish is dropped, by op 17 or by a new key | 5 the pool closes the seat (op 21) | 6 the time of the pool's close is over and the seat is free (`endForce`), price, quantity, chain time of the wish]
 
 namespace OErr
   def badSeat    : UInt64 := 1041 -- not this pool's seat, or not this portfolio's
@@ -219,13 +219,22 @@ def agreeU (lo hi band : UInt64) : Bool := (hi - lo) * BPS_DEN <= lo * band
   storeU8 s SeatOff.askLate 1
   storeU8 s SeatOff.state ASKED
 
-/-- The time for the pool's close is over and the owner's wish, which came later, still has some. Every op that looks at the state begins with this. -/
+/-- The pool's close is over and nothing is left that could fill it, so the seat is free again: op 21 may mark it anew while the pool is at its stop, and
+    meanwhile its owner is not held to closes only. As `endAsk`, which cannot be named this early in the file. -/
+@[noinline] def endForce (s : Ptr) : SolanaM Unit := do
+  storeU8 s SeatOff.state 0
+  storeU8 s SeatOff.askLate 0
+  log64 EVT_ASK 6 0 0 (← loadU64 s SeatOff.askTime)
+
+/-- When the time for the pool's close is over, it goes to the owner's wish if that one still has time, and else it ends (`endForce`). Ops 14 to 17, the taking out of
+    money and a new key do this before they act on the state; op 21 does it when it is about to mark the seat. Op 19 does not: a seat that is marked and has no
+    position left is freed by one of the others first, by op 16 or 17 for example. -/
 @[noinline] def forceOver (s : Ptr) (now : UInt64) : SolanaM Unit := do
   if (← loadU8 s SeatOff.state) != FORCED then return ()
   if (← stillForced s now) == 1 then return ()
-  if (← loadU64 s SeatOff.askQty) == 0 then return ()
-  if (← ownSlot s) + PUSH_LIFE < now then return ()
-  ownAlone s
+  if (← loadU64 s SeatOff.askQty) == 0 then endForce s
+  else if (← ownSlot s) + PUSH_LIFE < now then endForce s
+  else ownAlone s
 
 /-- The wallet changes a trading key, and a wish may be the work of the old one. It ends as long as no price for it can exist, or when its time is over, as
     with `handleDropClose`. In between that would be a way to look at the price first, so there it stays, but closes only near the mark (`nearOnly`). -/
@@ -946,6 +955,7 @@ def handleAskClose (input : Ptr) : SolanaM Unit := do
   let qty ← loadU64 ix.ptr 8
   let worst ← loadU64 ix.ptr 16
   SolanaM.require (qty != 0) RErr.badParams
+  forceOver s now
   nextSeq s
   askOwn s qty worst now ts
   log64 EVT_ASK 1 0 qty ts
@@ -1244,12 +1254,6 @@ def handleAskClose (input : Ptr) : SolanaM Unit := do
   let mark ← loadU64 mData MktOff.markPrice
   SolanaM.require ((← apartBy px mark) <= (← forcedMost mData mark)) OErr.notYet
 
-/-- 1 for a close by the pool whose time is over: nothing is left to do (op 21 begins it anew if the pool is still at its stop). -/
-@[noinline] def forceGone (s : Ptr) (now : UInt64) : SolanaM UInt64 := do
-  if (← loadU8 s SeatOff.state) != FORCED then return 0
-  if (← stillForced s now) == 1 then return 0
-  return 1
-
 /-- Op 16 `SettleClose` `[rcfg(W), percProg, dex, mkt(W), lp(W), rcPda, pfl(W), seat(W), rec(W), relayCfg, price]` (anybody). It fills the wish at the worse of
     mark and price (`forcedNear`), without a fee, or ends it: there is no position any more, the worst price is missed, or the pool would have to take over contracts
     at a price that Core refuses. Ending it is free. A seat without a wish is left out without an error. Refresh as for FastFill. Data `[16]`, or `[16, 1]`: of a close by the pool only the pool's part. -/
@@ -1274,7 +1278,7 @@ def handleSettleClose (input : Ptr) : SolanaM Unit := do
   let rl := AccountView.dataPtr relay
   let (now, ts) ← FeedRelay.getClock
   forceOver s now
-  if (← forceGone s now) == 1 then return ()
+  if (← loadU8 s SeatOff.state) == 0 then return () -- the time of the pool's close was over: the seat is free (op 21 begins it anew if the pool is still at its stop)
   let q ← stackAlloc 16
   askPrice s rl price now ts q
   let cData := AccountView.dataPtr rcfg
@@ -1331,6 +1335,7 @@ def handleDropClose (input : Ptr) : SolanaM Unit := do
   mayTrade s (AccountView.keyPtr who) now
   SolanaM.require ((← loadU8 s SeatOff.state) != 0) OErr.busy
   forceOver s now
+  if (← loadU8 s SeatOff.state) == 0 then return () -- it is free already, and `endForce` said so
   if (← stillForced s now) == 1 then
     SolanaM.require ((← loadU64 s SeatOff.askQty) != 0) OErr.notYet
     SolanaM.require (ts > (← loadU64 s SeatOff.askTime) + ASK_LIFE) OErr.notYet

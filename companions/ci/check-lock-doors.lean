@@ -119,7 +119,7 @@ def main (_ : List String) : IO UInt32 := do
       if let some a := off then if a + extra ≤ 6 && a + extra + len > 6 then six := own f :: six; if dump then IO.println s!"  {f}: {h} over byte 6 of {b}"
   -- read one by one on 30 Dec 2026: where each of them writes. A new one has to be read as well.
   let po6 := ["cpiSeatWithdraw", "cpiSeatTrade", "cpiSeatPortfolio", "cpiPairTrade", "handleCloseUnder", "handleSettleClose", "storeTwo", "storeRange", "storeLower", "widen", "limitOf", "liveLimit", "pushNow", "settledNow", -- memory of its own
-    "handleSetKey", "startAsk", "endAsk", "noWish", "ownAlone", "forceBeside", "takeOver", "endUnder"] -- a seat's account
+    "handleSetKey", "startAsk", "endAsk", "endForce", "noWish", "ownAlone", "forceBeside", "takeOver", "endUnder"] -- a seat's account (endForce: read on 1 Jan 2027)
   let rc6 := ["cpiWithdraw", "cpiInitPortfolio", "writeRcSeeds", "writeOrder", "zeroTradeData", "verifyPda3", -- memory of its own
     "initRecData", "handleInit", "initLock"] -- a record's account; the pool's
   bad := (← expect "who writes over byte 6 of anything" six (po6.map po ++ rc6.map rc ++ [n "Companions.PdaAccounts.canonBump", n "Companions.PdaAccounts.pdaSystemCpi"])) || bad
