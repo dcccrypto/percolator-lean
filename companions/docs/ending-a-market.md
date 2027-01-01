@@ -43,7 +43,7 @@ One staker, a winner, a broke seat with a debt of $186.50, and fees that wait, o
 
 After Core Op 14 the sums are the same, the market has ended in both orders, and nobody can stake any more (101).
 
-**So the stakers lose by the order of this page when all debts together are larger than the buffer without these fees: at most their part of the fees that wait. The winners get it.** We choose it all the same. The buffer is there to pay debts before the winners do, these fees were earned before the debt was booked, and a `Distribute` a minute earlier would have put them there. In the other order they keep them if the close ends the market; if it goes on, a new stake can take most of them.
+**So the stakers lose by the order of this page when all debts together are larger than the buffer without these fees: at most their part of the fees that wait. The winners get it.** We choose it all the same. The buffer is there to pay debts before the winners do, these fees were earned before the debt was booked, and a `Distribute` a minute earlier would have put them there. In the other order they keep them in this case, because the close ends the market and nobody can stake any more. But when the debt is smaller than the buffer, the other order lets a new stake take most of them, and nobody is helped by it.
 
 **What the order does not do.** No program holds anybody to it: anybody can send either step, and what lands first decides. A stake that is already there when `Distribute` comes has its part of the fees and of the debt: $10 that came just before it lost $7.36 when the debt was $186.50, and gained $0.89 when it was $21.50. Against a newcomer it helps that little waits: send `Distribute` often, not only at the end.
 
