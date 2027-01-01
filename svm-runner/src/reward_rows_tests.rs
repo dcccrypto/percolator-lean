@@ -254,7 +254,7 @@ fn row_h_a_market_without_fees() {
         r.receipt = create_prog_acc_kp(&mut r.w.svm, &r.program, BID_SIZE);
         r.put(r.quote, 64, r.held() + 1_000);
         if r.send(1).is_err() {
-            r.w.trade(r.mkt, &traders[0], &traders[1], 3_000).unwrap();
+            r.w.trade(r.mkt, &traders[0], &traders[1], 10_000).unwrap();
             traders.reverse();
             trades += 1;
             r.open().unwrap();

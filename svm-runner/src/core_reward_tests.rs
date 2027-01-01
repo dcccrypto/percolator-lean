@@ -249,8 +249,8 @@ fn no_epoch_before_the_fees_are_there() {
     assert!(early.as_ref().is_err_and(|e| e.contains("Custom(414)")), "{early:?}");
     assert_eq!((rate(&r), accrued(&r)), (U, fees));
     let both = [r.ix(5), r.ix(1)];
-    let units = r.w.send_all(&both, &[&r.epoch]).unwrap();
-    println!("Collect and StartEpoch in one transaction: {units} units");
+    let (units, bytes) = r.w.send_all(&both, &[&r.epoch]).unwrap();
+    println!("Collect and StartEpoch in one transaction: {units} units, {bytes} bytes");
     assert_eq!((read_u64(&r.w.svm, &r.epoch.pubkey(), 48), accrued(&r)), (fees + 1_000, 0));
     // New fees while the epoch runs: the next one does not open without them, and nobody has to wait to collect them.
     let (ann, bob) = (r.w.owner(100 * U), r.w.owner(100 * U));
