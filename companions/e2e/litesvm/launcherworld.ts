@@ -86,10 +86,14 @@ export class LauncherWorld extends RelayWorld {
   fourParts(riskController: PublicKey, o: InitOpts = {}) {
     this.lcfg = Keypair.generate(); this.registry = Keypair.generate(); this.regIdx = new Map(); this.bps.protocol = LC.FEE_SPLIT.protocolBps; this.bps.buffer = LC.FEE_SPLIT.bufferBps;
     this.set(this.lcfg.publicKey, Buffer.alloc(LC.LAUNCHER_CFG_SIZE), this.launcher); this.set(this.registry.publicKey, Buffer.alloc(LC.FEED_REGISTRY_SIZE), this.launcher);
-    this.must(this.initIx({ liquidity: { bps: LC.FEE_SPLIT.liquidityBps, riskController }, ...o }), [this.lcfg, this.registry, this.admin]);
-    this.keeps = !!o.keepsAtEnd;
+    // KEEP=1: the suites of the ways out run again on a config that keeps
+    const keepsAtEnd = o.keepsAtEnd ?? process.env.KEEP === "1";
+    this.must(this.initIx({ liquidity: { bps: LC.FEE_SPLIT.liquidityBps, riskController }, ...o, keepsAtEnd }), [this.lcfg, this.registry, this.admin]);
+    this.keeps = keepsAtEnd;
   }
   distributeIx(l: Launch, t: { protocol: PublicKey; creator: PublicKey; transit: PublicKey }, liquidity = this.liquidityOf(l), keep = this.keeps) {
+    // under KEEP=1 the suites know nothing of the account that holds the kept part: later payouts name it here
+    if (process.env.KEEP === "1" && keep && this.rec(l).kept > 0n) t = { ...t, transit: this.rec(l).keptAt };
     return LC.distribute(this.launcher, { liquidity, keep, cfg: this.lcfg.publicKey, record: l.record.publicKey, percolator: this.core, dex: this.dex, market: l.market.publicKey, splitPda: l.split, mint: this.mint, dexVault: this.vault, protocolTok: t.protocol, creatorTok: t.creator, tokenProgram: TOKEN, bufTok: t.transit, bufPool: l.pool });
   }
   /** somebody with `amount` and an empty receipt for the market's buffer pool */

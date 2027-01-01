@@ -1961,11 +1961,18 @@ def MIN_POOL_SHARES : UInt64 := 2 * InsuranceModule.DEAD_INS_SHARES
   requireKeyEq (AccountView.keyPtr lp) (AccountView.dataPtr rcfg + RcfgOff.lpPfl) LErr.badRiskCfg
   return lp
 
+/-- Does the market name the Clock sysvar as `rentTo` (`checkRentTo`)? Such a market is never closed: a sysvar is never writable. -/
+@[noinline] def namesClock (mData : Ptr) : SolanaM Bool := do
+  return (← loadU64 mData MktOff.rentTo) == CLOCK_W0 && (← loadU64 mData (MktOff.rentTo + 8)) == CLOCK_W1 &&
+    (← loadU64 mData (MktOff.rentTo + 16)) == CLOCK_W2 && (← loadU64 mData (MktOff.rentTo + 24)) == CLOCK_W3
+
 /-- Of the buffer's part `bAmt`, what is kept for the stakers instead of being paid into the buffer: all of it once the market is resolved,
-    in a config that asked for `keepsAtEnd`, else none. Toly's Core takes no payment into the buffer of a resolved market (docs/market-end.md). -/
+    in a config that asked for `keepsAtEnd`, for a market that cannot be closed (`namesClock`), else none. Toly's Core takes no payment into
+    the buffer of a resolved market (docs/market-end.md). -/
 @[noinline] def keptNow (cData mData : Ptr) (bAmt : UInt64) : SolanaM UInt64 := do
   if (← loadU8 cData CfgOff.keepsAtEnd) == 0 then return 0
   if (← loadU8 mData MktOff.status) != STATUS_RESOLVED then return 0
+  if !(← namesClock mData) then return 0
   return bAmt
 
 /-- `Distribute` keeps something only on data `[2, 1]`: a `[2]` signed while the market ran asked for the buffer to be paid. -/

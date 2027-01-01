@@ -25,7 +25,7 @@ function run(seed: number): string | null {
   const same = (step: string) => { const [b] = money(), t = W.get(l.pool) ? C.parseInsPool(W.data(l.pool)).totalShares : 0n; if (b !== buffer || t !== total) fail(`${step}: buffer ${b} / ${buffer}, shares ${t} / ${total}`); if (!W.conserved()) fail(`${step}: the vault does not add up`); };
   const worth = (v: S, m: bigint) => (total === 0n ? 0n : (v.shares * m) / total);
 
-  const distribute = () => { const [, a] = money(); if (a === 0n) { const r = W.send(W.distributeIx(l, W.payees(l))); if (r.code !== 909) fail(`an empty payout: ${r.code}`); return; } W.must(W.distributeIx(l, W.payees(l))); if (total >= LINE) buffer += (a * 1600n) / 10_000n; else hit("paid out without a pool"); if (money()[1] !== 0n) fail("fees are left"); };
+  const distribute = () => { const [, a] = money(); if (a === 0n) { const r = W.send(W.distributeIx(l, W.payees(l))); if (r.code !== 909) fail(`an empty payout: ${r.code}`); return; } W.must(W.distributeIx(l, W.payees(l))); if (total >= LINE) buffer += process.env.KEEP === "1" && status() === RESOLVED ? 0n : (a * 1600n) / 10_000n; else hit("paid out without a pool"); if (money()[1] !== 0n) fail("fees are left"); };
   const put = (v: S, a: bigint) => {
     const r = W.send(v.opened ? [v.s.put(a, false)] : [v.s.new_, v.s.put(a)], v.opened ? [v.s.k] : [v.s.receipt, v.s.k]);
     const refuse = status() !== 0 ? 101 : total > 0n && (buffer === 0n || (total - 1n) / DEAD >= buffer) ? 508 : null, minted = refuse !== null ? 0n : total === 0n ? a - DEAD : (a * total) / buffer;
@@ -86,7 +86,8 @@ function run(seed: number): string | null {
     if (who.some((v) => v.shares > 0n)) fail("somebody is still in"); if (total !== locked) fail(`${total} shares are left, ${locked} are locked`);
     while (status() !== RESOLVED || [long, short].some((o) => W.leg(o.pfl, M) >= 0)) end(); if (money()[1] > 0n) distribute(); same("at the end");
     if (["rewardAccrued", "insurance", "realizedPool", "totalPosPnl"].some((f) => W.of(M, f) !== 0n)) fail("something else is left in the market");
-    if (buffer === 0n) { W.must(W.closeMarketIx(M, l.creator.publicKey)); hit("the market closes"); } else hit("the buffer keeps something"); return null;
+    // the market of a config that keeps is never closed
+    if (buffer === 0n) { if (process.env.KEEP !== "1") W.must(W.closeMarketIx(M, l.creator.publicKey)); else if (W.send(W.closeMarketIx(M, l.creator.publicKey), []).ok) fail("a market that keeps was closed"); hit("the market closes"); } else hit("the buffer keeps something"); return null;
   } catch (e) { return (e as Error).message; }
 }
 

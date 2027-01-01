@@ -13,8 +13,12 @@ Only those of a config whose `InitLauncher` asked for it: the longest form of th
 the end (END.10). Ask for it only for a Core that takes no such payment: on a Core that does, `Distribute` pays the buffer and needs nothing
 new. It cannot be changed later.
 
+Of such a config only a market that cannot be closed has something kept for it: one that names the Clock sysvar as `rentTo` (below, "The
+market stays"). A market that names somebody else, as one launched by a Launcher from before would, is paid as under a config that did not ask
+(END.21).
+
 **Before the first such config is used:** the site that sends `Leave` and `Distribute` with `[2, 1]` must be live, and so must whatever pays
-out markets by itself. A plain `[2]` is refused once the market has ended (1139).
+out markets by itself. Once the market has ended, a plain `[2]` is refused whenever something would be kept (1139).
 
 ## What changes
 
@@ -22,7 +26,8 @@ out markets by itself. A plain `[2]` is refused once the market has ended (1139)
   address, and the record counts it (`RecOff.kept`) and names that account (`RecOff.keptAt`). The first payout that keeps something names the
   account (the `bufTok` it was given); later ones take no other (908). The other parts are paid as before. When the buffer's pool has fewer
   than `MIN_POOL_SHARES`, its part goes where it went before. It keeps only on data `[2, 1]`: a `[2]` signed while the market ran asked for
-  the buffer to be paid, and is refused (1139), together with what was signed in the same transaction.
+  the buffer to be paid, and is refused (1139), together with what was signed in the same transaction. With nothing to keep (the pool has
+  fewer than `MIN_POOL_SHARES`, or the market can be closed) a `[2]` does what it did before.
 - **`Leave`.** A staker gives up shares of the buffer pool and gets, in the same call, their part of `kept`:
   `floor(kept * burned / totalShares)`, `totalShares` read before the call and `burned` read off the pool after it.
   Data `[10, shares u64, least u64]`. With `shares > 0` the Launcher calls the pool's `Withdraw(shares, least)`; with `shares = 0` it calls
@@ -57,7 +62,11 @@ out markets by itself. A plain `[2]` is refused once the market has ended (1139)
 
 - A staker who leaves by the pool program alone (`Withdraw`, or `Forfeit` when the shares are worth nothing in the buffer) gets the buffer
   part and not their part of `kept`. That part then raises what the others get; if nobody is left, it stays in the account. The site uses
-  `Leave` in a resolved market.
+  `Leave` once the market has ended, also while nothing is kept yet (END.23).
+- A withdrawal by the pool alone that was signed before the end and lands after it is such a case. The site adds one base unit for the
+  market's insurance (`DepositInsurance`) to each one that it signs for such a market. A resolved market takes no insurance, so the
+  transaction lands before the end or not at all (END.22). Somebody who builds the transaction themselves has no such guard. A stake that is
+  used up in the buffer and is given up before the end gets nothing of what is kept later; the site says that before the press.
 - A receipt that a program owns is not served. `OpeningStake` (on devnet) calls the pool itself: a creator's locked opening stake in a config
   that keeps takes no part of `kept`, and that part stays for the others. The site says so, with the amount, before the withdrawal. It would
   take a change of `OpeningStake` to call `Leave`.

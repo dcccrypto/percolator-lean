@@ -27,7 +27,7 @@ Pay out first (`Distribute`; 909 means that nothing waits, and is no obstacle). 
 - If a loss comes while you wait and takes everything, you are in the first case. If a gift comes just before you give up, you are in the second one, for one more wait. After the resolve no loss can come, so a gift cannot send you back again.
 - **While the market runs or winds down**, a request pays at most what the shares were worth when you asked, with their part of the fees that waited. That limit counts all fees that waited, not only the buffer's 16 % of them, so what comes in later is still yours up to it; above it, it goes to those who stay. Cancel and ask again to have all of it.
 - Before the resolve somebody who has waited can leave in front of a loss that is there already but not booked: a broke account that nobody has closed yet. Then the other stakers bear it or, when nobody is left, the winners ($186.50 in a random run of #127). No program prevents it; closing broke accounts at once does.
-- **When the market is resolved** the limit does not count any more. Everybody gets their shares' part, in any order.
+- **When the market is resolved** the limit does not count any more. Everybody gets their shares' part, in any order. Where the pool program still counts it (Toly's, which a config that keeps is for, [market-end.md](market-end.md)): cancel and ask again.
 - The market is closed, or made again: nothing was behind the shares (Core closes only an empty one). Give them up.
 
 ## What stays behind, and whose it was
@@ -39,7 +39,7 @@ Pay out first (`Distribute`; 909 means that nothing waits, and is no obstacle). 
 | What the limit held back from the last one, if they leave **before** the resolve | Theirs. They were told, and could cancel and ask again. As long as the market runs it still covers losses. | known limit |
 | Fees that nobody paid out before the last one left | The last one's 16 %; they go to the creator's side. | the app has to pay out in front (`buffer-end.md`) |
 | Gifts to a buffer without stakes | The giver's; and from $0.001 on, once somebody has staked, the creator's 16 % as soon as nobody has a stake any more (BE8). | known limit |
-| The rent of the market account, as much as was paid in (0.0038 SOL with `core2/create.ts`), if the buffer keeps one unit or more | The creator's. That is so after every stake, and after any gift. | known limit |
+| The rent of the market account, as much as was paid in (0.0038 SOL with `core2/create.ts`), if the buffer keeps one unit or more | The creator's. That is so after every stake, and after any gift. A market of a config that keeps is never closed, and its rent stays for good ([market-end.md](market-end.md)). | known limit |
 
 ## Cases that were open
 

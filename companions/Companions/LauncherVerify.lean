@@ -454,10 +454,25 @@ private theorem join_if {α : Type} {c : Prop} [Decidable c] {x : SolanaM Unit} 
   · rw [ite_eq_left q, ite_eq_left q]
   · rw [ite_eq_right q, ite_eq_right q]; rfl
 
+/-- The market names the Clock sysvar as `rentTo`. -/
+def namesTheClock (s : SvmState) (mData : Ptr) : Prop :=
+  s.readU64 (mData + MktOff.rentTo) = CLOCK_W0 ∧ s.readU64 (mData + (MktOff.rentTo + 8)) = CLOCK_W1 ∧
+    s.readU64 (mData + (MktOff.rentTo + 16)) = CLOCK_W2 ∧ s.readU64 (mData + (MktOff.rentTo + 24)) = CLOCK_W3
+
+instance (s : SvmState) (mData : Ptr) : Decidable (namesTheClock s mData) := by unfold namesTheClock; infer_instance
+
+private theorem namesClock_ok {mData : Ptr} {r : Bool} {s t : SvmState} (h : namesClock mData s = .ok r t) :
+    t = s ∧ (r = true ↔ namesTheClock s mData) := by
+  unfold namesClock at h
+  replace h := SvmPeel.bind_loadU64_ok (SvmPeel.bind_loadU64_ok (SvmPeel.bind_loadU64_ok (SvmPeel.bind_loadU64_ok h)))
+  cases h
+  exact ⟨rfl, by simp [namesTheClock, and_assoc]⟩
+
 /-- THEOREM LV9 `keptNow_ok`: `keptNow` only reads, and it keeps the buffer's part back exactly in a config with the byte set and a resolved
-    market. In every other case, so in a running market and in a config that did not ask for it, it keeps nothing: `Distribute` pays as before. -/
+    market that names the Clock sysvar as `rentTo`, so one that cannot be closed. In every other case, so in a running market, in a config that
+    did not ask for it and in a market that can still be closed, it keeps nothing: `Distribute` pays as before. -/
 theorem keptNow_ok {cData mData : Ptr} {b r : UInt64} {s t : SvmState} (h : keptNow cData mData b s = .ok r t) :
-    t = s ∧ r = if s.readU8 (cData + CfgOff.keepsAtEnd) ≠ 0 ∧ s.readU8 (mData + MktOff.status) = STATUS_RESOLVED then b else 0 := by
+    t = s ∧ r = if s.readU8 (cData + CfgOff.keepsAtEnd) ≠ 0 ∧ s.readU8 (mData + MktOff.status) = STATUS_RESOLVED ∧ namesTheClock s mData then b else 0 := by
   unfold keptNow at h
   replace h := SvmPeel.bind_loadU8_ok h
   rcases ite_run h with ⟨z, h⟩ | ⟨z, h⟩
@@ -469,10 +484,18 @@ theorem keptNow_ok {cData mData : Ptr} {b r : UInt64} {s t : SvmState} (h : kept
     rcases ite_run h with ⟨w, h⟩ | ⟨w, h⟩
     · cases h
       have w' : s.readU8 (mData + MktOff.status) ≠ STATUS_RESOLVED := by simpa using w
-      exact ⟨rfl, (if_neg (fun c => w' c.2)).symm⟩
-    · cases h
-      have w' : s.readU8 (mData + MktOff.status) = STATUS_RESOLVED := by simpa using w
-      exact ⟨rfl, (if_pos ⟨z', w'⟩).symm⟩
+      exact ⟨rfl, (if_neg (fun c => w' c.2.1)).symm⟩
+    · have w' : s.readU8 (mData + MktOff.status) = STATUS_RESOLVED := by simpa using w
+      obtain ⟨c, u, hc, h⟩ := (bind_ok_iff _ _ _ _ _).mp h
+      obtain ⟨eu, hc'⟩ := namesClock_ok hc
+      rw [eu] at h
+      rcases ite_run h with ⟨x, h⟩ | ⟨x, h⟩
+      · cases h
+        have x' : ¬ namesTheClock s mData := fun n => by simp [hc'.mpr n] at x
+        exact ⟨rfl, (if_neg (fun c => x' c.2.2)).symm⟩
+      · cases h
+        have x' : namesTheClock s mData := hc'.mp (by simpa using x)
+        exact ⟨rfl, (if_pos ⟨z', w', x'⟩).symm⟩
 
 /-- THEOREM `keepAsked_ok`: something is kept only on data whose second byte is 1. -/
 theorem keepAsked_ok {ixPtr : Ptr} {len k : UInt64} {s t : SvmState} (h : keepAsked ixPtr len k s = .ok () t) :

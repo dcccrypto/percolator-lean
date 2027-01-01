@@ -320,6 +320,11 @@ jobs:
         working-directory: companions
         run: |
           R=0; for s in crankmath feedrelay foreignrelay launcher poolwaits foreignpool openingstake feesplit bufferend marketend buffer-model exits pushgov poolloss launch-mix funding fundbooks betagate; do echo "== $s"; node_modules/.bin/tsx e2e/litesvm/$s.ts > /tmp/$s.log 2>&1 || { R=1; grep -E "^FAIL|Error" /tmp/$s.log | head -40; echo "FAIL: $s"; }; tail -3 /tmp/$s.log | cut -c1-400; done; exit $R
+      - name: The ways out again, on a config that keeps
+        if: ${{ !cancelled() && matrix.part == 'programs' }}
+        working-directory: companions
+        run: |
+          R=0; for s in exits buffer-model; do echo "== $s"; KEEP=1 node_modules/.bin/tsx e2e/litesvm/$s.ts > /tmp/$s-keep.log 2>&1 || { R=1; grep -E "^FAIL|Error" /tmp/$s-keep.log | head -40; echo "FAIL: $s"; }; tail -3 /tmp/$s-keep.log | cut -c1-400; done; exit $R
       - name: LiteSVM suites, RiskController and LongTailVault (devnet and mainnet feature sets)
         if: ${{ !cancelled() && matrix.part == 'programs' }}
         working-directory: companions
