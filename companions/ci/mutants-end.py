@@ -16,7 +16,8 @@ M = {
  'M8': ('    else requireKeyEq keyPtr (rData + RecOff.keptAt) LErr.badDestination\n', ''),
  'M9': ('  requireKeyEq (AccountView.keyPtr keptTok) (AccountView.dataPtr mrec + RecOff.keptAt) LErr.badDestination\n', ''),
  'M10': (R + S, S),
- 'M11': ('  if (← loadU8 mData MktOff.status) != STATUS_RESOLVED then return 0\n  return bAmt\n', '  return bAmt\n'),
+ 'M11': ('  if (← loadU8 mData MktOff.status) != STATUS_RESOLVED then return 0\n', ''),
+ 'M12': ('  if !(← namesClock mData) then return 0\n', ''),
 }
 p = 'Companions/Launcher.lean'
 s = open(p).read()

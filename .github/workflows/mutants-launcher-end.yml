@@ -7,7 +7,7 @@ on:
 env:
   CORE_REV: 39e23e76ab5791ab434e624874b5980b65c0cad0
   PIN: src/percolator-lean-a653dcf
-  ELF_RUN: '53137801999'   # the companions run whose other programs are used
+  ELF_RUN: '53146425843'   # the companions run whose other programs are used
 permissions:
   contents: read
   actions: read
@@ -53,6 +53,7 @@ jobs:
           - { m: M9,  row: END.9.not-out-of-another-account-of-this-market, code: '908' }
           - { m: M10, row: END.19.the-markets-fees-still-go-to-the-split-address, code: '905' }
           - { m: M11, row: END.13.fees-go-into-the-buffer-of-a-running-market, code: '' }
+          - { m: M12, row: END.21.a-market-that-can-be-closed-keeps-nothing, code: '' }
     steps:
       - uses: actions/checkout@v4
       - name: Core source
