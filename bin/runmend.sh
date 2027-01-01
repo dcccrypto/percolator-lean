@@ -6,7 +6,8 @@ export ELAN_TOOLCHAIN=leanprover/lean4:v4.36.0 BED_IMPORTS=BedStub LEAN_NUM_THRE
 export LEAN_PATH="$(lake env printenv LEAN_PATH):$BED"
 (cd $BED && lean -o BedStub.olean BedStub.lean) || exit 1
 one(){ f=$(basename "$1" .jobs); o=$O/$f.jsonl; f=${f//+//}
-  for k in 1 2 3 4; do ( ulimit -v 14000000; timeout 9000 python3 $GITHUB_WORKSPACE/bin/mend.py "$f" "$1" "$o" ) 2> "$o.err" && return 0; echo "$f: try $k: $(tail -c 300 "$o.err")"; done; }
+  for k in 1 2 3 4; do ( ulimit -v 48000000; timeout 9000 python3 $GITHUB_WORKSPACE/bin/mend.py "$f" "$1" "$o" ) 2> "$o.err" && return 0; echo "$f: try $k: $(tail -c 300 "$o.err")"; done; }
 export -f one
 ls -S $J/*.jobs | xargs -P $P -I{} bash -c 'one {}'
 cat $O/*.jsonl | wc -l
+m=0; for j in $J/*.jobs; do a=$(wc -l < "$j"); b=$(cat "$O/$(basename "$j" .jobs).jsonl" 2>/dev/null | wc -l); [ "$b" -ge "$a" ] || { echo "MISSING: $j $b of $a"; m=1; }; done; exit $m
