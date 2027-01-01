@@ -578,15 +578,17 @@ def handleSeatWithdraw (input : Ptr) : SolanaM Unit := do
   if LEND_CALL == 0 then return ()
   if (← hasBook cData mData) == 0 then return ()
   let w ← loadU64 cData CfgOff.nFloorAtoms
-  let old ← overOr0 w LENT_SEEN
   let same := (← loadU8 sim Sim.lbL).toUInt64 == (← loadU64 sim Sim.laL)
+  let old ← overOr0 (if same then w else 0) LENT_SEEN -- a pool that is on the other side now owes nothing of before
   let held ← loadU64 sim Sim.lbM
   let was := if same then held else 0
   let has ← loadU64 sim Sim.laM
   if has <= was then
     storeU64 cData CfgOff.nFloorAtoms (LENT_SEEN + (← overOr0 old (was - has)))
   else
-    if (← loadU64 sim Sim.opening) != 0 then return ()
+    if (← loadU64 sim Sim.opening) != 0 then
+      storeU64 cData CfgOff.nFloorAtoms (LENT_SEEN + old)
+      return ()
     let eq ← freshEquity mData lpData (← loadU64 sim Sim.mid)
     let room ← sideMost cData mData eq (← loadU64 mData MktOff.markPrice)
     let base ← overOr0 was old -- somebody who leaves in parts: what is due already is not what the pool held before

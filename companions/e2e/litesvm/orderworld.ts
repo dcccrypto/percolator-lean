@@ -78,7 +78,9 @@ export class OrderWorld extends UserWorld {
   /** what the client asks for the pool's loss book */
   bookArgs(p: GPool) { return { maxMoveBps: core.parseMarket(this.data(p.l.market.publicKey)).maxMoveBps, mark: this.markOf(p), slot: this.slot, equity: this.money(p.lp), owed: this.owed(p), position: this.has(p) }; }
   /** the pool's loss book as the client reads it */
-  book(p: GPool) { return ord.lossBook(this.data(p.rcfg), this.bookArgs(p)); }
+  book(p: GPool) { const b = ord.lossBook(this.data(p.rcfg), this.bookArgs(p)); return { ...b, closeWinners: b.closeWinners || this.lent(p) > 0n }; }
+  /** EXPERIMENT: what is called back (the word at 432); a keeper that does not look at it leaves the mark waiting */
+  lent(p: GPool): bigint { const w = this.data(p.rcfg).readBigUInt64LE(432), seen = 1n << 62n; if (!/^(back|four)$/.test(process.env.FILE ?? "") || w < seen) return 0n; const h = this.has(p), m = w - seen, a = h < 0n ? -h : h; return m < a ? m : a; }
   /** op 21 with the pool's accounts alone */
   look(p: GPool): Sent { return this.send(ord.look(this.at(p))); }
   drop(s: Seat, k = s.key): Sent { return this.send(ord.dropClose(this.at(s.pool), { seat: s.seat, signer: k.publicKey }), [k]); }

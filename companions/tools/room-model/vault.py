@@ -126,6 +126,8 @@ class Vault:
         pf = self.r.fee * (q - hand) * self.P
         x.q += s * q
         x.cash -= c + self.r.fee * money
+        if self.due:                                # an opening that made the pool's position smaller, or turned it, took so much of the call-back away
+            self.due = 0.0 if self.pos() * pos <= 0 else max(0.0, self.due - max(0.0, abs(pos) - abs(self.pos())))
         x.paid += c + self.r.fee * money
         self.E += c - pf
         self.spread_in += c - pf

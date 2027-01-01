@@ -64,21 +64,23 @@ jobs:
         with: { name: room-elfs, path: room }
       - name: The scenes, four side by side
         working-directory: companions
-        env: { FILE: '${{ matrix.file }}' }
+        env: { FILE: '${{ matrix.file }}', NODE_OPTIONS: --max-old-space-size=3000 }
         run: |
           mkdir -p build log; cp ../elfs/*.so build/; [ "$FILE" = today ] || cp ../room/$FILE/*.so build/; cp build/risk_controller.so build/feed_relay.so ../elfs/; sha256sum build/risk_controller.so build/feed_relay.so
           export CORE_SO=$PWD/../elfs/percolator.so CORE_DIR=$PWD/../elfs OURS_DIR=$PWD/build RISK_SO=$PWD/build/risk_controller.so
-          one() { local n=$1 s=$2; shift 2; if env "$@" timeout 5400 e2e/rw/run.sh $s > log/$n.log 2>&1; then echo "pass $n"; else echo "FAILED $n"; fi >> log/sum.txt; }; export -f one
+          one() { local n=$1 s=$2; shift 2; if env "$@" timeout 1500 e2e/rw/run.sh $s > log/$n.log 2>&1; then echo "pass $n"; else echo "FAILED $n"; fi | tee -a log/sum.txt; }; export -f one
           printf '%s\n' 'push grow-room PART=push' 'week grow-room PART=week' 'rows grow-room PART=rows' 'sides orders-sides LATES=0,3' 'swing closed-swing LATES=3,0' 'crumbs closed-crumbs KEEP=50' 'turn closed-turn X=1' 'attack1 orders-attack SEED=1' 'attack2 orders-attack SEED=2' | xargs -P 4 -I{} bash -c 'one {}'
-          for f in log/*.log; do echo "::group::$f"; tail -45 $f | cut -c1-400; echo "::endgroup::"; done; cat log/sum.txt
+          for f in log/*.log; do echo "::group::$f"; tail -45 $f | cut -c1-400; echo "::endgroup::"; done; cat log/sum.txt; ! grep -q FAILED log/sum.txt
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: 'log-${{ matrix.file }}', path: companions/log }
   attacker:
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 100
+    strategy:
+      fail-fast: false
+      matrix: { seed: [11, 12] }
     steps:
       - uses: actions/checkout@v4
       - working-directory: companions/tools/room-model
-        run: |
-          python3 calibrate.py | tail -1; (for w in 0.1 0.4 1 8; do PROCS=1 python3 fuzz.py 75 0,2 $w > w$w.txt 2>&1 & done; wait); cat w*.txt; python3 bigfuzz.py 150 0,3 0.1,0.4,1,8 4
+        run: python3 calibrate.py | tail -1; SEED=${{ matrix.seed }} python3 bigfuzz.py 120 0,3 0.1,0.4,1,8 4
