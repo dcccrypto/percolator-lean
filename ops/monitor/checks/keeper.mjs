@@ -86,8 +86,9 @@ export async function indexer(ctx) {
   }
   if (j.lastError && j.ok !== false && j.status === "ok") out.push(warn(C, "INDEXER_LAST_ERROR", subject, `lastError: ${String(j.lastError).slice(0, 160)}`, data));
   // lag vs chain: newestSlot is the slot of the newest PROCESSED transaction, so on a quiet chain it trails the tip without any fault.
-  // The lag alarm therefore applies only when the indexer says it is `behind` (or catching up), never on an idle chain.
-  if (j.newestSlot !== undefined && j.newestSlot !== null && (j.behind || j.status === "catching-up")) {
+  // The lag alarm therefore applies only when the indexer says it is `behind`, never on an idle chain. `catching-up` without `behind` is no lag (INDEXER_BEHIND says it),
+  // and a newestSlot of 0 names no slot: a process that has processed nothing yet.
+  if (j.behind && Number(j.newestSlot) > 0) {
     const clock = await ctx.clock(), lag = clock.slot - BigInt(j.newestSlot);
     data.lagSlots = lag;
     if (lag >= BigInt(th.indexerLagCritSlots)) out.push(crit(C, "INDEXER_LAG_CRIT", subject, `indexer is behind and ${lag} slots behind the chain (crit at ${th.indexerLagCritSlots})`, data));

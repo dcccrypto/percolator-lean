@@ -111,6 +111,9 @@ test("indexer /health: ok, not ok, stale pass, degraded, catching-up with lag, u
   assert.ok((await run1({ ok: true, status: "catching-up", behind: true, lastPassAgeSec: 5, newestSlot: 100 })).includes("CRIT:INDEXER_LAG_CRIT"));
   // an idle chain (indexer says it is NOT behind) is never a lag alarm even if newestSlot trails the tip
   assert.ok(!(await run1({ ok: true, status: "ok", behind: false, lastPassAgeSec: 5, newestSlot: 10 })).some((c) => c.includes("LAG")));
+  // catching-up alone, or nothing processed yet (newestSlot 0, as after a restart), is no lag: the warning that it catches up stays
+  for (const body of [{ behind: false, newestSlot: 100 }, { behind: false, newestSlot: 0 }, { behind: true, newestSlot: 0 }])
+    assert.deepEqual(await run1({ ok: true, status: "catching-up", lastPassAgeSec: 5, ...body }), ["WARN:INDEXER_BEHIND"]);
   const dead = async () => { throw new Error("ECONNREFUSED"); };
   assert.ok(codes(await krun(rpc, { indexer: "http://idx", fetch: dead })).includes("CRIT:INDEXER_UNREACHABLE"));
 });
