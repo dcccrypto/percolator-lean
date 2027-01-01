@@ -1,0 +1,27 @@
+# Two test modules on the certified files of programs.json. Only on ci/stories-0101.
+name: stories
+on: { push: { branches: ['ci/stories-0101'] } }
+permissions: { contents: read }
+concurrency: { group: stories-0101, cancel-in-progress: true }
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - name: The files are the certified ones
+        run: |
+          mkdir -p build
+          python3 -I - <<'P'
+          import json,hashlib,shutil
+          for p in json.load(open('programs.json')):
+              if p['file'] in ('percolator.so','oracle_adapter.so','ewma_oracle.so'):
+                  b=open('build-in/'+p['file'],'rb').read()
+                  assert hashlib.sha256(b).hexdigest()==p['sha256'] and len(b)==p['size'], p['file']
+                  shutil.copy('build-in/'+p['file'],'build/'); print('same as programs.json:',p['file'],p['sha256'])
+          P
+      - uses: actions/cache@v4
+        with: { path: "~/.cargo/registry\nsvm-runner/target", key: "stories-${{ hashFiles('svm-runner/Cargo.toml') }}" }
+      - run: cargo test --manifest-path svm-runner/Cargo.toml --release -- --nocapture --test-threads=4 long_silence first_price 2>&1 | grep -vE '^ +(Compiling|Downloaded)' | tail -80; exit ${PIPESTATUS[0]}
+        shell: bash
