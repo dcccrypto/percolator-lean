@@ -16,6 +16,7 @@ H=$(cd "$(dirname "$0")" && pwd); CMD=${1:-look}; N=${2:-}; CLUSTER=${CLUSTER:-d
 [ "$CLUSTER" = devnet ] && { [ -f "$H/here.sh" ] || { echo "STOP: $H/here.sh is missing"; exit 2; }; . "$H/here.sh"; }
 for v in RPC_URL AUTH MAN PL WORK CI_FILES; do [ -n "${!v:-}" ] || { echo "STOP: $v is not set"; exit 2; }; done; W_URL=${W_URL:-$RPC_URL}; RPC=$RPC_URL; CI=$CI_FILES; LISTS=${LISTS:-}; S=${SOLANA:-solana}
 export CLUSTER WORK RPC_URL RPC AUTH MAN PL WEB3=${WEB3:-$PL/node_modules/@solana/web3.js}; TSX=${TSX:-$PL/node_modules/.bin/tsx}; PLAN=${PLAN:-$H/plan.tsv}
+[ -f "$WEB3/package.json" ] && [ -x "$TSX" ] && [ -f "$PL/ci/rw-core-elfs.sha256" ] || { echo "STOP: PL ($PL) is not a clone of rw/launch in which npm ci has run. Nothing was changed by this call."; exit 2; }
 mkdir -p "$WORK/keys" "$WORK/tmp" "$WORK/done"; chmod 700 "$WORK" "$WORK/keys"; CFG=$WORK/solana.yml; [ -f "$CFG" ] || : > "$CFG"
 log() { echo "$(date -u +%T) $*" | tee -a "$WORK/run.log"; }; NOW="Nothing was changed by this call."; die() { log "STOP: $* ${NOW}"; exit 2; }
 # a call that was killed leaves its mark; its number may belong to another program by now, so its name is looked at too
