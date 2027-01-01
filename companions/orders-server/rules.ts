@@ -39,8 +39,6 @@ export function moneyIn(f: Pick<Portfolio, "capital" | "totalLockedMm"> & { legs
 }
 /** a read did not find the seat (`fresh`): so often in a row. Two answers within half a second say one thing, for a node that errs errs for a moment, and the reads of a seat alone and of all that a fill needs can leave together */
 export const missed = (y: { gone?: number; missed?: number }, now: number) => { if (!y.gone || now - (y.missed ?? 0) >= 500) { y.gone = (y.gone ?? 0) + 1; y.missed = now; } return y.gone; };
-/** the wish of the owner that stands beside a close by the pool was there no later than that close: then it is the owner's that an opening meets */
-export const wishFirst = (y: Pick<ord.Seat, "forced" | "askQty" | "askSlot" | "ownSlot">) => y.forced && y.askQty !== 0n && y.ownSlot <= y.askSlot;
 /** has money gone since? With another position by now (the pool, or a wish on chain, has closed some of it) that can not be said */
 export const gone = (had: Money, x: Money | undefined) => !!x && x.held === had.held && x.cash + had.few + x.few < had.cash;
 /** why this server will never sign an order (docs/pool-orders.md); the text is for people */
@@ -204,10 +202,10 @@ export class Spoilt {
  * Refused openings cost the servers' keys, and whoever sends them pays a quarter of that. So a market has so many a day (`day`), at most `most` at once; what is on its way holds one until it is known what became of it. There is no debt: when they are
  * used up, the next one comes after 86400 / `day` seconds. A seat that has not earned its place stops for a day after its `EACH`th refusal of a kind that it could have caused. One that has earned it (five filled openings, and ten for each such refusal) does not wait for the others'.
  */
-/** Does a refused opening count for the seat's allowance of the day? Not when the number is used because a fill of the same order has gone through: both servers send, and the second one is refused. 1042 counts at once and is looked up then (server.ts, `landed`) */
+/** Does a refused opening count for the seat's allowance of the day? Not when the number is used because a fill of the same order has gone through: both servers send, and the second one is refused. 1042 counts at once and is looked up then (`poolCloses` in server.ts) */
 export const ownRefusal = (code: number, filled: boolean): boolean => { const w = REFUSED[code]?.whose; return w === "seat" || (w === "look" && !(filled && code === 1045)); };
 export class Budget {
-  private left: number; private at: number; private by = new Map<string, { good: number; bad: number; at: number }>(); /** orders that are on their way */ private out = new Map<string, number>();
+  private left: number; private at: number; private by = new Map<string, { good: number; bad: number; at: number; /** taken back in the day from `since` on */ spared?: number; since?: number }>(); /** orders that are on their way */ private out = new Map<string, number>();
   constructor(private day: number, private most: number, now: number, had?: { left: number; at: number }) { const ok_ = !!had && Number.isFinite(had.left) && had.left >= 0 && Number.isFinite(had.at) && had.at <= now; this.left = ok_ ? Math.min(most, had!.left) : most; this.at = ok_ ? had!.at : now; }
   static EACH = 3;
   private fill(now: number) { if (now > this.at) this.left = Math.min(this.most, this.left + ((now - this.at) * this.day) / 86_400_000); this.at = now; for (const [id, at] of this.out) if (now - at > LIVE_MS) this.out.delete(id); }
@@ -215,7 +213,8 @@ export class Budget {
   private earned(seat: string) { const x = this.by.get(seat); return !!x && x.good >= 5 && x.good >= 10 * x.bad; }
   /** an opening with a whole signature has left */ sent(seat: string, id: string, now: number) { if (!this.earned(seat)) this.out.set(id, now); }
   /** `own`: by something that the seat's owner can do (`REFUSED`) */ refused(seat: string, now: number, id: string, own: boolean) { this.fill(now); this.out.delete(id); this.left = Math.max(0, this.left - 1); if (own) { const x = this.of(seat); x.bad++; x.at = now; } }
-  /** a refusal that was counted as its own and was not: looked up (`byTrader`) */ spare(seat: string) { const x = this.by.get(seat); if (x && x.bad > 0) x.bad--; }
+  /** so many of a seat in a day are taken back: each costs the market's budget all the same */ static SPARES = 20;
+  /** a refusal that was counted as its own and was the pool's (`poolCloses` in server.ts) */ spare(seat: string, now: number) { const x = this.by.get(seat); if (!x || !x.bad) return; if (now - (x.since ?? -Infinity) >= 86_400_000) { x.since = now; x.spared = 0; } if (x.spared! >= Budget.SPARES) return; x.spared!++; x.bad--; }
   landed(seat: string, id: string) { this.out.delete(id); this.of(seat).good++; }
   /** why this seat may not open now: undefined, it may */
   may(seat: string, now: number, /** the order that asks; one that is on its way already has its place */ id = ""): "seat" | "market" | undefined {

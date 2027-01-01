@@ -371,7 +371,7 @@ do not hold them yet and answer `form`.
 |---|---|---|
 | 1041 no seat, 1044 key | the seat's | only the owner closes a seat or takes a key away. A key that runs out before the last slot of the order is refused at the door ("key-end") |
 | 107, 108 money, 1025 leverage | look | an order that only makes the position smaller: nobody's (the part that stays may need more margin than is left; "part-close"). Else the seat's if less money is there than when the order was taken (without what the position won, lost or paid in funding), or if the seat as it was then could have paid at every mark since; not if the price ate it ("refresh") or the pool could not pay |
-| 1042 a wish to close | look | the seat's if the owner wrote it, not if the pool closes the seat (op 21, by anybody) |
+| 1042 a wish to close | look | the seat's if the owner wrote it, not if the pool closes the seat (op 21, by anybody) and the number of the order is unused |
 | 1045 number used | look | the seat's if no fill of ours with this number has landed: the chain is asked for each |
 | 1023, 1024, 1026, 1031, 1035, 1051, 101, 114 | the pool's | no position any more, full, too young, no room, cover, limits, wind-down |
 | 106, 130, 1034, 1046, 1049, 1050 | the chain's or the price's | old, too far, too late |
