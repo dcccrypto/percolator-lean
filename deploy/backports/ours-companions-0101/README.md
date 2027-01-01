@@ -33,6 +33,6 @@ for each of them, with its tests. **Nothing here is deployed**, and the programs
 
 Both rebuild the two versions from source and compare the hashes. CI runs the same scripts.
 
-**Proofs** (`proofs.patch`). The statements about the matcher's flags name both bits now; the dispatch table of the vault has the new row. New: `vault_op10_coreRely`, Op 10 leaves Core's accounts alone. What Op 10 checks and writes in the vault is covered by the tests only. The modules that import the two programs are built in CI on the branches `ci/matcher-vault-proofs-0101` and `ci/matcher-vault-proofs2-0101`; the run links are in the PR.
+**Proofs** (`proofs.patch`). The statements about the matcher's flags name both bits now; the dispatch table of the vault has the new row. New: `vault_op10_coreRely`, Op 10 leaves Core's accounts alone. What Op 10 checks and writes in the vault is covered by the tests only. `AbstractCensorshipBounds.lean` (from `../ours-405`) gets the two new names of `if_pos` and `if_neg`, so that the whole set builds with `--wfail`; no statement changes. The modules that import the two programs are built in CI on the branches `ci/matcher-vault-proofs-0101` and `ci/matcher-vault-proofs2-0101`; the run links are in the PR.
 
 **Before this goes anywhere:** the full review for programs that hold money. Op 10 is new and open to all; start there.
