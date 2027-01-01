@@ -6,61 +6,97 @@ concurrency: { group: core-one, cancel-in-progress: false }
 env:
   TESTED: ea9f1b8470f4226609ea38cd321477457acd10e9
   BASE: 01a93dd3c529a0e342ade84b0f5f1d5e8ed68d4f
+  LEAN_NUM_THREADS: 3
 defaults: { run: { shell: bash } }
 jobs:
-  programs:
+  light:
     runs-on: ubuntu-latest
-    timeout-minutes: 300
-    env: { LEAN_NUM_THREADS: 3 }
     steps:
       - uses: actions/checkout@v4
-        with: { ref: "${{ env.TESTED }}", fetch-depth: 2, persist-credentials: false }
-      - name: The commit, its parent and the program files it changes
+        with: { ref: "${{ env.TESTED }}", fetch-depth: 1, persist-credentials: false }
+      - run: '[ "$(git rev-parse HEAD)" = "$TESTED" ]'
+      - name: Only three program files differ from his main
         run: |
-          [ "$(git rev-parse HEAD)" = "$TESTED" ]; git log --oneline -2
           git fetch -q --depth 1 https://github.com/aeyakovenko/percolator-lean "$BASE"
           git diff --name-only "$BASE" HEAD -- Percolator/*/Impl Percolator/Records.lean | tee /tmp/impl
           printf '%s\n' Percolator/Core/Impl/InitDex.lean Percolator/Core/Impl/NewPortfolio.lean Percolator/Records.lean | diff - /tmp/impl
           [ -z "$(git ls-tree HEAD .github)" ]
-      - run: sudo fallocate -l 20G /mnt/sw && sudo chmod 600 /mnt/sw && sudo mkswap /mnt/sw && sudo swapon /mnt/sw
-      - run: curl -sSfL --retry 8 --retry-all-errors -o /tmp/e.sh https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh && sh /tmp/e.sh -y --default-toolchain none && echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
-      - uses: actions/cache/restore@v4
-        with: { path: .lake, key: one-prog-none, restore-keys: one-prog- }
       - name: His light checks
         run: |
           for s in check_orphans check_lines check_docs ops_table; do python3 -B scripts/$s.py; done
           python3 -B scripts/check_certified_artifacts.py --no-build-dir
-      # His scripts/build-and-test.sh in three steps: without the proofs (the other job), then the hashes, then the suite.
-      - name: Build and certify the 11 programs
-        env: { CERTIFY_JOBS: 2 }
+  certify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    strategy:
+      fail-fast: false
+      matrix:
+        include: [{"group": "core", "modules": "Percolator.Core.Program"}, {"group": "a", "modules": "Percolator.PropAmm Percolator.OracleAdapter Percolator.TestMatcher Percolator.IncentivesModule Examples.Noop"}, {"group": "b", "modules": "Percolator.RewardModule Percolator.BufferPoolsModule Percolator.LimitBook Percolator.EwmaOracle Percolator.GovernanceModule"}]
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: "${{ env.TESTED }}", fetch-depth: 1, persist-credentials: false }
+      - run: '[ "$(git rev-parse HEAD)" = "$TESTED" ]'
+      - run: sudo fallocate -l 20G /mnt/sw && sudo chmod 600 /mnt/sw && sudo mkswap /mnt/sw && sudo swapon /mnt/sw
+      - run: curl -sSfL --retry 8 --retry-all-errors -o /tmp/e.sh https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh && sh /tmp/e.sh -y --default-toolchain none && echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - uses: actions/cache/restore@v4
+        with: { path: .lake, key: one-prog-none, restore-keys: one-prog- }
+      - name: Build and certify, with the lines of his script
+        env: { MODULES: "${{ matrix.modules }}" }
         run: |
-          sed -e 's/^lake build Percolator Percolator.Core.Program/lake build Percolator.Core.Program/' -e '/AxiomAudit.lean$/d' \
-            -e '/^python3 .*--check-build-dir build$/d' -e '/^cargo test /d' scripts/build-and-test.sh > /tmp/bt.sh
-          diff scripts/build-and-test.sh /tmp/bt.sh || true
-          [ "$(diff scripts/build-and-test.sh /tmp/bt.sh | grep -c '^<')" = 4 ]
-          bash /tmp/bt.sh > /tmp/bt.log 2>&1 || { grep -nE 'error|ERROR' -A20 /tmp/bt.log | head -200; tail -40 /tmp/bt.log; exit 1; }
-          grep -E '^\[certify\]|SHA|===' /tmp/bt.log
-          ls -l build/*.so; sha256sum build/*.so | tee build/SHA256
-      - uses: actions/cache/save@v4
-        if: always()
-        with: { path: .lake, key: "one-prog-${{ github.run_id }}-${{ github.run_attempt }}" }
+          lake build $MODULES lean-svm:lean-svm > /tmp/b.log 2>&1 || { grep -nE '^error|error:' -A25 /tmp/b.log | head -500; tail -15 /tmp/b.log; exit 1; }
+          mkdir -p build; S=.lake/packages/lean-svm/.lake/build; n=0
+          for m in $MODULES; do
+            args=$(grep -E "^build $m " scripts/build-and-test.sh)
+            LEAN_PATH="$S/lib/lean:.lake/build/lib/lean" "$S/bin/lean-svm" $args > /tmp/c.log 2>&1 || { tail -60 /tmp/c.log; exit 1; }
+            echo "[certify] OK $args"; n=$((n+1))
+          done
+          [ "$(ls build/*.so | wc -l)" = "$n" ]; ls -l build; sha256sum build/*.so
       - uses: actions/upload-artifact@v4
-        with: { name: core-one-elf, path: build }
-      - name: Suite
+        with: { name: "elf-${{ matrix.group }}", path: build/*.so }
+  suite-binary:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: "${{ env.TESTED }}", fetch-depth: 1, persist-credentials: false }
+      - run: '[ "$(git rev-parse HEAD)" = "$TESTED" ]'
+      - run: |
+          cargo test --manifest-path svm-runner/Cargo.toml --release --locked --no-run --message-format json > /tmp/m.json
+          b=$(jq -r 'select(.executable != null and .profile.test) | .executable' /tmp/m.json); [ "$(wc -l <<<"$b")" = 1 ]
+          mkdir bin; cp "$b" bin/suite; bin/suite --list | grep -c ': test$'
+      - uses: actions/upload-artifact@v4
+        with: { name: suite, path: bin }
+  suite:
+    needs: [certify, suite-binary]
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: "${{ env.TESTED }}", fetch-depth: 1, persist-credentials: false }
+      - run: '[ "$(git rev-parse HEAD)" = "$TESTED" ]'
+      - uses: actions/download-artifact@v4
+        with: { pattern: elf-*, path: build, merge-multiple: true }
+      - uses: actions/download-artifact@v4
+        with: { name: suite, path: bin }
+      - name: Sizes and hashes as in programs.json
+        run: ls -l build; sha256sum build/*.so; python3 -B scripts/check_certified_artifacts.py --check-build-dir build
+      - name: His whole suite, with our 16 rows
+        if: always()
         run: |
-          r=0; cargo test --manifest-path svm-runner/Cargo.toml --release --no-fail-fast --locked > /tmp/t.log 2>&1 || r=$?
+          chmod +x bin/suite; cd svm-runner; r=0; ../bin/suite > /tmp/t.log 2>&1 || r=$?
           grep -E '^test .*FAILED|panicked at' /tmp/t.log || true
           grep -E '^test closed_dex_tests::' /tmp/t.log || tail -60 /tmp/t.log
           grep '^test result' /tmp/t.log
           [ "$(grep -cE '^test closed_dex_tests::.* ok$' /tmp/t.log)" = 16 ]
+          [ "$(grep -cE '^test .* ok$' /tmp/t.log)" = "$(../bin/suite --list 2>/dev/null | grep -c ': test$')" ]
           exit $r
-      - name: Sizes and hashes as in programs.json
-        if: always()
-        run: python3 -B scripts/check_certified_artifacts.py --check-build-dir build
-  changed:
+  proofs:
     runs-on: ubuntu-latest
     timeout-minutes: 350
-    env: { LEAN_NUM_THREADS: 3 }
+    strategy:
+      fail-fast: false
+      matrix:
+        part: ["core", "oracles", "reward", "incentives"]
     steps:
       - uses: actions/checkout@v4
         with: { ref: "${{ env.TESTED }}", fetch-depth: 1, persist-credentials: false }
@@ -69,51 +105,62 @@ jobs:
       - run: curl -sSfL --retry 8 --retry-all-errors -o /tmp/e.sh https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh && sh /tmp/e.sh -y --default-toolchain none && echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
       - uses: actions/cache/restore@v4
         with: { path: .lake, key: one-proof-none, restore-keys: one-proof- }
-      - name: The modules that the change touches
+      - name: The modules of this part
+        env: { PART: "${{ matrix.part }}" }
         run: |
-          M="Percolator.Core.Audit.ClosedDex Percolator.Core.Audit.Cranks Percolator.Core.Audit.InitDex Percolator.Core.Impl.InitDex Percolator.Core.Impl.NewPortfolio Percolator.Core.Proofs.ApartRows Percolator.Core.Proofs.BankruptcyBufferRows Percolator.Core.Proofs.ClosedDex Percolator.Core.Proofs.CoveredRows Percolator.Core.Proofs.Cranks Percolator.Core.Proofs.ExactSteps Percolator.Core.Proofs.GrowthRows Percolator.Core.Proofs.InitDex Percolator.Core.Proofs.LentRows Percolator.Core.Proofs.MarketRows Percolator.Core.Proofs.NeverStep Percolator.Core.Proofs.OwnerOnlyRows Percolator.Core.Proofs.PaysRows Percolator.Core.Proofs.StoryBegin Percolator.Core.Proofs.StoryStart Percolator.Core.Proofs.UntouchedRows Percolator.Records"
-          echo $M
+          case "$PART" in
+            core) M="Percolator.Layout Percolator.Core.Proofs.TradeWithMatcherPage Percolator.Core.Proofs.TradeWithMatcherAsked Percolator.Core.Proofs.TradeRequestBytes Percolator.Core.Proofs.TradeOthers Percolator.Core.Proofs.PortfolioFresh Percolator.Core.Proofs.Program Percolator.CommitTx Percolator.Verify.ImplCheck.Core Percolator.Verify.ImplCheck.EwmaOracle Percolator.Verify.ImplCheck.Governance Percolator.Verify.ImplCheck.Incentives Percolator.Verify.ImplCheck.BufferPools Percolator.Verify.ImplCheck.LimitBook Percolator.Verify.ImplCheck.OracleAdapter Percolator.Verify.ImplCheck.PropAmm Percolator.Verify.ImplCheck.Reward Percolator.Core.Proofs.MakerIsSafe Percolator.Core.Proofs.MakerIsSafeExample Percolator.Verify.IgnoresBehind Percolator.Core.Proofs.Settle Percolator.Core.Proofs.Portfolio Percolator.Core.Proofs.PortfolioClose Percolator.Core.Proofs.PortfolioUpToDate Percolator.Core.Proofs.Booked Percolator.Core.Proofs.MoneyFits Percolator.Core.Proofs.PortfolioWalk Percolator.Core.Impl.PortfolioWalk Percolator.Core.Proofs.PortfolioWritten Percolator.Core.Proofs.PortfolioAttempt Percolator.Core.Proofs.PortfolioBooked Percolator.Core.Proofs.PortfolioMarkets Percolator.Core.Proofs.PortfolioAfter Percolator.Core.Proofs.PortfolioKeeps Percolator.Core.Proofs.PortfolioRoom Percolator.Core.Proofs.PortfolioPasses Percolator.Core.Proofs.PortfolioWorks Percolator.Core.Audit.Portfolio Percolator.Core.Proofs.PortfolioRan Percolator.Core.Proofs.PortfolioMoney Percolator.Core.Proofs.PortfolioThen Percolator.Core.Proofs.PortfolioTotals Percolator.Core.Proofs.PortfolioAgain Percolator.Core.Proofs.PortfolioSane Percolator.Core.Proofs.PortfolioWorkable Percolator.Core.Proofs.PortfolioWorlds Percolator.Core.Proofs.PortfolioExamples Percolator.Core.Proofs.PremisesHold Percolator.Core.Proofs.PortfolioClosed Percolator.Core.Proofs.PortfolioAmounts Percolator.Core.Proofs.PortfolioLegs Percolator.Core.Proofs.OwnerSane Percolator.Core.Proofs.OwnerExamples Percolator.Core.Proofs.PortfolioTable Percolator.Core.Proofs.Resolve Percolator.Core.Proofs.PotPayoutExample Percolator.Core.Proofs.SaneExamples Percolator.Core.Proofs.TradeExamples Percolator.Core.Proofs.TradeOp11Example Percolator.Core.Proofs.TradeOp23Answered Percolator.Core.Proofs.TradeOp23Example Percolator.Core.Proofs.TradeOp11Works Percolator.Core.Proofs.PayInExample Percolator.Core.Proofs.WithdrawExample Percolator.Core.Proofs.WithdrawMargin Percolator.Core.Proofs.CreateMarketExample Percolator.Core.Proofs.Claim Percolator.Core.Proofs.ResolveExamples Percolator.Core.Proofs.EndSane Percolator.Core.Proofs.SaneAfter Percolator.Core.Proofs.ResolveStep Percolator.Core.Proofs.ExactCounts Percolator.Core.Proofs.ExactSteps Percolator.Core.Proofs.ExactPayments Percolator.Core.Audit.Exit Percolator.Core.Proofs.Exit Percolator.Core.Proofs.ExitForms Percolator.Core.Proofs.ExactHistory Percolator.Core.Proofs.ExactEach Percolator.Core.Proofs.Holder Percolator.Core.Proofs.ExitRelease Percolator.Core.Proofs.OwnerStep Percolator.Core.Impl.ClearPosition Percolator.Core.Proofs.Words Percolator.Core.Proofs.MarketWrites Percolator.Core.Proofs.ClearPosition Percolator.Core.Proofs.ClearPositionRecords Percolator.Core.Proofs.ClearPositionFacts Percolator.Core.Proofs.ClearPositionPromises Percolator.Core.Proofs.SaneStep Percolator.Core.Proofs.ClearPositionSane Percolator.Core.Proofs.ClearPositionWorks Percolator.Core.Proofs.ClearPositionExamples Percolator.Core.Proofs.TradeRounding Percolator.Core.Proofs.TradeMoney Percolator.Core.Proofs.TradeSides Percolator.Core.Proofs.TradeBook Percolator.Core.Impl.Takeover Percolator.Core.Proofs.TradeFill Percolator.Core.Proofs.TradeWorks Percolator.Core.Proofs.BeforeWorks Percolator.Core.Proofs.CheckedCall Percolator.Core.Proofs.TradeLooks Percolator.Core.Proofs.TradeSignedBefore Percolator.Core.Proofs.Takeover Percolator.Core.Proofs.TakeoverHelps Percolator.Core.Proofs.TakeoverPiece Percolator.Core.Proofs.TakeoverWorks Percolator.Core.Proofs.TakeoverFill Percolator.Core.Proofs.TakeoverRuns Percolator.Core.Proofs.TradePurse Percolator.Core.Proofs.TradeBatch Percolator.Core.Proofs.TradeReduces Percolator.Core.Proofs.TradeAffords Percolator.Core.Proofs.TradeAffordsExample Percolator.Core.Proofs.TradeBatchExample Percolator.Core.Proofs.CreditSafe Percolator.Core.Proofs.TradeCredit Percolator.Core.Proofs.TradeEffects Percolator.Core.Proofs.FundingArith Percolator.Core.Proofs.SaneLimits Percolator.Core.Proofs.TradeStep Percolator.Core.Audit.Headline Percolator.Core.Audit.NoRug Percolator.Core.Proofs.Headline Percolator.Core.Proofs.Margin Percolator.Core.Proofs.CrossMargin Percolator.Core.Proofs.CrossMarginFull Percolator.Core.Proofs.CrossMarginRefresh Percolator.Core.Proofs.CrossMarginRoundOne Percolator.Core.Proofs.CrossMarginRoundTwo Percolator.Core.Proofs.CrossMarginWorth Percolator.Core.Proofs.DeadSideEnds Percolator.Core.Proofs.DeadSide Percolator.Core.Proofs.EverybodyOutOne Percolator.Core.Proofs.CloseAnytime Percolator.Core.Proofs.EverybodyOut Percolator.Core.Proofs.EverybodyOutDeadExample Percolator.Core.Proofs.EverybodyOutDeadMarket Percolator.Core.Proofs.EverybodyOutDexWind Percolator.Core.Proofs.EverybodyOutDexSettle Percolator.Core.Proofs.EverybodyOutDexClose Percolator.Core.Proofs.EverybodyOutDexClaim Percolator.Core.Proofs.EverybodyOutDex Percolator.Core.Proofs.EverybodyOutDexExample Percolator.Core.Proofs.Cranks Percolator.Core.Proofs.Price Percolator.Core.Proofs.PriceExamples Percolator.Core.Proofs.NeverStep Percolator.Core.Proofs.PayStep Percolator.Core.Proofs.TradeDone Percolator.Core.Proofs.TradeSentences Percolator.Core.Proofs.TradeSentence8 Percolator.Core.Audit.TradeWords Percolator.Core.Audit.Trade Percolator.Core.Audit.TradeOp11 Percolator.Core.Audit.TradeOp23 Percolator.Core.Proofs.CreateMarketStep Percolator.Core.Proofs.PotPayoutStep Percolator.Core.Proofs.WithdrawCollateralKept Percolator.Core.Proofs.HistorySentences Percolator.Core.Proofs.InitDex Percolator.Core.Proofs.StaysSaneExample Percolator.Core.Proofs.PortfolioSteps Percolator.Core.Proofs.NeverWitness Percolator.Core.Proofs.HistoryMoney Percolator.Core.Proofs.HistoryMoneyOps Percolator.Core.Proofs.HistoryMoneyPortfolio Percolator.Core.Proofs.HistoryMoneyPayments Percolator.Core.Proofs.HistoryMoneyAll Percolator.Core.Proofs.HistoryOps Percolator.Core.Proofs.OtherDexes Percolator.Core.Proofs.EveryDex Percolator.Core.Proofs.CoveredStays Percolator.Core.Proofs.CoveredByGains Percolator.Core.Proofs.ClosedDex Percolator.Core.Proofs.CoveredRows Percolator.Core.Proofs.CoveredTrade Percolator.Core.Proofs.TradeAttempts Percolator.Core.Proofs.TradeShows Percolator.Core.Proofs.RowTables Percolator.Core.Proofs.TakeoverBooked Percolator.Core.Proofs.TakeoverRow Percolator.Core.Proofs.TradeSignedRow Percolator.Core.Proofs.TradeWithMatcherRow Percolator.Core.Proofs.TradeKeys Percolator.Core.Proofs.LendRows Percolator.Core.Proofs.GainsTable Percolator.Core.Proofs.ThinLock Percolator.Core.Audit.CloseThin Percolator.Core.Proofs.CleanWord Percolator.Core.Proofs.CloseEmptied Percolator.Core.Proofs.NoFreeRide Percolator.Core.Proofs.LendTrade Percolator.Core.Proofs.MarketTrade Percolator.Core.Proofs.InTime Percolator.Core.Proofs.MarketHistory Percolator.Core.Proofs.MarketStep Percolator.Core.Proofs.MarketEach Percolator.Core.Proofs.MarketRows Percolator.Core.Proofs.ApartStep Percolator.Core.Proofs.ApartRows Percolator.Core.Proofs.ApartTrade Percolator.Core.Proofs.CrossMarginTotalRows Percolator.Core.Proofs.BankruptcyBufferRows Percolator.Core.Proofs.OwnerOnlyRows Percolator.Core.Proofs.GrowthStep Percolator.Core.Proofs.GrowthRows Percolator.Core.Proofs.KeeperKeepsUp Percolator.Core.Proofs.LateKeeperShown Percolator.Core.Proofs.TradeCounts Percolator.Core.Proofs.PaysStep Percolator.Core.Proofs.PaysRows Percolator.Core.Proofs.TradePays Percolator.Core.Proofs.UntouchedStep Percolator.Core.Proofs.UntouchedRows Percolator.Core.Proofs.LockStep Percolator.Core.Proofs.LockRows Percolator.Core.Proofs.LentStep Percolator.Core.Proofs.LentRows Percolator.Core.Proofs.LentPrice Percolator.Core.Proofs.LentPortfolio Percolator.Core.Proofs.LentSteps Percolator.Core.Proofs.LentTrade Percolator.Core.Proofs.LentArith Percolator.Core.Proofs.FundingUnderTheCap Percolator.Core.Proofs.QuickKeeperShown Percolator.Core.Proofs.TradeLock Percolator.Core.Proofs.TradeBooked Percolator.Core.Proofs.TradeKeeps Percolator.Core.Proofs.TradeSentence11 Percolator.Core.Proofs.TradeRecordsKept Percolator.Core.Proofs.TradeMarketMoney Percolator.Core.Proofs.TradeStays Percolator.Core.Proofs.TradeGainsPaid Percolator.Core.Proofs.TradePage Percolator.Core.Proofs.TradeSignedWorks Percolator.Core.Proofs.TradeWithMatcherPromises Percolator.Core.Proofs.TakeoverAllowed Percolator.Core.Proofs.TakeoverAlways Percolator.Core.Proofs.TakeoverHand Percolator.Core.Proofs.TakeoverMoney Percolator.Core.Proofs.TakeoverNumbers Percolator.Core.Proofs.TakeoverOpened Percolator.Core.Proofs.TakeoverRecords Percolator.Core.Proofs.TakeoverSeen Percolator.Core.Proofs.TakeoverSentences Percolator.Core.Proofs.TakeoverTaker Percolator.Core.Proofs.TakeoverDirect Percolator.Core.Proofs.TakeoverCalls Percolator.Core.Proofs.TakeoverAttempts Percolator.Core.Proofs.TakeoverCallWorks Percolator.Core.Proofs.TakeoverExamples Percolator.Core.Proofs.TakeoverFilled Percolator.Core.Proofs.TakeoverFine Percolator.Core.Proofs.TakeoverHeadline Percolator.Core.Proofs.TakeoverKeeps Percolator.Core.Proofs.TakeoverKept Percolator.Core.Proofs.TakeoverLent Percolator.Core.Proofs.TakeoverSane Percolator.Core.Proofs.TakeoverSigned Percolator.Core.Proofs.TakeoverTable Percolator.Core.Proofs.TradeAfter Percolator.Core.Proofs.TradeAsk Percolator.Core.Proofs.TradeBefore Percolator.Core.Proofs.TradeBridge Percolator.Core.Proofs.TradeCalls Percolator.Core.Proofs.TradeCame Percolator.Core.Proofs.TradeCamePut Percolator.Core.Proofs.TradeChain Percolator.Core.Proofs.TradeFine Percolator.Core.Proofs.TradeFirstPass Percolator.Core.Proofs.TradeFolds Percolator.Core.Proofs.TradeJoin Percolator.Core.Proofs.TradeLook Percolator.Core.Proofs.TradeRead Percolator.Core.Proofs.TradeReadAllowed Percolator.Core.Proofs.TradeReadFill Percolator.Core.Proofs.TradeReducing Percolator.Core.Proofs.TradeRows Percolator.Core.Proofs.TradeSide Percolator.Core.Proofs.TradeSigned Percolator.Core.Proofs.TradeSignedAfter Percolator.Core.Proofs.TradeSignedDone Percolator.Core.Proofs.TradeSignedFill Percolator.Core.Proofs.TradeSignedRead Percolator.Core.Proofs.TradeSums Percolator.Core.Proofs.TradeTable Percolator.Core.Proofs.TradeTops Percolator.Core.Proofs.TradeViews Percolator.Core.Proofs.TradeWithMatcher Percolator.Core.Proofs.TradeWithMatcherAfter Percolator.Core.Proofs.TradeWithMatcherAsk Percolator.Core.Proofs.TradeWithMatcherFill Percolator.Core.Proofs.TradeWithMatcherStep Percolator.Core.Proofs.TradeWithMatcherWords Percolator.Core.Proofs.StoryBothWays Percolator.Core.Proofs.StoryTwice Percolator.Core.Proofs.StoryTwoVaults Percolator.Core.Proofs.StoryClose Percolator.Core.Proofs.StoryCrossMargin Percolator.Core.Proofs.StoryEmptySide Percolator.Core.Proofs.StoryEverybodyOut Percolator.Core.Proofs.StoryMatcher Percolator.Core.Proofs.StoryUse Percolator.Proofs.ChecksInsideCore Percolator.Proofs.ChecksInsidePropAmm Percolator.Proofs.ChecksInsideLimitBook Percolator.Proofs.ChecksInsideBufferPools Percolator.Proofs.ChecksInsideReward Percolator.Proofs.ChecksInsideGovernance Percolator.Proofs.ChecksInsideIncentives Percolator.Proofs.ChecksInsideOracleAdapter Percolator.Proofs.ChecksInsideEwmaOracle Percolator.Audit.Keepers Percolator.Proofs.Keepers Percolator.Proofs.KeepersBytes Percolator.Proofs.KeepersCollected Percolator.Proofs.KeepersGreedy Percolator.Proofs.KeepersInv Percolator.Proofs.KeepersNext Percolator.Proofs.KeepersPaid Percolator.Proofs.KeepersRun Percolator.Proofs.KeepersStep Percolator.Proofs.KeepersStepped Percolator.Proofs.KeepersExample" ;;
+            oracles) M="Percolator.TestMatcher Percolator.Oracle.Impl.Formats Percolator.EwmaOracle Percolator.Oracle.Impl.Ewma Percolator.Oracles.Abi.EwmaOracle Percolator.Oracles.Proofs.EwmaCrankReal Percolator.Oracles.Proofs.EwmaHistory Percolator.Oracles.Proofs.AdapterCrank Percolator.Oracles.Proofs.AdapterCrankPromises Percolator.Oracles.Proofs.AdapterCrankReal Percolator.Oracles.Proofs.AdapterInit Percolator.Oracles.Proofs.AdapterHistory Percolator.OracleAdapter Percolator.Oracles.Proofs.AdapterReadU128 Percolator.Oracles.Proofs.AdapterRecord Percolator.Oracles.Proofs.AdapterRecordHandler Percolator.Oracles.Proofs.PriceFromTheFeed Percolator.Oracles.Proofs.PriceFromTheFeedExampleBase Percolator.Oracles.Proofs.PriceFromTheFeedExampleInit Percolator.Oracles.Proofs.PriceFromTheFeedExampleRecord Percolator.Oracles.Proofs.PriceFromTheFeedExample Percolator.Oracles.Proofs.PriceFromTheFeedExampleCrank Percolator.Oracles.Proofs.PriceFromTheFeedExamplePrice Percolator.Oracles.Proofs.AdapterRuns Percolator.Oracles.Proofs.AdapterRecordBundle Percolator.Oracles.Proofs.EwmaInit Percolator.Matchers.Audit.MatchersAll Percolator.Matchers.Audit.PropAmmWithCore Percolator.Matchers.Audit.MatcherTrade Percolator.Matchers.Audit.PropAmmTrade Percolator.Matchers.Audit.LimitBookTrade Percolator.Matchers.Proofs.CalleeRan Percolator.Matchers.Proofs.MatcherTrade Percolator.Matchers.Proofs.PropAmmTrade Percolator.Matchers.Proofs.PropAmmTradeExample Percolator.Matchers.Proofs.CanTradeFrame Percolator.Matchers.Proofs.LimitBookTrade Percolator.Matchers.Proofs.LimitBookTradeExample Percolator.Matchers.Proofs.LimitBookTradeNV Percolator.Matchers.Abi.LimitBook Percolator.Matchers.Proofs.MatchersAll Percolator.Matchers.Proofs.LimitExample Percolator.Matchers.Proofs.LimitPromises Percolator.Matchers.Proofs.LimitForCore Percolator.Matchers.Proofs.PropAmmForCore Percolator.Matchers.Proofs.PropAmmQuote Percolator.Matchers.Proofs.PropAmmHistory Percolator.Matchers.Proofs.PropAmmSetup Percolator.LimitBook.Proofs.QuoteLoop Percolator.Matchers.Proofs.LimitExternal" ;;
+            reward) M="Percolator.BufferPoolsModule Percolator.BufferPools.Impl.Deposit Percolator.Reward.Audit.StartEpoch Percolator.Reward.Audit.Collect Percolator.Reward.Audit.ClaimArrives Percolator.Reward.Impl.StartEpoch Percolator.Reward.Proofs.Market Percolator.Reward.Proofs.CollectCall Percolator.Reward.Proofs.CollectRun Percolator.Reward.Proofs.CollectPromises Percolator.Reward.Proofs.CollectWorks Percolator.Reward.Proofs.StartEpochChecks Percolator.Reward.Proofs.StartEpochRun Percolator.Reward.Proofs.StartEpochPromises Percolator.Reward.Proofs.StartEpochWitness Percolator.Reward.Proofs.StartEpochWorks Percolator.Reward.Proofs.CollectRealCore Percolator.Reward.Proofs.ClaimArrives Percolator.Reward.Proofs.ClaimArrivesStart Percolator.Reward.Proofs.ClaimArrivesWitness Percolator.Reward.Audit.ClaimQuote Percolator.Reward.Audit.InitReward Percolator.Reward.Proofs.InitRewardSeen Percolator.Reward.Audit.History Percolator.Reward.Audit.EveryBidderPaid Percolator.Reward.Proofs.EveryBidderPaidClaim Percolator.Reward.Proofs.EveryBidderPaidSettle Percolator.Reward.Proofs.EveryBidderPaid Percolator.Reward.Proofs.EveryBidderPaidExample Percolator.Reward.Audit.Program Percolator.Reward.Proofs.History Percolator.Reward.Proofs.HistoryBlank Percolator.Reward.Proofs.HistoryBooks Percolator.Reward.Proofs.HistoryCounts Percolator.Reward.Proofs.HistoryFunds Percolator.Reward.Proofs.HistoryInit Percolator.Reward.Proofs.HistoryInv Percolator.Reward.Proofs.HistoryMoney Percolator.Reward.Proofs.HistoryMoneyClaim Percolator.Reward.Proofs.HistoryMoneyOps Percolator.Reward.Proofs.HistoryReceipts Percolator.Reward.Proofs.HistoryRest Percolator.Reward.Proofs.HistoryStart Percolator.Reward.Proofs.HistoryStep Percolator.Reward.Proofs.HistoryVault Percolator.Reward.Proofs.HistoryWitness Percolator.Reward.Proofs.HistoryWitnessBid Percolator.Reward.Proofs.HistoryWitnessClaim Percolator.Reward.Proofs.HistoryWitnessSettle Percolator.Reward.Proofs.HistoryWitnessState Percolator.Reward.Proofs.Program Percolator.Reward.Proofs.InitRewardWitness Percolator.Reward.Proofs.Fields Percolator.Reward.Proofs.Follows Percolator.Reward.Audit.SettleEpoch Percolator.Reward.Audit.SubmitBid Percolator.Reward.Impl.ClaimQuote Percolator.RewardModule Percolator.Reward.Impl.SettleEpoch Percolator.Reward.Impl.SubmitBid Percolator.Reward.Proofs.ClaimQuoteChecks Percolator.Reward.Proofs.ClaimQuotePromises Percolator.Reward.Proofs.ClaimQuoteWorks Percolator.Reward.Proofs.ClaimQuoteRun Percolator.Reward.Proofs.ClaimQuoteWitness Percolator.Reward.Proofs.ClaimsWithinPot Percolator.Reward.Proofs.ScalarFacts Percolator.Reward.Proofs.SettleEpochChecks Percolator.Reward.Proofs.SettleEpochDestination Percolator.Reward.Proofs.SettleEpochPromises Percolator.Reward.Proofs.SettleEpochRun Percolator.Reward.Proofs.SettleEpochWitness Percolator.Reward.Proofs.SubmitBidChecks Percolator.Reward.Proofs.SubmitBidPromises Percolator.Reward.Proofs.SubmitBidRun Percolator.Reward.Proofs.SubmitBidWitness Percolator.Reward.Proofs.SubmitBidWorks Percolator.Reward.Proofs.SubmitBidWrites Percolator.BufferPools.Audit.BufferPoolsAll Percolator.BufferPools.Proofs.BufferPoolsAll Percolator.BufferPools.Proofs.ExitRow Percolator.BufferPools.Proofs.EverybodyOutExample Percolator.BufferPools.Proofs.ShareStoryEnd Percolator.BufferPools.Abi.BufferPools" ;;
+            incentives) M="Percolator.GovernanceModule Percolator.IncentivesModule Percolator.Incentives.Audit.AddFirst Percolator.Incentives.Audit.AddTarget Percolator.Incentives.Audit.ApplyRate Percolator.Incentives.Audit.ApplyWeight Percolator.Incentives.Audit.Claim Percolator.Incentives.Audit.CloseApplied Percolator.Incentives.Audit.CloseCheckpoint Percolator.Incentives.Audit.History Percolator.Incentives.Audit.Init Percolator.Incentives.Audit.OpenCheckpoint Percolator.Incentives.Audit.OpenPool Percolator.Incentives.Audit.Submit Percolator.Incentives.Audit.Veto Percolator.Incentives.Audit.Vocabulary Percolator.Incentives.Impl.AddFirst Percolator.Incentives.Impl.AddTarget Percolator.Incentives.Impl.ApplyRate Percolator.Incentives.Impl.ApplyWeight Percolator.Incentives.Impl.Claim Percolator.Incentives.Impl.Close Percolator.Incentives.Impl.Errors Percolator.Incentives.Impl.Init Percolator.Incentives.Impl.OpenCheckpoint Percolator.Incentives.Impl.OpenPool Percolator.Incentives.Impl.Submit Percolator.Incentives.Impl.Veto Percolator.Incentives.Proofs.AddFirst Percolator.Incentives.Proofs.AddFirstWorks Percolator.Incentives.Proofs.AddTarget Percolator.Incentives.Proofs.AddTargetWorks Percolator.Incentives.Proofs.Addresses Percolator.Incentives.Proofs.AddressesOps Percolator.Incentives.Proofs.Applied Percolator.Incentives.Proofs.ApplyRate Percolator.Incentives.Proofs.ApplyRateWorks Percolator.Incentives.Proofs.ApplyWeight Percolator.Incentives.Proofs.ApplyWeightWorks Percolator.Incentives.Proofs.Checkpoints Percolator.Incentives.Proofs.Claim Percolator.Incentives.Proofs.ClaimAllowed Percolator.Incentives.Audit.Calls Percolator.Incentives.Audit.Example Percolator.Incentives.Proofs.Calls Percolator.Incentives.Proofs.ClaimRun Percolator.Incentives.Proofs.Claims Percolator.Incentives.Proofs.CloseApplied Percolator.Incentives.Proofs.CloseAppliedWorks Percolator.Incentives.Proofs.CloseCheckpoint Percolator.Incentives.Proofs.CloseCheckpointWorks Percolator.Incentives.Proofs.Epoch Percolator.Incentives.Proofs.EpochInv Percolator.Incentives.Proofs.EpochOps Percolator.Incentives.Proofs.EpochStep Percolator.Incentives.Proofs.Example Percolator.Incentives.Proofs.ExampleClaimDue Percolator.Incentives.Proofs.ExampleJoined Percolator.Incentives.Proofs.ExampleLong Percolator.Incentives.Proofs.ExamplePast Percolator.Incentives.Proofs.OpsExample Percolator.Incentives.Proofs.History Percolator.Incentives.Proofs.HistoryShares Percolator.Incentives.Proofs.HistoryStep Percolator.Incentives.Proofs.Init Percolator.Incentives.Proofs.Follows Percolator.Incentives.Proofs.Liveness Percolator.Incentives.Proofs.Names Percolator.Incentives.Proofs.OpenCheckpoint Percolator.Incentives.Proofs.OpenCheckpointWorks Percolator.Incentives.Proofs.OpenPool Percolator.Incentives.Proofs.OpenPoolRun Percolator.Incentives.Proofs.OpenPoolWorks Percolator.Incentives.Proofs.PastEpoch Percolator.Incentives.Proofs.Payer Percolator.Incentives.Proofs.Pools Percolator.Incentives.Proofs.Ran Percolator.Incentives.Proofs.Records Percolator.Incentives.Proofs.Schedule Percolator.Incentives.Proofs.Shared Percolator.Incentives.Proofs.Short Percolator.Incentives.Proofs.Submit Percolator.Incentives.Proofs.SubmitWorks Percolator.Incentives.Proofs.TargetOnce Percolator.Incentives.Proofs.UsedOnce Percolator.Incentives.Proofs.Twice Percolator.Incentives.Proofs.Unknown Percolator.Incentives.Proofs.VetoAdd Percolator.Incentives.Proofs.VetoAddEffect Percolator.Incentives.Proofs.VetoInTime Percolator.Incentives.Proofs.TwoPeriods Percolator.Incentives.Proofs.VetoAddWorks Percolator.Incentives.Proofs.VetoRate Percolator.Incentives.Proofs.VetoRateWorks Percolator.Incentives.Proofs.VetoWeight Percolator.Incentives.Proofs.VetoWeightEffect Percolator.Incentives.Proofs.VetoWeightWorks Percolator.Incentives.Records Percolator.Governance.Audit.Governance Percolator.Governance.Abi.Governance Percolator.Governance.Proofs.Audit Percolator.Governance.Proofs.ExamplePremises" ;;
+          esac
           timeout 330m lake build $M > /tmp/b.log 2>&1 || { grep -nE '^error|error:' -A25 /tmp/b.log | head -500; tail -15 /tmp/b.log; exit 1; }
-          tail -3 /tmp/b.log
-      - uses: actions/cache/save@v4
-        if: always()
-        with: { path: .lake, key: "one-proof-${{ github.run_id }}-${{ github.run_attempt }}-a" }
-  proofs:
-    needs: changed
+          tail -3 /tmp/b.log; ! grep -n "declaration uses 'sorry'" /tmp/b.log
+      - run: tar -C .lake -I 'zstd -3 -T0' -cf /tmp/lake.tar.zst .
+      - uses: actions/upload-artifact@v4
+        with: { name: "lake-${{ matrix.part }}", path: /tmp/lake.tar.zst, retention-days: 1, compression-level: 0 }
+  audit:
+    needs: proofs
     runs-on: ubuntu-latest
-    timeout-minutes: 358
-    env: { LEAN_NUM_THREADS: 3 }
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix: { mode: [real, added-axiom] }
     steps:
       - uses: actions/checkout@v4
         with: { ref: "${{ env.TESTED }}", fetch-depth: 1, persist-credentials: false }
       - run: '[ "$(git rev-parse HEAD)" = "$TESTED" ]'
       - run: sudo fallocate -l 20G /mnt/sw && sudo chmod 600 /mnt/sw && sudo mkswap /mnt/sw && sudo swapon /mnt/sw
       - run: curl -sSfL --retry 8 --retry-all-errors -o /tmp/e.sh https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh && sh /tmp/e.sh -y --default-toolchain none && echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
-      - uses: actions/cache/restore@v4
-        with: { path: .lake, key: one-proof-none, restore-keys: one-proof- }
-      - name: Every module
+      - uses: actions/download-artifact@v4
+        with: { pattern: lake-*, path: /tmp/parts }
+      - run: mkdir -p .lake; for f in /tmp/parts/*/lake.tar.zst; do tar -C .lake -I zstd -xf "$f"; rm "$f"; done
+      # The root of the library: lake builds here whatever a part left out.
+      - name: Percolator, whole
         run: |
-          timeout 325m lake build Percolator > /tmp/b.log 2>&1 || { grep -nE '^error|error:' -A25 /tmp/b.log | head -500; tail -15 /tmp/b.log; exit 1; }
-          tail -3 /tmp/b.log; ! grep -n "declaration uses 'sorry'" /tmp/b.log
-      - uses: actions/cache/save@v4
-        if: always()
-        with: { path: .lake, key: "one-proof-${{ github.run_id }}-${{ github.run_attempt }}-b" }
+          lake build Percolator > /tmp/b.log 2>&1 || { grep -nE '^error|error:' -A25 /tmp/b.log | head -500; tail -15 /tmp/b.log; exit 1; }
+          tail -3 /tmp/b.log; grep -c Built /tmp/b.log || true
       - name: His axiom audit
+        if: matrix.mode == 'real'
         run: lake env lean -DwarningAsError=true scripts/AxiomAudit.lean
       - name: The audit refuses an added axiom
+        if: matrix.mode == 'added-axiom'
         run: |
           printf '\naxiom selfTestAxiom : False\ntheorem selfTestTheorem : False := selfTestAxiom\n' >> Percolator.lean
           lake build Percolator 2>&1 | tail -3
           r=0; lake env lean scripts/AxiomAudit.lean > /tmp/selftest.log 2>&1 || r=$?
           tail -3 /tmp/selftest.log
           [ "$r" != 0 ] && grep -q 'rests on selfTestAxiom' /tmp/selftest.log
+      - uses: actions/cache/save@v4
+        if: matrix.mode == 'real'
+        with: { path: .lake, key: "one-proof-${{ github.run_id }}-${{ github.run_attempt }}" }
   verdict:
-    needs: [programs, changed, proofs]
+    needs: [light, certify, suite, audit]
     if: always()
     runs-on: ubuntu-latest
     steps:
-      - env: { GH_TOKEN: "${{ github.token }}", OK: "${{ needs.programs.result == 'success' && needs.proofs.result == 'success' }}" }
+      - env: { GH_TOKEN: "${{ github.token }}", RESULTS: "${{ join(needs.*.result, ' ') }}" }
         run: |
-          s=failure; [ "$OK" = true ] && s=success
+          s=success; for r in $RESULTS; do [ "$r" = success ] || s=failure; done; echo "$RESULTS"
           gh api "repos/$GITHUB_REPOSITORY/statuses/$TESTED" -f state="$s" -f context=core-one -f description="Programs, suite, all proofs, axiom audit" -f target_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
           [ "$s" = success ]
