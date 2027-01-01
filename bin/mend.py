@@ -22,7 +22,8 @@ def commas(ts,i,j):
 LEAF=['omega','assumption','simp_all','grind','rfl','decide','(intros; simp_all; done)','(constructor <;> assumption)']
 def names_near(L,a,b): return {x.split('.')[0] for x in L[a:b+12] if re.match(r'[^\W\d]',x)}
 class Mender:
-    def __init__(s,ask,pool,budget,tryms,fresh=()):
+    def __init__(s,ask,pool,budget,tryms,fresh=(),names=(),defs=()):
+        s.names=list(names);s.defs=list(defs)
         s.fresh=list(fresh);s.ask=ask;s.pool=pool;s.t0=time.time();s.budget=budget;s.ms=tryms;s.n=0;s.seen={}
     def left(s): return s.budget-(time.time()-s.t0)
     def ev(s,ts):
@@ -107,6 +108,27 @@ class Mender:
                     if j:
                         for many in(1,2,3): yield ts[:R[j]]+tk(', (by first | assumption | rfl | omega | simp_all | exact?)'*many)+ts[R[j]:]
                         break
+        # 2aa a name of this step that is gone or does not fit: names of the file that look like it, or the same name elsewhere
+        if s.names:
+            for k in sorted(range(ka,min(len(L),ib+10)),key=lambda k:abs(k-ia)):
+                x=L[k]
+                if len(x)>3 and re.match(r"[^\W\d]",x) and ('_' in x or '.' in x or (m2:=re.search(r"nknown (?:identifier|constant) `([^`]+)`",msg)) and m2.group(1)==x):
+                    c=[n for n in s.names if n.split('.')[-1]==x.split('.')[-1] and n!=x][:4]+[n for n in difflib.get_close_matches(x,s.names,8,.55) if n!=x]
+                    for n in dict.fromkeys(c): yield sub(k,1,[n])
+                if '.' in x and re.match(r"[^\W\d]",x) and not x.endswith('.'):
+                    yield sub(k,1,[x.split('.',1)[1]])
+        # 2ab definitions that the program has got: opened in this step
+        for x in s.defs[:8]:
+            for k in range(ka,min(len(L),ib+4)):
+                if L[k]=='[': yield sub(k+1,0,[x,','])
+            ind0=re.match(r'[ ·]*',t[ls:]).group(0)
+            if ls: yield tk(t[:ls+len(ind0)]+f'(try unfold {x} at *); '+t[ls+len(ind0):])
+        # 2ac a pattern name that now holds more than it did
+        for x in sorted({L[k] for k in range(ka,min(len(L),ib+2)) if re.match(r"^[a-z][\w']*$",L[k])},key=lambda x:x not in msg):
+            for k in range(ia,0,-1):
+                if L[k]==x and L[k-1] in('⟨',',') and k+1<len(L) and L[k+1] in('⟩',','):
+                    for n in(['⟨','_',',',x,'⟩'],['⟨',x,',','_','⟩'],['⟨',x,'⟩'],['⟨','_',',','_',',',x,'⟩']): yield sub(k,1,n)
+                    break
         # 2b a name that the statement has got since, or an insertion known from this change, handed on as an argument or a part
         new=list(dict.fromkeys(s.fresh+[bb[0] for l,a,bb,r in s.pool if not a and len(bb)==1 and re.match(r"[^\W\d]",bb[0])]))[:5]
         for x in new:
@@ -200,6 +222,19 @@ class Mender:
             for x in LEAF: yield tk(t[:ls+len(ind)]+x+t[le:])
             yield tk(t[:ls]+t[le+1:])
     def go(s,old):
+        how,ts=s.find(old)
+        if how and how!='passes' and 'exact?' in ''.join(ts):
+            # `exact?` is a search, not a proof: put in what it found. Where that does not hold, this is no mend.
+            s.n+=1;r=s.ask(''.join(ts),30000);t=''.join(ts);h=[re.sub(r'^[\s\S]*?Try this:\s*(?:\[\w+\]\s*)?','',x).strip() for x in r.get('hints',[])]
+            if r['ok']:
+                for x in h: t=t.replace('exact?',re.sub(r'\s*\n\s*',' ',x),1)
+                t=re.sub(r'\(by first \| assumption \| rfl \| omega \| simp_all \| exact (?!\?)','(by first | assumption | rfl | omega | simp_all | exact ',t)
+                # an alternative that was never reached
+                t=t.replace(' | exact?','')
+                if 'exact?' not in t and s.ask(t,30000)['ok']: return how,[t]
+            return None,None
+        return how,ts
+    def find(s,old):
         """All single edits first (most repairs are one), then edits on top of the states that got furthest."""
         ts=tk(old);r=s.ev(ts)
         if r[3]['ok']: return 'passes',ts
@@ -262,7 +297,7 @@ def main():
                 if not a['ok']:
                     rec['err']=(a['errs'] or [{}])[0].get('m','cut')[:200]
                     for nm in('pool0','pool1'):
-                        m=Mender(ask,j[nm],budget,15000,j.get('fresh',[]));how,ts=m.go(j['old'])
+                        m=Mender(ask,j[nm],budget,int(min(15000,max(4000,5*a['ms']))),j.get('fresh',[]),j.get('names',[]) if nm=='pool1' else [],j.get('defs',[]));how,ts=m.go(j['old'])
                         rec[nm]=dict(how=how,tries=m.n,s=round(time.time()-m.t0,1),text=''.join(ts) if ts else None)
                         if how: break
                 p.stdin.write('stop\n');p.stdin.flush()

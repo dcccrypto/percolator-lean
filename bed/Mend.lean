@@ -6,7 +6,8 @@ stdout and tries the texts it gets on stdin, one JSON line each, until it is tol
 
 def say (j : Json) : IO Unit := do let o ← IO.getStdout; o.putStrLn j.compress; o.flush
 
-def theoremVal? (stx : Syntax) : Option Syntax :=
+partial def theoremVal? (stx : Syntax) : Option Syntax :=
+  if stx.isOfKind ``Lean.Parser.Command.in then theoremVal? stx[2] else
   if stx.isOfKind ``Lean.Parser.Command.declaration && stx[1].isOfKind ``Lean.Parser.Command.theorem then some stx[1][3] else none
 
 structure Tried where
@@ -16,6 +17,7 @@ structure Tried where
   parse : Bool
   ms : Nat
   errs : Array (Nat × Nat × String)
+  hints : Array String := #[]
 
 /-- Every command of `text`, one after the other. -/
 partial def try_ (st0 : Command.State) (text : String) (ms : Nat) : IO Tried := do
@@ -53,11 +55,16 @@ partial def try_ (st0 : Command.State) (text : String) (ms : Nat) : IO Tried := 
     -- `sorry` is no proof
     if m.severity == .error || (s.splitOn "declaration uses").length > 1 then
       errs := errs.push ((ictx.fileMap.ofPosition m.pos).byteIdx, (ictx.fileMap.ofPosition (m.endPos.getD m.pos)).byteIdx, (s.take 700).toString)
+  let mut hints : Array String := #[]
+  for m in st.messages.toList do
+    if m.severity == .information then
+      let s ← m.data.toString
+      if (s.splitOn "Try this").length > 1 then hints := hints.push s
   errs := errs.qsort (fun a b => a.1 < b.1)
-  return { st := { st with messages := {} }, ok := errs.isEmpty && !cut && !thrown && !parse, cut, parse, ms := (← IO.monoMsNow) - t0, errs }
+  return { st := { st with messages := {} }, ok := errs.isEmpty && !cut && !thrown && !parse, cut, parse, ms := (← IO.monoMsNow) - t0, errs, hints }
 
 def report (kind : String) (r : Tried) (extra : List (String × Json) := []) : Json :=
-  Json.mkObj ([("kind", Json.str kind), ("ok", r.ok), ("cut", r.cut), ("parse", r.parse), ("ms", r.ms),
+  Json.mkObj ([("kind", Json.str kind), ("ok", r.ok), ("cut", r.cut), ("parse", r.parse), ("ms", r.ms), ("hints", toJson r.hints),
     ("errs", Json.arr ((r.errs.toList.take 6).map fun (a, b, m) => Json.mkObj [("a", a), ("b", b), ("m", m)]).toArray)] ++ extra)
 
 unsafe def main (args : List String) : IO UInt32 := do

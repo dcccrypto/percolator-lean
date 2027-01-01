@@ -14,14 +14,32 @@ imp={f:re.findall(r'^(?:public )?import (Percolator[\w.]*)',open(SRC+'/'+f).read
 import functools
 @functools.lru_cache(None)
 def depth(f): return 1+max([depth(x.replace('.','/')+'.lean') for x in imp.get(f,[]) if x.replace('.','/')+'.lean' in imp],default=0)
+DN=re.compile(r'^(?:@\[[^\]]*\]\s*)?(?:(?:private|protected|noncomputable)\s+)*(theorem|lemma|def|abbrev)\s+([^\s:({\[]+)',re.M)
+text={f:open(SRC+'/'+f).read() for f in imp}
+@functools.lru_cache(None)
+def clo(f):
+    o=set()
+    for x in imp.get(f,[]):
+        x=x.replace('.','/')+'.lean'
+        if x in imp: o.add(x);o|=clo(x)
+    return frozenset(o)
+def known(p):
+    t=text[p['file']];own=[m.group(2) for m in DN.finditer('\n'.join(t.split('\n')[:p['line']-1]))]
+    want={w.split('.')[-1] for w in tk(p['old']) if len(w)>3 and re.match(r'[^\W\d]',w)};o=list(own)
+    for f in clo(p['file']):
+        for m in DN.finditer(text[f]):
+            if m.group(2).split('.')[-1] in want: o.append(m.group(2))
+    return list(dict.fromkeys(o))[:500]
+newdefs={}
+def defs(s): return {m.group(2) for m in DN.finditer(s) if m.group(1) in('def','abbrev')}
 prog={}
 for c in {p['commit'] for p in P}:
-    hs=[]
+    hs=[];nd=[]
     for l in g('diff-tree','-r','--name-status','-M50',c+'^',c,'--','Percolator').split('\n'):
         x=l.split('\t')
         if len(x)<2 or x[0][0] not in 'MR' or '/Proofs/' in x[-1]: continue
-        hs+=words(hunks(g('show',c+'^:'+x[1]),g('show',c+':'+x[-1])))
-    prog[c]=collections.Counter(hs)
+        o_,n_=g('show',c+'^:'+x[1]),g('show',c+':'+x[-1]);hs+=words(hunks(o_,n_));nd+=sorted(defs(n_)-defs(o_))
+    prog[c]=collections.Counter(hs);newdefs[c]=nd
 def pool(*cs):
     t=collections.Counter()
     for c in cs: t.update(c)
@@ -35,7 +53,7 @@ for c,ps in by.items():
     ps.sort(key=lambda p:(depth(p['file']),p['file'],p['line']));seen=collections.Counter()
     for p in ps:
         own=collections.Counter(words(hunks(p['old_stmt'],p['stmt'])))
-        jobs[p['file']].append(dict(line=p['line'],name=p['name'],commit=c,old=p['old'],fresh=[x for x in dict.fromkeys(tk(p['stmt'])) if x not in set(tk(p['old_stmt'])) and re.match(r'^[^\W\d][\w\']*$',x) and re.search(r'[({]\s*(?:[\w\' ]+ )?'+re.escape(x)+r'(?: [\w\' ]+)?\s*:',p['stmt'])][:4],pool0=pool(own,prog[c]),pool1=pool(own,prog[c],seen)))
+        jobs[p['file']].append(dict(line=p['line'],name=p['name'],commit=c,old=p['old'],names=known(p),defs=newdefs[c][:8],fresh=[x for x in dict.fromkeys(tk(p['stmt'])) if x not in set(tk(p['old_stmt'])) and re.match(r'^[^\W\d][\w\']*$',x) and re.search(r'[({]\s*(?:[\w\' ]+ )?'+re.escape(x)+r'(?: [\w\' ]+)?\s*:',p['stmt'])][:4],pool0=pool(own,prog[c]),pool1=pool(own,prog[c],seen)))
         ans[p['file']+':'+str(p['line'])]={k:p[k] for k in('name','commit','impl','same_stmt','new','title')}
         seen.update(hunks(p['old_stmt']+p['old'],p['stmt']+p['new']))
 fs=sorted(jobs);random.Random(1).shuffle(fs);load=[0]*SH

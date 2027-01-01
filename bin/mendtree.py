@@ -56,6 +56,24 @@ def commands(src):
         if re.match(r'\S',l) and cur and not (cur[-1].startswith('@[') or cur[-1].rstrip().endswith('-/') and re.match(r'(@\[|private|theorem|def|lemma|abbrev|structure|instance|open|noncomputable|set_option)',l)) and not re.match(r'(where|termination_by|decreasing_by|\)|\]|\}|⟩|-/)',l): o.append('\n'.join(cur));cur=[]
         cur.append(l)
     o.append('\n'.join(cur));return [(name(x),x.strip()) for x in o if x.strip()]
+DN=re.compile(r'^(?:@\[[^\]]*\]\s*)?(?:(?:private|protected|noncomputable)\s+)*(theorem|lemma|def|abbrev)\s+([^\s:({\[]+)',re.M)
+@functools.lru_cache(None)
+def clo(m):
+    o=set()
+    for x in imp[m]: o.add(x);o|=clo(x)
+    return frozenset(o)
+def known(m,before,old):
+    own=[x.group(2) for x in DN.finditer(before)];want={w.split('.')[-1] for w in words(old) if len(w)>3 and re.match(r'[^\W\d]',w)};o=list(own)
+    for y in clo(m):
+        for x in DN.finditer(open(M[y]).read()):
+            if x.group(2).split('.')[-1] in want: o.append(x.group(2))
+    return list(dict.fromkeys(o))[:500]
+def freshof(f,n,t): return []
+NEWDEFS=[]
+for s_,f_ in diff:
+    if not isp(f_) and s_ in 'MA':
+        ds=lambda x:{y.group(2) for y in DN.finditer(x) if y.group(1) in('def','abbrev')}
+        NEWDEFS+=sorted(ds(git('show',f'{C}:{f_}'))-(ds(git('show',f'{C}^:{f_}')) if s_=='M' else set()))
 def work(m):
     f=M[m];t0=time.time();r=compile_(m)
     if r.returncode==0: note(file=f,what='holds',s=round(time.time()-t0,1));return
@@ -80,7 +98,7 @@ def work(m):
             note(file=f,name=n or t[:60],what='definition, his text' if ok else 'command fails',thm=False,err=(j['errs'] or [{}])[0].get('m','')[:160])
             if ok: edits.append((j['from'],j['to'],x))
             continue
-        M_=mend.Mender(ask,pool(),BUD,20000);t1=time.time()
+        M_=mend.Mender(ask,pool(),BUD,int(min(20000,max(4000,5*j['ms']))),fresh=freshof(f,n,t),names=known(m,src[:len(b[:j['from']].decode())],t),defs=NEWDEFS[:8]);t1=time.time()
         how,ts=M_.go(t);err=j['errs'][0]['m'][:160] if j['errs'] else 'cut'
         if how:
             x=''.join(ts);ask(x,600000,True);paid=False

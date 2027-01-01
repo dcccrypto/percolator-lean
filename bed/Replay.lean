@@ -17,7 +17,8 @@ structure Job where
 def okAxioms : List Name := [``propext, ``Classical.choice, ``Quot.sound, `Bed.stub]
 
 /-- The declaration value of a `theorem` command, if `stx` is one. -/
-def theoremVal? (stx : Syntax) : Option (Syntax × Syntax) :=
+partial def theoremVal? (stx : Syntax) : Option (Syntax × Syntax) :=
+  if stx.isOfKind ``Lean.Parser.Command.in then theoremVal? stx[2] else
   if stx.isOfKind ``Lean.Parser.Command.declaration && stx[1].isOfKind ``Lean.Parser.Command.theorem then
     some (stx[1][1], stx[1][3]) else none
 
@@ -67,6 +68,15 @@ def errorsOf (st : Command.State) (text : String) (base : Nat) : IO Json := do
       let s ← m.data.toString
       xs := xs.push (a, Json.mkObj [("a", a), ("b", b), ("m", ((s.take 700).toString : String))])
   return Json.arr ((xs.qsort (fun x y => x.1 < y.1)).toList.take 6 |>.map (·.2)).toArray
+
+/-- The words of every "Try this" message, in the order of the text. -/
+def hintsOf (st : Command.State) : IO Json := do
+  let mut xs : Array String := #[]
+  for m in st.messages.toList do
+    if m.severity == .information then
+      let s ← m.data.toString
+      if (s.splitOn "Try this").length > 1 then xs := xs.push s
+  return toJson xs
 
 /-- New constants of `new`, and whether one of them names the stub or `sorryAx` by itself. -/
 def cheats (old new : Environment) : Bool := Id.run do
@@ -224,7 +234,7 @@ unsafe def main (args : List String) : IO UInt32 := do
               | some n =>
                 let ax ← axiomsOf st' n
                 if cheats st.env st'.env || ax.any (!okAxioms.contains ·) then ok := false
-            out.putStrLn (Json.mkObj [("ok", ok), ("ms", t), ("cut", cut), ("errs", errs)]).compress; out.flush
+            out.putStrLn (Json.mkObj [("ok", ok), ("ms", t), ("cut", cut), ("errs", errs), ("hints", ← hintsOf st')]).compress; out.flush
         else for c in cands do
           if seen.contains s!"{idLine}/{c.id}" then continue
           say [("line", idLine), ("id", c.id), ("start", true)]
