@@ -92,6 +92,29 @@ await section("WD", async () => { // wind-down and stale prices
   books("WD", w);
 });
 
+await section("OLD", async () => { // an old price: a trade only where the program and Core take one, else the wind-down; every holder leaves
+  const w = new World(), user = (m: bigint) => w.user(m); // its own world: one pool's money is written down by hand
+  const steps = (p: Pool, u: User, q?: bigint) => buildExit(w.conn, { ...p, holderPortfolio: u.pfl, holderOwner: u.key }, q).then((x) => ({ ...w.send(x.ixs, [u.kp], u.kp), steps: x.steps.map((y) => y.op).join("+") }), (e) => ({ ok: false, code: null, err: "", logs: [], steps: String(e.message) }) as any);
+  const P2 = "windDown+refresh+clear", ALL = `${P2}+syncRec`;
+  for (const long of [true, false]) { const id = `OLD.${long ? "long" : "short"}`, p2p = (m: Mkt, u: User, o: User, q: bigint) => (long ? w.p2p(m, u, o, q) : w.p2p(m, o, u, q));
+    /** the pool holds `lp` contracts against `long` holders (below 0: on their side), then `f`, then 60 slots without a price */
+    const at = (lp: bigint, f: (m: Mkt, p: Pool, h: User) => void, o: { terms?: Partial<core.MarketTerms>; dials?: Partial<rc.Dials> } = {}) => { const m = w.market({ maxStaleness: 40n, ...o.terms }), p = w.pool(m, 10_000n * U, { ...D, ...o.dials }), h = user(2000n * U);
+      if (lp) lands(`${id}.pool`, go(w, p, m, user(5000n * U), lp > 0n ? long : !long, lp > 0n ? lp : -lp)); f(m, p, h); w.wait(60n); return { m, p, h }; };
+    const out = async (name: string, x: { m: Mkt; p: Pool; h: User }, want: string) => { const r = await steps(x.p, x.h); equal(`${id}.${name}.steps`, r.steps, want); lands(`${id}.${name}`, r); equal(`${id}.${name}.flat`, w.units(x.h.pfl, x.m), 0n); };
+    await out("no-record-pool-could-close", at(20n * U, (m, _, h) => lands(`${id}.p2p`, p2p(m, h, user(2000n * U), 5n * U))), P2); // CORE-03
+    const mixed = () => at(20n * U, (m, p, h) => { lands(`${id}.recorded`, go(w, p, m, h, long, 4n * U)); lands(`${id}.and-p2p`, p2p(m, h, user(2000n * U), 3n * U)); });
+    { const x = mixed(), r = await steps(x.p, x.h); equal(`${id}.record-covers-a-part.steps`, r.steps, "trade"); lands(`${id}.record-covers-a-part`, r); equal(`${id}.record-covers-a-part.left`, w.units(x.h.pfl, x.m), long ? 3n * U : -3n * U); equal(`${id}.record-covers-a-part.the-market-stays`, w.M(x.m).status, 0); await out("record-covers-a-part.then-the-rest", x, ALL); }
+    { const x = mixed(), r = await steps(x.p, x.h, 5n * U); equal(`${id}.a-part-above-the-record.steps`, r.steps, "trade"); lands(`${id}.a-part-above-the-record`, r); equal(`${id}.a-part-above-the-record.left`, w.units(x.h.pfl, x.m), long ? 3n * U : -3n * U); const t = await steps(x.p, x.h, 1n * U); check(`${id}.a-part-that-no-record-covers`, /too old/.test(t.steps), t.steps); equal(`${id}.the-market-stays`, w.M(x.m).status, 0); await out("then-the-rest", x, ALL); }
+    const own = (q: bigint) => (m: Mkt, p: Pool, h: User) => void lands(`${id}.own`, go(w, p, m, h, long, q));
+    await out("covered-pool-can-close", at(0n, own(5n * U)), "trade"); { const x = at(-3n * U, own(5n * U)), r = await steps(x.p, x.h); equal(`${id}.covered-pool-too-small.steps`, r.steps, "trade"); lands(`${id}.covered-pool-too-small`, r); equal(`${id}.covered-pool-too-small.left`, w.units(x.h.pfl, x.m), long ? 3n * U : -3n * U); equal(`${id}.covered-pool-too-small.the-market-stays`, w.M(x.m).status, 0); await out("covered-pool-too-small.then-the-rest", x, ALL); } await out("covered-pool-on-the-same-side", at(-9n * U, own(5n * U)), ALL);
+    { // the pool owes more than it has free: Core refuses it any order (107)
+      const x = at(0n, (m, p, h) => { own(5n * U)(m, p, h); const d = w.data(p.lpPortfolio); d.writeBigUInt64LE(U, core.PflOff.capital); w.put(p.lpPortfolio, w.core, d); w.price(m, long ? 112n * U : 88n * U); });
+      check(`${id}.pool-is-broke`, rc.freshState(w.M(x.m), w.P(x.p.lpPortfolio), x.m.key).debt > 0n); await out("covered-pool-broke", x, ALL); }
+    { // no fee and no spread does not help: without a record the pool wants the price check, which an old mark does not pass
+      const x = at(20n * U, (m, _, h) => lands(`${id}.p2p`, p2p(m, h, user(2000n * U), 5n * U)), { terms: { tradeFeeBps: 0n }, dials: { spreadBps: 0n } }), r = await steps(x.p, x.h, 2n * U); check(`${id}.free-pool-part`, /too old/.test(r.steps), r.steps); await out("free-pool-whole", x, P2); }
+  }
+});
+
 await section("LQ", () => { // takeover of a covered holder: the rest stays covered, a stale record is conservative
   const m = w.market(), p = w.pool(m, 100_000n * U, D), c = user(107n * U), d = user(300n * U), t = user(50_000n * U);
   lands("LQ0.carol", go(w, p, m, c, true, 20n * U)); lands("LQ0.dave", go(w, p, m, d, true, 10n * U)); w.price(m, 97n * U);

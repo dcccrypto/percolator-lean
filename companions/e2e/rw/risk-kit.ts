@@ -8,10 +8,10 @@ import { World, check, type Mkt, type Pool, type Sent, type User } from "./world
 
 export const E = rc.RERR;
 export const fx = (q: bigint) => { const s = q < 0n ? "-" : "", a = q < 0n ? -q : q; return `${s}${a / 1_000_000n}${a % 1_000_000n ? "." + (a % 1_000_000n).toString().padStart(6, "0").replace(/0+$/, "") : ""}`; };
-export type OrderOpt = { limitPx?: bigint; reduceOnly?: boolean; edit?: (ix: TransactionInstruction) => void; signers?: Keypair[] };
+export type OrderOpt = { limitPx?: bigint; reduceOnly?: boolean; edit?: (ix: TransactionInstruction) => void; signers?: Keypair[]; /** send the order as if the client had not looked at the record's address */ noRecord?: boolean };
 
 export function order(w: World, p: Pool, m: Mkt, u: User, buys: boolean, qty: bigint, o: OrderOpt = {}): TransactionInstruction[] {
-  const ixs = orderIxs({ ...p, market: m.key, marketId: m.id, taker: w.P(u.pfl), takerPortfolio: u.pfl, takerOwner: u.key, buys, qty, limitPx: o.limitPx ?? (o.reduceOnly ? undefined : rc.NO_LIMIT), reduceOnly: o.reduceOnly });
+  const ixs = orderIxs({ ...p, riskCfg: { version: rc.RC_CFG_VERSION }, /* the risk suites run on old pools */ feedProof: m.proof, market: m.key, m: w.M(m), taker: w.P(u.pfl), rec: o.noRecord ? null : w.account(w.recKey(p, u)), takerPortfolio: u.pfl, takerOwner: u.key, buys, qty, limitPx: o.limitPx ?? (o.reduceOnly ? undefined : rc.NO_LIMIT), reduceOnly: o.reduceOnly });
   o.edit?.(ixs[ixs.length - 1]); return ixs;
 }
 /** an order through the pool, paid and signed by its owner alone */

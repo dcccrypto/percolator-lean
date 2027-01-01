@@ -185,12 +185,18 @@ export function wholeFunding(sign: number, k: bigint, oiL: bigint, oiS: bigint, 
   const pay = rP <= oiP || oiP === 0n ? k : mulDiv(mulDiv(oiP, k, rP), rP, oiP);
   return rR <= oiR || oiR === 0n ? pay : mulDivCeil(mulDiv(oiR, pay, rR), rR, oiR);
 }
-/** what Core's rounding charges the payers beyond `sent`, per contract, over FUND_DEN */
-export function payerExtra(oi: bigint, raw: bigint, sent: bigint): bigint {
-  if (sent === 0n || raw <= oi || oi === 0n) return 0n;
-  return mulDivCeil(w(w(mulDivCeil(oi, sent, raw) * raw) - w(sent * oi)), FUND_DEN, oi);
+/** Core's charge per raw unit for the funding `sent` in a crank whose price move is `mv` K units: Core rounds price move and funding once, together (`up`: the payer gains the move) */
+export function payerCharge(oi: bigint, raw: bigint, sent: bigint, mv: bigint, up: boolean): bigint {
+  if (!up) return mulDivCeil(oi, w(mv + sent), raw) - mulDivCeil(oi, mv, raw);
+  return mv < sent ? mulDiv(oi, mv, raw) + mulDivCeil(oi, sent - mv, raw) : mulDiv(oi, mv, raw) - mulDiv(oi, mv - sent, raw);
 }
-/** Core's rounding would keep a sixteenth of the payment or more */
+/** Core's charge `c` per raw unit against `sent` per contract: [Core took less, the difference in 1/FUND_DEN K units (up when it took more, down when less)] */
+export function payerExtra(oi: bigint, raw: bigint, sent: bigint, c: bigint): [boolean, bigint] {
+  if (sent === 0n || raw <= oi || oi === 0n) return [false, 0n];
+  const d = c * raw - sent * oi;
+  return d >= 0n ? [false, mulDivCeil(d, FUND_DEN, oi)] : [true, mulDiv(-d, FUND_DEN, oi)];
+}
+/** Core's rounding would add or take away a sixteenth of the payment or more */
 export const lossyPay = (sent: bigint, extra: bigint, oiR: bigint, rR: bigint) => w(extra + (rR > oiR ? FUND_DEN : 0n)) / (FUND_DEN / 16n) >= sent;
 
 /** handleCrank (FeedRelay.lean:2530-2605) after the account / identity guards, for a Pyth reading `rawP` at slot `cur` */
@@ -240,8 +246,9 @@ export function crank(c: Cfg, mk: Mkt, rawP: bigint, cur: bigint, m?: string): O
     const mfd = (m === "L2582IFF1" ? false : rem === 0n) ? 0n : pCap;
     const fundCap = (m === "L2583CMP1" ? mfd <= rem : mfd < rem) ? mfd : rem;
     const [oiP, rP, oiR, rR] = oDir === 0 ? [oiL, rL, oiS, rS] : [oiS, rS, oiL, rL];
-    const whole = wholeFunding(oDir, min(oW, fundCap), oiL, oiS, rL, rS), extra = payerExtra(oiP, rP, whole);
-    const [, nW, nF] = netCarry(oDir, oW, oF, oDir === 0 ? 1 : 0, extra / FUND_DEN, extra % FUND_DEN);
+    const whole = wholeFunding(oDir, min(oW, fundCap), oiL, oiS, rL, rS), cut = whole !== 0n && rP > oiP && oiP !== 0n;
+    const [less, extra] = payerExtra(oiP, rP, whole, cut ? payerCharge(oiP, rP, whole, (np >= oldP ? np - oldP : oldP - np) * K_SCALE, np < oldP === (oDir === 1)) : 0n);
+    const [, nW, nF] = netCarry(oDir, oW, oF, less ? oDir : oDir === 0 ? 1 : 0, extra / FUND_DEN, extra % FUND_DEN);
     const [fundK, , carryStore] = fundSplit(nW, nF, whole, carryMaxW);
     const carryOut = (m === "L2585IFT1" ? true : active) ? carryStore : 0n;
     const fundSign = (m === "L2586IFF1" ? false : fundK === 0n) ? 0 : oDir;

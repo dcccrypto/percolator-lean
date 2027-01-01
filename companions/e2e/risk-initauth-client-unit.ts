@@ -4,6 +4,7 @@
  */
 import { Keypair, PublicKey } from "@solana/web3.js";
 import * as rc from "../client/risk.js";
+import * as fr from "../client/feedrelay.js";
 import { RC_CFG_SIZE, RERR, MREC, pickCanonicalCfg, assertCfgBound, initRisk, Dials } from "../client/risk.js";
 
 let failed = 0;
@@ -16,7 +17,7 @@ const cfgBytes = (o: { percolator?: PublicKey; dex?: PublicKey; market?: PublicK
   (o.percolator ?? CORE).toBuffer().copy(b, 8); (o.dex ?? DEX).toBuffer().copy(b, 40); (o.market ?? MKT).toBuffer().copy(b, 72); return b;
 };
 const cand = (owner: PublicKey, data: Buffer) => ({ key: k(), owner, data });
-const pins = { rcProgram: RP, percolator: CORE, dex: DEX, market: MKT };
+const pins = { rcProgram: RP, percolator: CORE, dex: DEX, market: MKT, marketId: 0n };
 const throws = (f: () => unknown, re: RegExp) => { try { f(); return false; } catch (e: any) { return re.test(String(e?.message)); } };
 
 check("U1.error-code", RERR.notAuthority === 1039, `RERR.notAuthority = ${RERR.notAuthority}`);
@@ -29,7 +30,8 @@ check("U7.not-a-cfg", throws(() => pickCanonicalCfg([cand(RP, Buffer.alloc(RC_CF
 check("U8.ambiguous", throws(() => pickCanonicalCfg([cand(RP, cfgBytes()), cand(RP, cfgBytes())], pins), /ambiguous: 2 RiskCfgs/), "two cfgs of the pinned RC for one market: refuse to pick");
 { const good = cand(RP, cfgBytes()); const p = pickCanonicalCfg([cand(k(), cfgBytes()), good, cand(RP, cfgBytes({ market: k() }))], pins);
   check("U9.foreign-ignored", p.key.equals(good.key), "foreign-owner and other-market candidates do not make a market ambiguous"); }
-check("U10.assertCfgBound-kept", throws(() => assertCfgBound(rc.parseRiskCfg(cfgBytes()), { percolator: k() }), /bound to Core/), "assertCfgBound unchanged");
+check("U10.assertCfgBound-kept", throws(() => assertCfgBound(rc.parseRiskCfg(cfgBytes()), { ...pins, percolator: k() }), /bound to Core/), "a cfg of another Core refused");
+check("U11.remade-market", throws(() => pickCanonicalCfg([cand(RP, cfgBytes())], { ...pins, marketId: 7n }), /no RiskCfg/) && throws(() => assertCfgBound(rc.parseRiskCfg(cfgBytes()), { ...pins, marketId: 7n }), /closed and made again/), "the cfg of a closed market at the same address is not the cfg of the new one");
 const dials: Dials = { lambdaBps: 1n, kinkBps: 1n, utilMaxBps: 1n, spreadBps: 1n, lLaunch: 1n, thr: [1n, 2n, 3n], lev: [1n, 1n, 1n], epochSlots: 1n, minAgeSlots: 0n,
   reportTtl: 1n, nFloorAtoms: 1n, venueMode: 0, attMaxTier: 0, riskAuth: k(), lpAuth: k(), riskKey: k() };
 const base = { cfg: k(), payer: k(), percolator: CORE, dex: DEX, market: MKT, lpPortfolio: k(), rcPda: k(), bump: 255, dials };
@@ -42,4 +44,11 @@ const base = { cfg: k(), payer: k(), percolator: CORE, dex: DEX, market: MKT, lp
   const t = rc.trade(RP, { ...base, marketId: 5n, takerPortfolio: k(), takerOwner: k(), takerBuys: true, qty: 7n, limitPx: rc.NO_LIMIT, held: h });
   check("U14.trade-accounts", t.keys.length === 13 && t.data.length === 24 && t.data[2] === 2 && t.keys.slice(10).every((x) => x.isWritable && !x.isSigner) && t.keys.filter((x) => x.isSigner).length === 1 && t.keys[7].isSigner, "10 fixed accounts, then the others; the taker's owner is the only signer"); }
 check("U15.an-open-names-its-limit", throws(() => rc.trade(RP, { ...base, marketId: 5n, takerPortfolio: k(), takerOwner: k(), takerBuys: true, qty: 7n, held: [] }), /needs limitPx/), "an order that is not reduce-only without a limit is refused by the client");
+// a balance is a node's word: one below nothing builds no transfer
+{ const rec = (lamports: bigint) => () => rc.recordFirst(RP, { cfg: k(), payer: k(), takerPortfolio: k() }, { owner: k(), lamports });
+  check("U16.record-balance-below-nothing", throws(rec(-1n), /holds -1 lamports/), "a balance below nothing at the record's address is refused");
+  check("U17.record-balance-of-one", rec(1n)().length === 3, "one lamport of a stranger: a transfer of the rest and two calls"); }
+{ const root = (lamports: bigint) => () => fr.initRootIxs(k(), { authority: k(), registrar: k() }, lamports);
+  check("U18.root-balance-below-nothing", throws(root(-1n), /holds -1 lamports/), "a balance below nothing at the relay root's address is refused");
+  check("U19.root-balance-of-nothing", root(0n)().length === 3, "nothing there: the whole rent and two calls"); }
 console.log(failed ? `\nCLIENT UNIT: ${failed} FAILED` : "\nCLIENT UNIT: all ok"); process.exit(failed ? 1 : 0);

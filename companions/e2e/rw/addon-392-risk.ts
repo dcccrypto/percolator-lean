@@ -19,11 +19,12 @@ await section("INIT", () => {
 await section("TAKER", () => {
   const m = w.market(), p = w.pool(m, 10_000n * U), kp = Keypair.generate(), tok = w.tokenAccount(kp.publicKey, 1000n * U); w.sol(kp.publicKey); w.wait(500n);
   const g = ghost(w, w.core, core.PORTFOLIO_SIZE), made = core.initPortfolio(w.core, { dex: w.dex, portfolio: g.key, owner: kp.publicKey });
+  const gate = rc.feedCheck(w.rc, { ...p, ...m.proof! });
   const trade = rc.trade(w.rc, { ...p, marketId: m.id, held: [], takerPortfolio: g.key, takerOwner: kp.publicKey, takerBuys: true, qty: U, limitPx: rc.NO_LIMIT }), rec = rc.initRec(w.rc, { cfg: p.cfg, payer: kp.publicKey, takerPortfolio: g.key });
   const before = [w.data(p.cfg), w.data(p.lpPortfolio), w.data(m.key)], same = (id: string) => check(id, before.every((b, i) => b.equals(w.data([p.cfg, p.lpPortfolio, m.key][i]))));
   const r = w.send([...g.ixs, made, w.depositIx(g.key, kp, tok, 500n * U), trade], [g.kp, kp], kp); check("G4.core-makes-no-portfolio-on-a-ghost", !r.ok, r.err.slice(0, 120)); check("G4b.our-program-was-not-reached", !r.perProgram.some((x) => x.program === w.rc.toBase58())); same("G4c.nothing-moved"); equal("G4d.tokens", w.tokens(tok), 1000n * U);
   refused("G5.trade-with-a-ghost", w.send([...g.ixs, trade], [g.kp, kp], kp), R); same("G5b.nothing-moved"); refused("G6.record-for-a-ghost", w.send([...g.ixs, rec], [g.kp, kp], kp), R); check("G6b.no-record", !w.has(rc.deriveTakerRec(w.rc, p.cfg, g.key)[0]));
-  lands("G7.control-funded-trade", w.send([...g.ixs, g.fund, made, w.depositIx(g.key, kp, tok, 500n * U), trade], [g.kp, kp, w.payer], kp)); w.portfolios.push(g.key); check("G7b.record", w.has(rc.deriveTakerRec(w.rc, p.cfg, g.key)[0]));
+  lands("G7.control-funded-trade", w.send([...g.ixs, g.fund, made, w.depositIx(g.key, kp, tok, 500n * U), gate, trade], [g.kp, kp, w.payer], kp)); w.portfolios.push(g.key); check("G7b.record", w.has(rc.deriveTakerRec(w.rc, p.cfg, g.key)[0]));
   { const h = ghost(w, w.core, core.PORTFOLIO_SIZE); lands("G8.control-funded-record", w.send([...h.ixs, h.fund, core.initPortfolio(w.core, { dex: w.dex, portfolio: h.key, owner: kp.publicKey }), rc.initRec(w.rc, { cfg: p.cfg, payer: kp.publicKey, takerPortfolio: h.key })], [h.kp, kp, w.payer], kp)); w.portfolios.push(h.key); }
   books("GHOST", w);
 });

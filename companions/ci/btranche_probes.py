@@ -14,7 +14,7 @@ PROBES = {
   "P2": [(END_DISCLOSURE, "  if (t.now > 10n ** 8n) { for (let i = lines.length - 1; i >= 0; i--) if (lines[i].startsWith(String.fromCharCode(68,105,114,101,99,116,32,73))) lines.splice(i, 1);\n    lines.push(" + HEAD + "); }\n" + END_DISCLOSURE)],
   "P3": [(END_DISCLOSURE, "  if (t.gate === GATE.open) lines.pop();\n" + END_DISCLOSURE)],
   "P5": [("  const minShares = a.minShares ?? mq.minShares;\n", "  const minShares = a.minShares ?? (q.slot > 10n ** 8n ? 0n : mq.minShares);\n")],
-  "P6": [("    minJunior: c.version >= 5 ? juniorKept(c.jv, c.jPending) : c.jv, gate: t.gate,\n", "    minJunior: t.now > 10n ** 8n ? 0n : c.version >= 5 ? juniorKept(c.jv, c.jPending) : c.jv, gate: t.gate,\n")],
+  "P6": [("    minJunior: books.cushion!.kept, gate: t.gate,", "    minJunior: t.now > 10n ** 8n ? 0n : books.cushion!.kept, gate: t.gate,")],
 }
 def apply(name, path):
     s = open(path, encoding="utf-8").read()

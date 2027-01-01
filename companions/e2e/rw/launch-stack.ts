@@ -40,7 +40,8 @@ const vcore = { percolator: V.core, dex: V.dex, lpPortfolio: lp.publicKey, mint:
 ok("LS6.junior-money", V.send(ltv.depositJunior(LTV, { ...vcore, cfg, juniorOwner: C.publicKey, tok, amount: 20_000n * U }), [C]));
 // 4. a trader
 const a = V.owner(5000n * U), b = V.owner(5000n * U), id = core.parseMarket(V.data(m)).marketId;
-const order = (o: any, buys: boolean, qty: bigint, ro = false) => V.send(rc.trade(RC, { cfg: rcfg, percolator: V.core, dex: V.dex, market: m, marketId: id, lpPortfolio: lp.publicKey, rcPda, takerPortfolio: o.pfl, takerOwner: o.kp.publicKey, takerBuys: buys, qty, limitPx: ro ? undefined : rc.NO_LIMIT, held: core.marketsOf(core.parsePortfolio(V.data(o.pfl))), flags: ro ? 1 : 0 }), [o.kp]);
+const gate = rc.feedCheck(RC, { cfg: rcfg, market: m, relayCfg: l.oracleCfg.publicKey, feed: src.key }); // a close goes without it
+const order = (o: any, buys: boolean, qty: bigint, ro = false) => V.send([...(ro ? [] : [gate]), rc.trade(RC, { cfg: rcfg, percolator: V.core, dex: V.dex, market: m, marketId: id, lpPortfolio: lp.publicKey, rcPda, takerPortfolio: o.pfl, takerOwner: o.kp.publicKey, takerBuys: buys, qty, limitPx: ro ? undefined : rc.NO_LIMIT, held: core.marketsOf(core.parsePortfolio(V.data(o.pfl))), reduceOnly: ro })], [o.kp]);
 { const s = order(a, true, U); check("LS7.no-trade-before-the-first-price", !s.ok, `${s.code}`); }
 V.wait(1); ok("LS8.first-price", V.send(V.priceIxs(l))); V.wait(1); V.price(l, 100_000_000n); ok("LS8b.activate", V.send(V.activateIx(l)));
 ok("LS9.open-long", order(a, true, 20n * U)); ok("LS9b.open-short", order(b, false, 5n * U));

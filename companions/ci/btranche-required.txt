@@ -57,3 +57,4 @@ design: X11 payout rounding
 is also refused (1069) when the junior that stays would be less than
 Core winds the market down when a charge empties the buffer of an ACTIVE market, a step that is final
 the deposit is a re-seed if the senior value is 0, and otherwise it is priced at the value left to the dead shares
+Do not count on fee income: a stranger can, in one transaction,

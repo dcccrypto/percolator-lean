@@ -1,4 +1,4 @@
-# Every sentence of the version 7 staker disclosure (client/btranche.ts trancheDisclosure) and of limits 1 to 11 (docs/btranche-known-limits.md), and what checks it.
+# Every sentence of the version 7 staker disclosure (client/btranche.ts trancheDisclosure) and of limits 1 to 11 and 16 (docs/btranche-known-limits.md), and what checks it.
 # Columns: source (client|limits) TAB checks TAB sentence (whitespace collapsed, bold dropped). Row u37 of e2e/btranche-client-unit.ts refuses a sentence without a row and a row without a sentence.
 # checks: property ids of PROPS in e2e/btranche-sentence-model.ts (enumerated over small states and over histories of operations by rows u31-u36, u40 and u41), then after "; " or alone:
 #   "code-read: <where>" (read, not enumerated: no test fails if it is wrong), "display: <what>" (a number or a label, no claim), "pointer" (a reference), "rows" (test rows, row u38).
@@ -10,6 +10,7 @@ client	display: stored books	39.999000); senior (stakers) value 100.000000, reco
 client	settle-ops,loss-junior-first	These are the values the tranche has stored: a loss that Core has charged to the buffer since the last settle (or a gain) is not in them until a deposit, an exit request, an exit completion, a junior withdrawal or a sync lands and settles it (the ledger takes a loss from the junior first; scope: docs/btranche-design.md section 8.1, STAKER-RISK), so the junior and the senior value can be lower than shown.
 client	loss-junior-first	First loss means the ledger's order for a loss that Core charges to the buffer; it is not protection against the issuer powers of docs/btranche-design.md section 8.1 (STAKER-RISK).
 client	dep-minjunior,loss-junior-first	Your deposit is refused (1085) if the junior that stays has fallen below 39.999000 (minJunior), measured after the ledger settles the buffer's charged loss.
+client	dep-minjunior,loss-junior-first	Your deposit is refused (1085) if the junior that stays has fallen below 15.000000 (minJunior), measured after the ledger settles the buffer's charged loss.
 client	pointer	What a junior release can take, and when: docs/btranche-design.md section 7.1 (JUNIOR-RELEASE).
 client	junior-locked	While real stakers are in, the junior is locked on a market with any open position:
 client	junior-locked; code-read: marketGate (design 7.1): one open position and a fresh oracle is OPEN	ANY single open position (anyone's, any size) plus a fresh oracle keeps it locked, possibly for the market's whole life.
@@ -154,3 +155,14 @@ limits	pointer	(Section 8.1, X11.)
 limits	code-read: design 8.1 X3	The market can be re-created on another dex.
 limits	nav-zero; code-read: design 8.1 X3	Core closes a market only with buffer 0, so stakers' value is 0 at that point; a re-created market on another dex can make later payouts revert while its buffer is nonzero.
 limits	pointer	(X3.)
+limits	rows	Fee income can be taken by a stranger.
+limits	code-read: handleInit requires cooldown 0 and delay 0, Launcher handleDistribute asks no signer of rank	A tranche needs a buffer pool without waiting times, and anybody may deposit in that pool and call the Launcher's `Distribute`.
+limits	rows	So a stranger can, in one transaction, put money in the pool, have the market's fees handed out, and leave with most of the buffer's share of them.
+limits	rows	Measured with $500 in the tranche and $80 of fees for the buffer: a stranger with $5,000 gets $72.73, the seniors $5.82 instead of $64.00; with $100,000 the stranger gets $79.60.
+limits	rows	What you deposited is not touched, and neither are fees handed out before.
+limits	rows	Do not count on fee income.
+limits	code-read: InsuranceModule Withdraw cooldownActive, handleInit badPool	A pool with waiting times refuses this (505), but a tranche cannot use one.
+limits	code-read: devnet accounts read 24 Dec 2026, slot 536715343	The three buffer pools of the devnet stack of 24 Dec 2026 have no waiting times.
+limits	pointer	(Launcher limit 8; row X12.fee-share-in-one-transaction of e2e/litesvm/btranche-receipt.ts.)
+client	rows	Do not count on fee income: a stranger can, in one transaction, put money in the buffer pool, have the market's fees handed out and leave with most of the buffer's share of them.
+client	rows	What you deposited is not touched by that (docs/btranche-known-limits.md, limit 16).

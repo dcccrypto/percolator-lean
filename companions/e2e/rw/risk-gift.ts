@@ -29,8 +29,8 @@ await section("ACTIVE", async () => {
   const rich = user(1000n * U), half = user(1000n * U), before = async (u: User) => BigInt((await w.conn.getAccountInfo(u.key))!.lamports);
   w.must([SystemProgram.transfer({ fromPubkey: w.payer.publicKey, toPubkey: w.recKey(p, rich), lamports: 5_000_000 })]); const x0 = await before(rich); lands("G1.more-than-the-rent", await first(rich)); { const paid = x0 - await before(rich); check("G1b.the-holder-pays-no-rent", paid <= 10_000n, `${paid} lamports`); };
   w.must([SystemProgram.transfer({ fromPubkey: w.payer.publicKey, toPubkey: w.recKey(p, half), lamports: Number(rc.REC_RENT) }), init(half)]); lands("G2.halfway", await first(half));
-  const again = await buildTrade(w.conn, { ...p, takerPortfolio: half.pfl, takerOwner: half.key, buys: true, qty: U, limitPx: 200n * U }); check("G3.with-a-record-nothing-more-is-sent", again.length === 1, `${again.length} instructions`);
-  const fresh = await buildTrade(w.conn, { ...p, takerPortfolio: user(1000n * U).pfl, takerOwner: a.key, buys: true, qty: U, limitPx: 200n * U }); check("G4.nor-for-a-free-address", fresh.length === 1, `${fresh.length} instructions`);
+  const again = await buildTrade(w.conn, { ...p, takerPortfolio: half.pfl, takerOwner: half.key, buys: true, qty: U, limitPx: 200n * U }); check("G3.with-a-record-only-the-price-check-and-the-order", again.length === 2, `${again.length} instructions`);
+  const fresh = await buildTrade(w.conn, { ...p, takerPortfolio: user(1000n * U).pfl, takerOwner: a.key, buys: true, qty: U, limitPx: 200n * U }); check("G4.nor-for-a-free-address", fresh.length === 2, `${fresh.length} instructions`);
 });
 await section("WINDDOWN", async () => {
   const m = w.market({ maxStaleness: 40n }), p = w.pool(m, 10_000n * U, D), a = user(1000n * U), b = user(1000n * U), c = user(1000n * U);

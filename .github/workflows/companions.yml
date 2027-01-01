@@ -1,41 +1,66 @@
 # Companions on the rewritten Core (public repo, GitHub-hosted runners only).
-# Core = branch rw/devnet-pin2 at CORE_REV (lean-svm 74adc5bc, from its lakefile). Every program is built and certified from source and
+# Core = branch rw/core-bufferfix at CORE_REV (lean-svm 74adc5bc, from its lakefile). Every program is built and certified from source and
 # its sha256 compared with the file we deploy: companions/ci/rw-elfs.sha256 (add-ons), companions/ci/rw-core-elfs.sha256 (Core).
 # PositionCustody and BufferTranche are in only when their port is in the tree (companions/e2e/run-rw.sh); the plan says so.
 #
 # Not run here, left from the old Core pin (they name old lines, hashes, layouts or modules): the custody, launcher and FeedRelay claim
 # registers, the custody mutant gates, the BufferTranche client mutant gate, the other mutant tables, ci/check-identity-rule.lean, ci/check-rc-initauth-native.lean,
-# ci/check-launcher-identity-native.lean, the local-validator e2e files, tools/scenario-harness, tools/live-svm, BetaGate and EarnTranche.
+# ci/check-launcher-identity-native.lean, the local-validator e2e files, tools/scenario-harness, tools/live-svm and EarnTranche.
 name: companions
 on:
   push:
-    branches: ['rw/addons']
+    # rw/launch: only core and build run (see the jobs' `if`), to put Core and the certified programs in the cache of rw/launch, where every PR
+    # on it can read them. The other jobs run for each of its commits already, on the PR that has rw/launch as its head.
+    branches: ['rw/addons', 'rw/launch']
   pull_request:
   workflow_dispatch:
 permissions:
   contents: read
+# A newer commit of a PR cancels the PR's older run. A run that has started is otherwise never cancelled. Pushes to rw/launch share a group,
+# so that merges in a row take the runners of one run at a time (GitHub keeps the newest waiting one). Other pushes and runs by hand have a group each.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  group: companions-${{ (github.event_name == 'pull_request' || github.event_name == 'push' && github.ref == 'refs/heads/rw/launch') && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 env:
-  CORE_REV: 81cc062182be937ce0acd0f1bad572b039f7315d
+  CORE_REV: 39e23e76ab5791ab434e624874b5980b65c0cad0
   PIN: src/percolator-lean-a653dcf   # the directory companions/lakefile.toml names
+  VERBOSE: "1"   # every check is printed with its name (into the logs-* files), so that what ran can be counted
+  # how many parts the suites are cut into (the step "Parts of the suites")
+  ORDERS_PARTS: 3
+  SERVERS_PARTS: 10
+  RELAY_PARTS: 10  # the order servers once more, through the relay
+  PAGE_PARTS: 8
 jobs:
   core:
     runs-on: ubuntu-latest
     timeout-minutes: 340
     outputs:
       programs: ${{ steps.plan.outputs.programs }}
+      corekey: ${{ steps.corekey.outputs.key }}
+      parts: ${{ steps.parts.outputs.parts }}
       custody: ${{ steps.plan.outputs.custody }}
     steps:
       - uses: actions/checkout@v4
       - name: Plan
         id: plan
         run: |
-          p='"Launcher","FeedRelay","RiskController","LongTailVault"'; c=false
+          p='"Launcher","FeedRelay","PushFeed","RiskController","LongTailVault","OpeningStake","BetaGate"'; c=false
           if [ -f companions/e2e/run-rw.sh ]; then p="$p,\"PositionCustody\",\"BufferTranche\""; c=true
           else echo "::warning::PositionCustody and BufferTranche are not ported in this tree: not built, not proved, not tested"; fi
           echo "programs=[$p]" >> "$GITHUB_OUTPUT"; echo "custody=$c" >> "$GITHUB_OUTPUT"
+      # The suites are cut into parts that run side by side. The names of the parts and the number each step divides by come from the same
+      # three figures, so no part can be forgotten in the list. Which scene, section or run is in which part: companions/e2e/rw/ci-seconds.json.
+      - name: Parts of the suites
+        id: parts
+        run: |
+          list() { local i; echo "$1"; for ((i = 2; i <= $2; i++)); do echo "$1-$i"; done; }
+          parts=$({ echo programs; echo lock; list orders "$ORDERS_PARTS"; echo waits; echo waits-2; for ((i = 0; i < SERVERS_PARTS; i++)); do echo "servers-$i"; done; for ((i = 0; i < RELAY_PARTS; i++)); do echo "servers-relay-$i"; done; echo servers-three; echo random; echo random-2; echo empty-1; echo empty-2
+                    for ((i = 1; i <= PAGE_PARTS; i++)); do echo "page-$i"; done; } | jq -R . | jq -cs .)
+          # a step that asks for a part by its name must have that part in the list, or it would never run and nothing would be red
+          for p in $(grep -oE "matrix\.part == '[a-z0-9-]+'" .github/workflows/companions.yml | cut -d"'" -f2 | sort -u); do
+            jq -e --arg p "$p" 'index($p) != null' <<< "$parts" > /dev/null || { echo "FAIL: a step asks for part $p, and the list has none"; exit 1; }
+          done
+          echo "parts=$parts" >> "$GITHUB_OUTPUT"; echo "$parts"
       - name: Core source
         run: |
           git init -q "$PIN"; git -C "$PIN" fetch -q --depth 1 https://github.com/dcccrypto/percolator-lean "$CORE_REV"
@@ -43,13 +68,17 @@ jobs:
       - name: More memory
         run: sudo fallocate -l 20G /mnt/sw && sudo chmod 600 /mnt/sw && sudo mkswap /mnt/sw && sudo swapon /mnt/sw; free -g
       - name: elan
-        run: curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain none; echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+        run: curl -sSfL --retry 8 --retry-all-errors -o /tmp/elan-init.sh https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh && sh /tmp/elan-init.sh -y --default-toolchain none && echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      # everything the Core files come from is in the key: CORE_REV (source, lean-svm pin, certify script) and the toolchain
+      - name: Core cache key
+        id: corekey
+        run: echo "key=rwcore-${CORE_REV:0:8}-${{ hashFiles('companions/lean-toolchain') }}-v1" >> "$GITHUB_OUTPUT"
       - uses: actions/cache@v4
         with:
           path: |
             src/percolator-lean-a653dcf/.lake
             src/percolator-lean-a653dcf/build
-          key: rwcore-81cc0621-${{ hashFiles('companions/lean-toolchain') }}-v1
+          key: ${{ steps.corekey.outputs.key }}
       - name: Compile Core and lean-svm
         working-directory: ${{ env.PIN }}
         run: set -o pipefail; lake build $(sed -n 's/^build \([PE][^ ]*\) .*/\1/p' scripts/build-and-test.sh) lean-svm:lean-svm | tail -20
@@ -79,33 +108,56 @@ jobs:
         program: ${{ fromJSON(needs.core.outputs.programs) }}
     steps:
       - uses: actions/checkout@v4
+      - name: File name
+        id: name
+        env:
+          M: ${{ matrix.program }}
+        run: echo "so=$(echo "$M" | sed -E 's/([a-z])([A-Z])/\1_\2/g' | tr A-Z a-z).so" >> "$GITHUB_OUTPUT"
+      # A certified program is taken from the cache only if every input is the same: the Core revision, every Lean file of companions, the
+      # lake files, the toolchain, the certify script and the file of expected hashes. On a push or a run by hand it is never taken.
+      - name: Certified program from an earlier run with the same inputs
+        id: cert
+        if: github.event_name == 'pull_request'
+        uses: actions/cache/restore@v4
+        with:
+          path: companions/certified
+          key: cert-${{ runner.os }}-${{ runner.arch }}-${{ matrix.program }}-${{ env.CORE_REV }}-${{ hashFiles('companions/**/*.lean', 'companions/lakefile.toml', 'companions/lake-manifest.json', 'companions/lean-toolchain', 'companions/ci/certify-addon.sh', 'companions/ci/rw-elfs.sha256', 'companions/ci/rw-core-elfs.sha256') }}
       - name: Core source
+        if: steps.cert.outputs.cache-hit != 'true'
         run: |
           git init -q "$PIN"; git -C "$PIN" fetch -q --depth 1 https://github.com/dcccrypto/percolator-lean "$CORE_REV"
           git -C "$PIN" checkout -q FETCH_HEAD
       - name: More memory
+        if: steps.cert.outputs.cache-hit != 'true'
         run: sudo fallocate -l 20G /mnt/sw && sudo chmod 600 /mnt/sw && sudo mkswap /mnt/sw && sudo swapon /mnt/sw; free -g
       - name: elan
-        run: curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain none; echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+        if: steps.cert.outputs.cache-hit != 'true'
+        run: curl -sSfL --retry 8 --retry-all-errors -o /tmp/elan-init.sh https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh && sh /tmp/elan-init.sh -y --default-toolchain none && echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
       - uses: actions/cache/restore@v4
+        if: steps.cert.outputs.cache-hit != 'true'
         with:
           path: |
             src/percolator-lean-a653dcf/.lake
             src/percolator-lean-a653dcf/build
-          key: rwcore-81cc0621-${{ hashFiles('companions/lean-toolchain') }}-v1
+          key: ${{ needs.core.outputs.corekey }}
           fail-on-cache-miss: true
       - name: Build and certify
+        if: steps.cert.outputs.cache-hit != 'true'
         working-directory: companions
         env:
           M: ${{ matrix.program }}
+        run: PIN_DIR=$GITHUB_WORKSPACE/$PIN ./ci/certify-addon.sh "$M"
+      # also after a cache hit: the four certificates in the log, and the program is the one that was certified then
+      - name: The certificates
+        working-directory: companions
+        env:
+          SO: ${{ steps.name.outputs.so }}
+          HIT: ${{ steps.cert.outputs.cache-hit }}
         run: |
-          set -o pipefail
-          so=$(echo "$M" | sed -E 's/([a-z])([A-Z])/\1_\2/g' | tr A-Z a-z).so
-          lake build "Companions.$M" | tail -20
-          P=$GITHUB_WORKSPACE/$PIN; S=$P/.lake/packages/lean-svm/.lake/build; mkdir -p build
-          LEAN_PATH=$S/lib/lean:$P/.lake/build/lib/lean:.lake/build/lib/lean "$S/bin/lean-svm" build "Companions.$M" "Companions.$M.entrypoint" -o "build/$so" --certify | tee certify.log
-          for c in translation 'lower cert' 'opt cert' refinement; do grep -qE "^ *$c +: CERTIFIED" certify.log || { echo "FAIL: $c not certified"; exit 1; }; done
-          sha256sum "build/$so"; ls -l "build/$so"
+          [ "$HIT" != true ] || echo "::notice::$SO: certificate of an earlier run with the same inputs, not certified again"
+          for c in translation 'lower cert' 'opt cert' refinement; do grep -qE "^ *$c +: CERTIFIED" certified/certify.log || { echo "FAIL: $c not certified"; exit 1; }; done
+          (cd certified && sha256sum -c "$SO.sha256")
+          mkdir -p build; cp "certified/$SO" "build/$SO"; ls -l "build/$SO"
       # uploaded before the comparison, so that a file that differs can be looked at and the suites still say how the source behaves
       - uses: actions/upload-artifact@v4
         with:
@@ -115,14 +167,20 @@ jobs:
       - name: Compare with the file we deploy
         working-directory: companions
         env:
-          M: ${{ matrix.program }}
+          SO: ${{ steps.name.outputs.so }}
         run: |
-          so=$(echo "$M" | sed -E 's/([a-z])([A-Z])/\1_\2/g' | tr A-Z a-z).so
-          [ "$(grep -c "  $so\$" ci/rw-elfs.sha256)" = 1 ] || { echo "FAIL: ci/rw-elfs.sha256 has no single line for $so"; exit 1; }
-          cd build; grep "  $so\$" ../ci/rw-elfs.sha256 | sha256sum -c -
+          [ "$(grep -c "  $SO\$" ci/rw-elfs.sha256)" = 1 ] || { echo "FAIL: ci/rw-elfs.sha256 has no single line for $SO"; exit 1; }
+          cd build; grep "  $SO\$" ../ci/rw-elfs.sha256 | sha256sum -c -
+      - name: Keep the certified program
+        if: steps.cert.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: companions/certified
+          key: cert-${{ runner.os }}-${{ runner.arch }}-${{ matrix.program }}-${{ env.CORE_REV }}-${{ hashFiles('companions/**/*.lean', 'companions/lakefile.toml', 'companions/lake-manifest.json', 'companions/lean-toolchain', 'companions/ci/certify-addon.sh', 'companions/ci/rw-elfs.sha256', 'companions/ci/rw-core-elfs.sha256') }}
 
   proofs:
     needs: core
+    if: ${{ !(github.event_name == 'push' && github.ref == 'refs/heads/rw/launch') }}
     runs-on: ubuntu-latest
     timeout-minutes: 180
     steps:
@@ -134,13 +192,13 @@ jobs:
       - name: More memory
         run: sudo fallocate -l 20G /mnt/sw && sudo chmod 600 /mnt/sw && sudo mkswap /mnt/sw && sudo swapon /mnt/sw; free -g
       - name: elan
-        run: curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain none; echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+        run: curl -sSfL --retry 8 --retry-all-errors -o /tmp/elan-init.sh https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh && sh /tmp/elan-init.sh -y --default-toolchain none && echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
       - uses: actions/cache/restore@v4
         with:
           path: |
             src/percolator-lean-a653dcf/.lake
             src/percolator-lean-a653dcf/build
-          key: rwcore-81cc0621-${{ hashFiles('companions/lean-toolchain') }}-v1
+          key: ${{ needs.core.outputs.corekey }}
           fail-on-cache-miss: true
       - name: Proof files (import list Companions.lean), no sorry, standard axioms only
         working-directory: companions
@@ -151,9 +209,10 @@ jobs:
           M=$(sed -n 's/^import //p' Companions.lean)
           if [ "$CUSTODY" = true ]; then [ -f Companions/BufferTrancheLink.lean ] && M="$M Companions.BufferTrancheLink"
           else M=$(echo "$M" | grep -vE 'PositionCustody|BufferTranche'); fi
-          lake build $M 2>&1 | tee /tmp/proofs.log | grep -vE '^(info|ℹ)' | tail -40
+          lake build $M 2>&1 | tee /tmp/proofs.log | grep -vE '^(info|ℹ)' | tail -40 || { echo '== errors'; grep -A25 '^error' /tmp/proofs.log | head -150; exit 1; }
           if grep -n "declaration uses .sorry." /tmp/proofs.log; then echo "FAIL: sorry"; exit 1; fi
           lake env lean --run ci/axioms-rw.lean $M
+          lake env lean --run ci/check-lock-doors.lean
       - name: Native runs of the relay handlers, the vault's relay check and the record layout the RiskController reads
         working-directory: companions
         run: |
@@ -161,7 +220,8 @@ jobs:
           lake env lean --run ci/check-ltv-relay-native.lean
           ./ci/check-rc-launcher-layout.sh
 
-  client:
+  client-units:
+    if: ${{ !(github.event_name == 'push' && github.ref == 'refs/heads/rw/launch') }}
     runs-on: ubuntu-latest
     timeout-minutes: 120
     steps:
@@ -184,24 +244,55 @@ jobs:
           ./ci/test-exit-absolutes.sh
           ./ci/check-ltv-claims.sh
           ./ci/test-ltv-claims.sh
+      - name: The orders' relay (rules on a clock; the process against a made-up node)
+        working-directory: companions
+        run: node --test --test-timeout=180000 orders-relay/*.test.mjs
       - name: Client unit suites (no chain)
         working-directory: companions/e2e
         run: |
           R=0; n=0; bt="btranche-client-unit btranche-render-unit"
           [ -f run-rw.sh ] || { bt=; echo "::warning::BufferTranche is not ported in this tree: its client units are not run"; }
           for f in $bt custody-client{5,6}-unit custody-client7-{cov,misc,read,sale-a,sale-b,verify}-unit \
-                   launcher-client{9,12,16}-unit ltv-client-unit risk-exit-fallback-unit risk-initauth-client-unit; do
+                   launcher-client{9,12,16}-unit ltv-client-unit risk-exit-fallback-unit risk-initauth-client-unit orders-server-unit orders-server-fuzz; do
             echo "== $f"; ../node_modules/.bin/tsx $f.ts > /tmp/u.log 2>&1 || { R=1; grep -i fail /tmp/u.log | head; echo "FAIL: $f"; }; tail -1 /tmp/u.log; n=$((n+1))
           done; echo "$n suites"; exit $R
+  client-fee-fuzz:
+    if: ${{ !(github.event_name == 'push' && github.ref == 'refs/heads/rw/launch') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+        working-directory: companions
       - name: Custody fee code against the Agave reference (fixed and random seed)
         working-directory: companions
         run: ./ci/check-custody-fee-fuzz.sh
 
+  # the name the check had before; green only if every part of it is
+  client:
+    needs: [client-units, client-fee-fuzz]
+    if: ${{ always() && !(github.event_name == 'push' && github.ref == 'refs/heads/rw/launch') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Both parts passed
+        env:
+          UNITS: ${{ needs.client-units.result }}
+          FUZZ: ${{ needs.client-fee-fuzz.result }}
+        run: echo "units=$UNITS fee-fuzz=$FUZZ"; [ "$UNITS" = success ] && [ "$FUZZ" = success ]
+
   suites:
     needs: [core, build]
-    if: ${{ !cancelled() && needs.core.result == 'success' }}
+    if: ${{ !cancelled() && needs.core.result == 'success' && !(github.event_name == 'push' && github.ref == 'refs/heads/rw/launch') }}
     runs-on: ubuntu-latest
     timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      matrix:   # every suite is in one part; together they are the list of before
+        part: ${{ fromJSON(needs.core.outputs.parts) }}
     steps:
       - uses: actions/checkout@v4
       - name: Core source
@@ -222,37 +313,88 @@ jobs:
           node-version: 22
       - run: npm ci --ignore-scripts --no-audit --no-fund
         working-directory: companions
-      - name: LiteSVM suites, FeedRelay, Launcher and the tranche receipt
+      # The btranche-* suites are not run: BufferTranche needs a pool without waiting times, which this Launcher refuses (docs/launcher-known-limits.md, 8).
+      # They passed on rw/addons 610bc8e33 with the Launcher from before. The program is not part of the devnet launch.
+      - name: LiteSVM suites, FeedRelay, Launcher and its pools
+        if: ${{ matrix.part == 'programs' }}
         working-directory: companions
         run: |
-          R=0; for s in crankmath feedrelay launcher funding btranche-receipt; do echo "== $s"; node_modules/.bin/tsx e2e/litesvm/$s.ts > /tmp/$s.log 2>&1 || { R=1; grep -E "^FAIL|Error" /tmp/$s.log | head -40; echo "FAIL: $s"; }; tail -3 /tmp/$s.log | cut -c1-400; done; exit $R
+          R=0; for s in crankmath feedrelay foreignrelay launcher poolwaits foreignpool openingstake feesplit bufferend buffer-model exits pushgov poolloss launch-mix funding fundbooks betagate; do echo "== $s"; node_modules/.bin/tsx e2e/litesvm/$s.ts > /tmp/$s.log 2>&1 || { R=1; grep -E "^FAIL|Error" /tmp/$s.log | head -40; echo "FAIL: $s"; }; tail -3 /tmp/$s.log | cut -c1-400; done; exit $R
       - name: LiteSVM suites, RiskController and LongTailVault (devnet and mainnet feature sets)
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.part == 'programs' }}
         working-directory: companions
         run: |
           export CORE_SO=$GITHUB_WORKSPACE/$PIN/build/percolator.so RISK_SO=$PWD/build/risk_controller.so LTV_SO=$PWD/build/long_tail_vault.so
           R=0
           for net in devnet mainnet; do
-            echo "== $net"; NET=$net e2e/rw/run.sh risk-main risk-exits risk-gift risk-attacks syncrec-dex risk-init-auth risk-limits addon-392-risk ltv-main addon-392-ltv ltv-layout-unit launch-stack > /tmp/rw-$net.log 2>&1 || R=1
+            echo "== $net"; NET=$net e2e/rw/run.sh risk-main risk-exits risk-leave risk-gift risk-attacks syncrec-dex risk-init-auth risk-limits addon-392-risk ltv-main addon-392-ltv ltv-layout-unit launch-stack > /tmp/rw-$net.log 2>&1 || R=1
             grep -E "^ *FAIL|[0-9]+ ok|_SO " /tmp/rw-$net.log | cut -c1-300 | sort | uniq -c
           done; exit $R
+      - name: Open gate and markets of users on a pusher feed (mainnet feature set)
+        if: ${{ !cancelled() && matrix.part == 'programs' }}
+        working-directory: companions
+        run: |
+          CORE_SO=$GITHUB_WORKSPACE/$PIN/build/percolator.so e2e/rw/run.sh opengate opengate-fuzz usermarket low-mark > /tmp/um.log 2>&1 && r=0 || r=$?; grep -E "^FAIL|^NUM|ok / " /tmp/um.log | cut -c1-400 | tail -40; exit $r
+      - name: Priced orders against pools (mainnet feature set), with a random test against a second model
+        if: ${{ !cancelled() && (startsWith(matrix.part, 'orders') || startsWith(matrix.part, 'waits') || startsWith(matrix.part, 'servers') || startsWith(matrix.part, 'random')) }}
+        working-directory: companions
+        env:
+          SUITE: ${{ matrix.part }}
+        run: |
+          case $SUITE in
+            orders) S="closed-dex orders"; export PART=0/$ORDERS_PARTS;;
+            orders-*) S=orders; export PART=$((${SUITE#orders-} - 1))/$ORDERS_PARTS;;
+            waits) S="closed-waits closed-rounds";;
+            waits-2) S="closed-cuts orders-funding orders-pays feed-strangers"; export CORE_DIR=$GITHUB_WORKSPACE/$PIN/build;; # (feed-strangers: what a stranger can put on our price feeds)
+            servers-three) S=orders-servers; export THREE=1 FAST=0;;
+            servers-relay-*) S=orders-servers; export RELAY=orders-relay/relay.mjs PART=${SUITE#servers-relay-}/$RELAY_PARTS FAST=0;;
+            servers-*) S=orders-servers; export PART=${SUITE#servers-}/$SERVERS_PARTS FAST=0;;
+            random) S="orders-fuzz orders-attack";;
+            random-2) S=orders-book;;
+            *) echo "FAIL: no suites for part $SUITE"; exit 1;;
+          esac
+          CORE_SO=$GITHUB_WORKSPACE/$PIN/build/percolator.so e2e/rw/run.sh $S > /tmp/ord.log 2>&1 && r=0 || r=$?; grep -E "^FAIL|^NUM|^SCENE|^SECTION|^SUITE|ok / " /tmp/ord.log | cut -c1-400 | tail -250; exit $r
+      - name: The creator's lock (docs/creator-lock.md), its parts side by side, and the way out of the opening stake (docs/opening-stake.md)
+        if: ${{ !cancelled() && matrix.part == 'lock' }}
+        working-directory: companions
+        run: CORE_SO=$GITHUB_WORKSPACE/$PIN/build/percolator.so J=4 e2e/rw/creator-lock.sh > /tmp/lock.log 2>&1 && r=0 || r=$?; CORE_SO=$GITHUB_WORKSPACE/$PIN/build/percolator.so e2e/rw/run.sh creator-lock-cu >> /tmp/lock.log 2>&1 || r=1; CORE_SO=$GITHUB_WORKSPACE/$PIN/build/percolator.so e2e/rw/run.sh creator-lock-ways creator-lock-seats opening-stake-end >> /tmp/lock.log 2>&1 || r=1; CORE_SO=$GITHUB_WORKSPACE/$PIN/build/percolator.so e2e/rw/creator-lock-old.sh >> /tmp/lock.log 2>&1 || r=1; cp /tmp/creator-lock-parts/*.log /tmp/; cat /tmp/lock.log; exit $r
+      - name: Ending a market and taking every coin out (docs/ending-a-market.md; empty-1 every section, empty-2 random markets)
+        if: ${{ !cancelled() && (matrix.part == 'empty-1' || matrix.part == 'empty-2') }}
+        working-directory: companions
+        env:
+          SUITE: ${{ matrix.part }}
+        run: |
+          case $SUITE in empty-2) export ONLY=random SEEDS=5000 SECS=300 FROM=20000;; esac
+          CORE_SO=$GITHUB_WORKSPACE/$PIN/build/percolator.so e2e/rw/run.sh empty-all > /tmp/empty.log 2>&1 && r=0 || r=$?; grep -E "^FAIL|markets from|stays for ever|ok / " /tmp/empty.log | cut -c1-600 | tail -60; exit $r
+      - name: The numbers of docs/closed-dex.md
+        if: ${{ !cancelled() && startsWith(matrix.part, 'page') }}
+        working-directory: companions
+        env:
+          SUITE: ${{ matrix.part }}
+        run: export OUT=/tmp CORE_SO=$GITHUB_WORKSPACE/$PIN/build/percolator.so RISK_SO=$PWD/build/risk_controller.so LTV_SO=$PWD/build/long_tail_vault.so; python3 -I e2e/rw/closed-page.py 4 "${SUITE#page-}/$PAGE_PARTS" 2>&1 | tee /tmp/page.log; exit ${PIPESTATUS[0]}
       - name: Random walks (fixed default seed)
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.part == 'programs' }}
         working-directory: companions
         run: |
           export CORE_SO=$GITHUB_WORKSPACE/$PIN/build/percolator.so RISK_SO=$PWD/build/risk_controller.so LTV_SO=$PWD/build/long_tail_vault.so
           NET=devnet e2e/rw/run.sh risk-fuzz ltv-fuzz > /tmp/fuzz.log 2>&1 && r=0 || r=$?; grep -E "FAIL|[0-9]+ ok" /tmp/fuzz.log | cut -c1-400 | tail -30; exit $r
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: logs-${{ matrix.part }}
+          path: /tmp/*.log
+          if-no-files-found: ignore
 
   # PositionCustody and BufferTranche: a local offline simnet (surfpool), not LiteSVM.
   simnet:
     needs: [core, build]
-    if: ${{ !cancelled() && needs.core.result == 'success' && needs.core.outputs.custody == 'true' }}
+    if: ${{ !cancelled() && needs.core.result == 'success' && needs.core.outputs.custody == 'true' && !(github.event_name == 'push' && github.ref == 'refs/heads/rw/launch') }}
     runs-on: ubuntu-latest
     timeout-minutes: 120
     strategy:
       fail-fast: false
       matrix:
-        suite: [custody-rw-e2e, btranche-rw-e2e]
+        suite: [custody-rw-e2e]   # btranche-rw-e2e needs a launch pool without waits, which this Launcher refuses (see the suites job)
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4

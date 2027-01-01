@@ -1,0 +1,61 @@
+week.c on one week of 1 s prices, 17 to 23 Dec 2026 (the price files are not in the tree). Columns: the best bot of a stranger, the pool then,
+and the bot of the pool's own creator, to whom the fees come back. Run by the risk seat of the review of 24 Dec 2026.
+
+== a Pyth price every 20 s
+BTCUSDT |gate, crank 5 s, step 6, post 20 s          | bot best  11.46 % ( 132, open>20 close>20), pool then  -24.66 % | pool worst  -71.99 % (1057, open>10 close>10)
+BTCUSDT |gate, crank 1 s, step 40, post 20 s         | bot best  10.65 % ( 199, open>20 close>15), pool then  -30.55 % | pool worst  -71.63 % (1009, open>10 close>10)
+BTCUSDT |no gate, crank 5 s, step 6, post 20 s       | bot best  11.46 % ( 132, open>20 close>20), pool then  -24.66 % | pool worst  -71.99 % (1057, open>10 close>10)
+ETHUSDT |gate, crank 5 s, step 6, post 20 s          | bot best  17.75 % ( 199, open>20 close>20), pool then  -37.65 % | pool worst  -94.40 % (1357, open>10 close>10)
+ETHUSDT |gate, crank 1 s, step 40, post 20 s         | bot best  20.19 % ( 201, open>20 close>20), pool then  -40.29 % | pool worst  -93.88 % (1269, open>10 close>10)
+ETHUSDT |no gate, crank 5 s, step 6, post 20 s       | bot best  17.75 % ( 199, open>20 close>20), pool then  -37.65 % | pool worst  -94.40 % (1357, open>10 close>10)
+SOLUSDT |gate, crank 5 s, step 6, post 20 s          | bot best  13.64 % ( 168, open>20 close>20), pool then  -30.44 % | pool worst  -91.67 % (1436, open>10 close>10)
+SOLUSDT |gate, crank 1 s, step 40, post 20 s         | bot best  13.27 % ( 146, open>20 close>20), pool then  -27.87 % | pool worst  -85.82 % (1331, open>10 close>10)
+SOLUSDT |no gate, crank 5 s, step 6, post 20 s       | bot best  13.64 % ( 168, open>20 close>20), pool then  -30.44 % | pool worst  -91.67 % (1436, open>10 close>10)
+AAVEUSDT|user, spread 100                            | bot best   0.92 % (   4, open>100 close>50), pool then   -1.32 % | pool worst   -1.37 % (   6, open>100 close>20)
+ZECUSDT |user, spread 100                            | bot best  12.00 % (  36, open>60 close>100), pool then  -15.60 % | pool worst  -19.60 % (  95, open>60 close>50)
+SOLx4   |user, spread 100                            | bot best  49.56 % ( 126, open>60 close>100), pool then  -62.16 % | pool worst  -87.36 % ( 417, open>60 close>50)
+WIFUSDT |user, spread 100                            | bot best   1.78 % (  17, open>60 close>50), pool then   -3.48 % | pool worst   -3.48 % (  17, open>60 close>50)
+PEPEUSDT|user, spread 100                            | bot best   2.17 % (   4, open>100 close>100), pool then   -2.57 % | pool worst   -2.57 % (   4, open>100 close>100)
+
+== every 1 s, and thin tokens at two spreads (first version of the model, same data)
+BTCUSDT  |fast 1  #79, post 1 s                               | bot    4.29 % (   74) | pool worst   -42.93 % ( 2061) | honest: price off -0.02 bps mean,   4.3 p99, refused 0.00 %
+ETHUSDT  |fast 1  #79, post 1 s                               | bot    8.62 % (   67) | pool worst   -62.29 % ( 2663) | honest: price off -0.00 bps mean,   4.6 p99, refused 0.00 %
+SOLUSDT  |fast 1  #79, post 1 s                               | bot    5.33 % (   64) | pool worst   -43.32 % ( 3379) | honest: price off -0.01 bps mean,   5.0 p99, refused 0.00 %
+BTCUSDT  |fast 1  #79, post 20 s                              | bot   10.65 % (  199) | pool worst   -71.63 % ( 1009) | honest: price off -0.05 bps mean,  10.2 p99, refused 0.00 %
+ETHUSDT  |fast 1  #79, post 20 s                              | bot   20.19 % (  201) | pool worst   -93.88 % ( 1269) | honest: price off -0.06 bps mean,  11.7 p99, refused 0.00 %
+SOLUSDT  |fast 1  #79, post 20 s                              | bot   13.27 % (  146) | pool worst   -85.82 % ( 1331) | honest: price off -0.05 bps mean,  10.5 p99, refused 0.00 %
+BTCUSDT  |slow 1  #79, post 1 s                               | bot    4.36 % (   74) | pool worst   -46.70 % ( 2759) | honest: price off -0.02 bps mean,   6.2 p99, refused 0.20 %
+ETHUSDT  |slow 1  #79, post 1 s                               | bot   10.16 % (   89) | pool worst   -63.66 % ( 3301) | honest: price off -0.02 bps mean,   6.9 p99, refused 0.34 %
+SOLUSDT  |slow 1  #79, post 1 s                               | bot    7.94 % (   74) | pool worst   -44.38 % ( 4049) | honest: price off -0.01 bps mean,   6.8 p99, refused 0.22 %
+BTCUSDT  |slow 1  #79, post 20 s                              | bot   11.46 % (  132) | pool worst   -71.99 % ( 1057) | honest: price off -0.04 bps mean,  10.8 p99, refused 0.15 %
+ETHUSDT  |slow 1  #79, post 20 s                              | bot   17.75 % (  199) | pool worst   -94.40 % ( 1357) | honest: price off -0.03 bps mean,  12.7 p99, refused 0.30 %
+SOLUSDT  |slow 1  #79, post 20 s                              | bot   13.64 % (  168) | pool worst   -91.67 % ( 1436) | honest: price off -0.03 bps mean,  12.1 p99, refused 0.20 %
+AAVEUSDT |page: crank 5, post 5, avg 25, spread 100           | bot    0.92 % (    4) | pool worst    -1.37 % (    6) | hones
+ZECUSDT  |page: crank 5, post 5, avg 25, spread 100           | bot   12.00 % (   36) | pool worst   -19.60 % (   95) | hones
+SOLx4    |page: crank 5, post 5, avg 25, spread 100           | bot   49.56 % (  126) | pool worst   -87.36 % (  417) | hones
+WIFUSDT  |page: crank 5, post 5, avg 25, spread 100           | bot    1.78 % (   17) | pool worst    -3.48 % (   17) | hones
+PEPEUSDT |page: crank 5, post 5, avg 25, spread 100           | bot    2.17 % (    4) | pool worst    -2.57 % (    4) | hones
+BONKUSDT |page: crank 5, post 5, avg 25, spread 100           | bot    3.65 % (    8) | pool worst   -50.17 % ( 1777) | hones
+ZECUSDT  |post every 10 s, avg 30                             | bot   14.16 % (   40) | pool worst   -19.87 % (  113) | hones
+ZECUSDT  |post every 20 s, avg 30                             | bot   16.39 % (   43) | pool worst   -20.69 % (   43) | hones
+ZECUSDT  |post and crank every 20 s                           | bot   22.81 % (   37) | pool worst   -26.58 % (   56) | hones
+SOLx4    |post every 10 s, avg 30                             | bot   62.11 % (  162) | pool worst  -100.15 % (  505) | hones
+SOLx4    |post every 20 s, avg 30                             | bot   72.19 % (  190) | pool worst  -114.58 % (  612) | hones
+SOLx4    |post and crank every 20 s                           | bot   88.67 % (  255) | pool worst  -139.48 % (  810) | hones
+WIFUSDT  |post every 10 s, avg 30                             | bot    1.84 % (    4) | pool worst    -3.20 % (   40) | hones
+WIFUSDT  |post every 20 s, avg 30                             | bot    2.18 % (   23) | pool worst    -4.48 % (   23) | hones
+WIFUSDT  |post and crank every 20 s                           | bot    2.98 % (   10) | pool worst    -5.63 % (   29) | hones
+PEPEUSDT |post every 10 s, avg 30                             | bot    2.14 % (    4) | pool worst    -2.54 % (    4) | hones
+PEPEUSDT |post every 20 s, avg 30                             | bot    2.18 % (    4) | pool worst    -2.58 % (    4) | hones
+PEPEUSDT |post and crank every 20 s                           | bot    3.03 % (   14) | pool worst    -5.92 % (   86) | hones
+
+== the same bot on the certified programs in LiteSVM, ETH, day by day, pool set back to 20,000 each day (own = the creator's bot)
+ETHUSDT day 0 24 h, post 20 s, crank 5 s, open>20 close>20: 22 orders, 0 refused, closes refused 0, cranks refused 0; bot 4.06 %, pool -6.12 %, fees 2.05 %; money true {}
+ETHUSDT day 1 24 h, post 20 s, crank 5 s, open>20 close>20: 30 orders, 0 refused, closes refused 0, cranks refused 0; bot 4.17 %, pool -6.98 %, fees 2.82 %; money true {}
+ETHUSDT day 2 24 h, post 20 s, crank 5 s, open>20 close>20: 25 orders, 0 refused, closes refused 0, cranks refused 0; bot 1.75 %, pool -4.14 %, fees 2.39 %; money true {}
+ETHUSDT day 3 24 h, post 20 s, crank 5 s, open>20 close>20: 18 orders, 0 refused, closes refused 0, cranks refused 0; bot 1.65 %, pool -3.39 %, fees 1.74 %; money true {}
+ETHUSDT day 4 24 h, post 20 s, crank 5 s, open>20 close>20: 18 orders, 0 refused, closes refused 0, cranks refused 0; bot 1.30 %, pool -3.04 %, fees 1.74 %; money true {}
+ETHUSDT day 5 24 h, post 20 s, crank 5 s, open>20 close>20: 34 orders, 5 refused, closes refused 0, cranks refused 0; bot 1.84 %, pool -5.11 %, fees 3.28 %; money true {"1034":5}
+ETHUSDT day 6 24 h, post 20 s, crank 5 s, open>20 close>20: 20 orders, 0 refused, closes refused 0, cranks refused 0; bot 0.10 %, pool -2.04 %, fees 1.94 %; money true {}
+ETHUSDT day 0 24 h, post 20 s, crank 5 s, open>10 close>10: 194 orders, 0 refused, closes refused 0, cranks refused 0; bot -4.83 %, pool -12.83 %, fees 17.66 %; money true {}
+ETHUSDT day 1 24 h, post 20 s, crank 5 s, open>10 close>10: 243 orders, 0 refused, closes refused 0, cranks refused 0; bot -7.00 %, pool -14.96 %, fees 21.96 %; money true {}

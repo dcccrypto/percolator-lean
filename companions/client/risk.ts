@@ -11,6 +11,8 @@ const u64 = (b: Buffer, o: number, v: bigint) => b.writeBigUInt64LE(v, o);
 
 export const RC_CFG_SIZE = 472; // v9: one LP, the rewritten Core
 export const RC_CFG_VERSION = 7;
+/** a pool that trades only by priced orders (orders.ts): what InitRisk makes */
+export const RC_CFG_ORDERS = 8;
 export const RC_SEED = Buffer.from("plrc");
 export const REC_SEED = Buffer.from("plrt");
 export const CFG_SEED = Buffer.from("plrk");
@@ -27,8 +29,12 @@ export const RERR = {
   progMismatch: 1020, bindMismatch: 1021, badPda: 1022, badParams: 1023, capacityFull: 1024, leverage: 1025,
   tooYoung: 1026, limitPrice: 1027, unauthorized: 1028, oiLock: 1029, birthMismatch: 1030, lpCapacity: 1031, recMismatch: 1032,
   lpLock: 1035,
+  /** FeedCheck: not this market's relay account and price account */ feedProof: 1033,
+  /** no opening now: the price is catching up (mark further from the source than the pool's spread, at most 0.3 %), the source is old, unsure or halted, there is no FeedCheck in this slot, or (user market) open interest over the cap; a covered close still works */ feedGate: 1034,
   /** v8h (option B): LpWithdraw or a SetDials σ lowering while holder records are open (rcLong + rcShort > 0) on an ACTIVE market. docs/risk-spec-2.11.md "The LP lock while records are open" */
   recordsOpen: 1036,
+  /** the creator's lock (docs/creator-lock.md): LpWithdraw before the pool's end; an order that opens after it; Notice for a pool without a lock, or a second one */
+  locked: 1056, ended: 1057, noNotice: 1058,
   /** InitRisk (op 0) payer does not control the market's immutable rewardRecipient (directly, or through a Launcher MarketRecord that names it creator) */
   notAuthority: 1039,
 } as const;
@@ -64,6 +70,17 @@ export interface Dials {
  */
 export function prepareCfg(program: PublicKey, a: { market: PublicKey; creator: PublicKey }) {
   return new TransactionInstruction({ programId: program, data: Buffer.from([8]), keys: [w(deriveRiskCfg(program, a.market, a.creator)[0]), r(a.market), r(a.creator), r(SystemProgram.programId)] });
+}
+/** The closed dex of a Core program and a mint. In it only this program opens portfolios: pools and seats. */
+export const deriveClosedDex = (program: PublicKey, percolator: PublicKey, mint: PublicKey) => PublicKey.findProgramAddressSync([Buffer.from("pldx"), percolator.toBuffer(), mint.toBuffer()], program)[0];
+/** is this Core dex closed? */
+export const dexIsClosed = (dexData: Uint8Array) => dexData[7] !== 0;
+/** Makes the closed dex: the rent (`lamports` = rent of 80 bytes), then op 26 three times (Allocate, Assign, Core's InitDex). Anybody may send it.
+ *  All of it only for a new address: if a stranger did the first step or two, send only the missing ones; one too many is refused and nothing of the transaction stays. */
+export function makeDexIxs(program: PublicKey, a: { percolator: PublicKey; mint: PublicKey; payer: PublicKey; tokenProgram: PublicKey; lamports: number }) {
+  const dex = deriveClosedDex(program, a.percolator, a.mint), vault = PublicKey.findProgramAddressSync([Buffer.from("dvlt"), dex.toBuffer()], a.percolator)[0];
+  const step = () => new TransactionInstruction({ programId: program, data: Buffer.from([26]), keys: [w(dex), w(a.payer, true), r(a.percolator), r(a.mint), w(vault), r(a.tokenProgram), r(SystemProgram.programId)] });
+  return [SystemProgram.transfer({ fromPubkey: a.payer, toPubkey: dex, lamports: a.lamports }), step(), step(), step()];
 }
 /** What goes before InitRisk in the same transaction: always these three, whatever strangers sent to the address or called before.
  *  `lamports` = rent of `RC_CFG_SIZE` bytes. */
@@ -114,6 +131,42 @@ export function otherMarkets(market: PublicKey, marketId: bigint, held: readonly
 
 /** `limitPx: NO_LIMIT` = take any price inside Core's band around the mark. It has to be said: see `limitWord`. */
 export const NO_LIMIT = "none";
+/** The price accounts of a market: its FeedRelay cfg (= the market's `oracleCfg` of the launch) and the price account that the cfg names (`sourceAccount`). */
+export type FeedProof = { relayCfg: PublicKey; feed: PublicKey };
+export const USER_MOVE_BPS = 90n, FEED_AGE = 100n, PYTH_AGE_SECS = 40n, GAP_MAX_BPS = 30n;
+/** Op 9 FeedCheck (anybody): right before every `trade` that is not a covered close, in the same transaction. One check serves one trade. */
+export function feedCheck(program: PublicKey, a: { cfg: PublicKey; market: PublicKey } & FeedProof) {
+  return new TransactionInstruction({ programId: program, data: Buffer.from([9]), keys: [w(a.cfg), r(a.market), r(a.relayCfg), r(a.feed)] });
+}
+/** The ticket that `feedCheck` leaves in `lastTarget` until the next trade or crank: null = none. `stepped`: the mark had its price update of the slot. */
+export const parseTicket = (lastTarget: bigint): { slot: bigint; stepped: boolean; capUsd: bigint } | null =>
+  (lastTarget >> 27n === 0n ? null : { slot: lastTarget >> 28n, stepped: ((lastTarget >> 27n) & 1n) === 1n, capUsd: (lastTarget & 0x7ffffffn) * 1_000_000n });
+/** A market of a user on a PushFeed feed. */
+export const isUserMarket = (m: { maxMoveBps: bigint }): boolean => m.maxMoveBps === USER_MOVE_BPS;
+/** How far the mark may be from the source for an opening order, bps of the mark: the pool's spread, at most 0.3 %. */
+export const gapBps = (spreadBps: bigint): bigint => (spreadBps < GAP_MAX_BPS ? spreadBps : GAP_MAX_BPS);
+/** `ended` (Core's 101) and `asleep` (Core's 106) are about the market, the others (1034) about the source of its price. */
+export type Refusal = "halted" | "no-price" | "old" | "far" | "cap" | "ended" | "asleep";
+/** What to tell the user. None of these states stops a close of what was opened with the pool. */
+export const REFUSAL_TEXT: Record<Refusal, string> = {
+  far: "The price is catching up. New positions open again when it has arrived: seconds, after a big jump minutes. This does not stop you from closing.",
+  old: "No fresh price right now. You can close, not open.",
+  "no-price": "No price right now. You can close, not open.",
+  halted: "This market is paused for new positions. You can close.",
+  cap: "This market is full.",
+  ended: "This market is ending. You can close, not open.",
+  asleep: "This market's price has not been updated for a while. New positions open again with the next update. This does not stop you from closing.",
+};
+/** The source as FeedCheck reads it. `price`: 0 = none (also: too uncertain); `capUsd`: user markets only. */
+export type SourceNow = { price: bigint; old: boolean; halted: boolean; capUsd?: bigint };
+/** Mirror of FeedCheck and of the gate in Trade (never `ended` or `asleep`: those are Core's, see `priceGate`); null = allowed, else the reason. `oi`: the larger side after the order, contract atoms. */
+export function openRefusal(s: SourceNow, mark: bigint, spreadBps: bigint, oi = 0n): Refusal | null {
+  if (s.halted) return "halted";
+  if (s.old) return "old";
+  if (s.price === 0n) return "no-price";
+  if ((mark >= s.price ? mark - s.price : s.price - mark) > (mark * gapBps(spreadBps)) / BPS) return "far";
+  return s.capUsd !== undefined && (oi * mark + 999_999n) / 1_000_000n > (s.capUsd / 1_000_000n) * 1_000_000n ? "cap" : null;
+}
 /** the worst price taken (above 0), or `NO_LIMIT` */
 export type LimitPx = bigint | typeof NO_LIMIT;
 /**
@@ -215,6 +268,8 @@ export const REC_RENT = 1_447_680n;
  *  Safe to send in any case: InitRec does nothing to a record that exists. */
 export function recordFirst(program: PublicKey, a: { cfg: PublicKey; payer: PublicKey; takerPortfolio: PublicKey }, rec: { owner: PublicKey; lamports: number | bigint } | null): TransactionInstruction[] {
   if (!rec || rec.owner.equals(program) || BigInt(rec.lamports) === 0n) return [];
+  // (the balance is a node's word: one below nothing is refused, else more than the rent would leave the payer)
+  if (BigInt(rec.lamports) < 0n) throw new Error(`the node says that the record's address holds ${rec.lamports} lamports: ask another node`);
   const missing = REC_RENT - BigInt(rec.lamports), make = initRec(program, a);
   return [...(missing > 0n ? [SystemProgram.transfer({ fromPubkey: a.payer, toPubkey: deriveTakerRec(program, a.cfg, a.takerPortfolio)[0], lamports: missing })] : []), make, make]; // Allocate, then Assign
 }
@@ -267,12 +322,30 @@ export function lpWithdraw(program: PublicKey, a: { cfg: PublicKey; percolator: 
  *  whoever opened a record keeps the lock up until that record closes. Escapes: the holders close, anyone SyncRecs a record whose leg was moved away or liquidated, the market status is not ACTIVE (the older withdrawal checks still apply there),
  *  or the bound market is CLOSED. Every RC LP is affected while records are open and the market is ACTIVE (LpWithdraw), not only an LTV creator. What the lock costs an attacker, and the premises, are in docs/risk-spec-2.11.md "The LP lock while records are open". */
 export function lpWithdrawLocked(rcfg: Buffer, mktStatus: number): boolean {
-  return (rcfg.readBigUInt64LE(440) !== 0n || rcfg.readBigUInt64LE(448) !== 0n) && mktStatus === 0;
+  const c = parseRiskCfg(rcfg);
+  return (c.rcLong !== 0n || c.rcShort !== 0n) && mktStatus === 0;
 }
 
+/** The creator's lock of a pool on a user's market (docs/creator-lock.md): nothing leaves by LpWithdraw before `end` (chain time, s; null: no notice given yet). From `end` on nobody opens, and
+ *  anybody may close any seat with `closeUnder`. null: a pool without a lock (an older one, or one on a public feed). It stands where another pool has its report key. */
+export function lockOf(cfg: Uint8Array): { end: bigint | null } | null {
+  const b = Buffer.from(cfg); if (b.length !== RC_CFG_SIZE || !(b[6] & LOCK_BIT) || b.readBigUInt64LE(216) !== LOCK_MARK[0] || b.readBigUInt64LE(224) !== LOCK_MARK[1]) return null;
+  const end = b.readBigUInt64LE(200); return { end: end === 0xffffffffffffffffn ? null : end };
+}
+/** in byte 6: this program made the lock. The mark alone is no lock: before it, whoever made a pool on a public feed could choose those bytes himself */
+export const LOCK_BIT = 0x80;
+export const LOCK_MARK = [0x31765f4b434f4c50n, 0xd3a97c1e5b60f284n] as const, NOTICE_SECS = 604_800n;
+/** Can this market have one pool only? The lock's promise is for such a market: `Crank` stops the price for the pool that its sender names, so with a second pool the first one can lose everything (docs/creator-lock.md,
+ *  "What the lock promises"). True where the market's fees go to the address of a record of OUR Launcher: only that record can vouch for a pool then, and it names one creator for good. `record`: the Launcher's own account. */
+export const onePool = (launcher: PublicKey, record: PublicKey, market: { rewardRecipient: PublicKey }): boolean => PublicKey.findProgramAddressSync([MREC.splitSeed, record.toBuffer()], launcher)[0].equals(market.rewardRecipient);
+/** has the pool's end come? `now`: the chain's clock in seconds, not this computer's */
+export const lockEnded = (cfg: Uint8Array, now: bigint) => { const l = lockOf(cfg); return !!l && l.end !== null && now >= l.end; };
+/** Op 24 Notice `[cfg(W), creator(S)]`: the pool ends in 7 days. Once, and it cannot be taken back. It works in every state of the market, also when that is deleted. */
+export const notice = (program: PublicKey, a: { cfg: PublicKey; creator: PublicKey }) => new TransactionInstruction({ programId: program, data: Buffer.from([24]), keys: [w(a.cfg), r(a.creator, true)] });
+
 export interface RiskCfg {
-  bump: number; venueMode: number; attMaxTier: number; version: number;
-  percolator: PublicKey; dex: PublicKey; market: PublicKey; lpPortfolio: PublicKey; riskAuth: PublicKey; lpAuth: PublicKey; riskKey: PublicKey;
+  bump: number; venueMode: number; attMaxTier: number; /** 8: this pool trades only by priced orders (orders.ts); 7: an older pool, `trade` */ version: number;
+  percolator: PublicKey; dex: PublicKey; market: PublicKey; lpPortfolio: PublicKey; riskAuth: PublicKey; lpAuth: PublicKey; /** the report key; none (zero) in a locked pool, whose lock stands there (`lockOf`) */ riskKey: PublicKey;
   marketId: bigint; lambdaBps: bigint; kinkBps: bigint; utilMaxBps: bigint; spreadBps: bigint; lLaunch: bigint; lTier: bigint;
   thr: bigint[]; lev: bigint[]; epochSlots: bigint; minAgeSlots: bigint; t0Slot: bigint; ceilX100: bigint; ceilSlot: bigint;
   /** the market's buffer when it was last looked at; a fall means bad debt (or its owner took money out) */
@@ -282,11 +355,11 @@ export interface RiskCfg {
   padBps: bigint;
 }
 export function parseRiskCfg(b: Buffer): RiskCfg {
-  if (b.length !== RC_CFG_SIZE || b.readUInt32LE(0) !== 0x43524c50 || b.readUInt8(7) !== RC_CFG_VERSION) throw new Error("not a RiskCfg of this version");
+  if (b.length !== RC_CFG_SIZE || b.readUInt32LE(0) !== 0x43524c50 || (b.readUInt8(7) !== RC_CFG_VERSION && b.readUInt8(7) !== RC_CFG_ORDERS)) throw new Error("not a RiskCfg of this version");
   const pk = (o: number) => new PublicKey(b.subarray(o, o + 32)); const q = (o: number) => b.readBigUInt64LE(o);
   return {
-    bump: b.readUInt8(4), venueMode: b.readUInt8(5), attMaxTier: b.readUInt8(6), version: b.readUInt8(7),
-    percolator: pk(8), dex: pk(40), market: pk(72), lpPortfolio: pk(104), riskAuth: pk(136), lpAuth: pk(168), riskKey: pk(200),
+    bump: b.readUInt8(4), venueMode: b.readUInt8(5), attMaxTier: b.readUInt8(6) & 3, version: b.readUInt8(7),
+    percolator: pk(8), dex: pk(40), market: pk(72), lpPortfolio: pk(104), riskAuth: pk(136), lpAuth: pk(168), riskKey: lockOf(b) ? PublicKey.default : pk(200),
     marketId: q(232), lambdaBps: q(240), kinkBps: q(248), utilMaxBps: q(256), spreadBps: q(264), lLaunch: q(272), lTier: q(280),
     thr: [q(288), q(296), q(304)], lev: [q(312), q(320), q(328)], epochSlots: q(336), minAgeSlots: q(344), t0Slot: q(352),
     ceilX100: q(360), ceilSlot: q(368), bufferSeen: q(376), badDebtSlot: q(384), repLCap: q(392), repNMult: q(400), repDepth: q(408),
@@ -322,10 +395,12 @@ export const wOf = (lpLong: boolean, m: bigint, rcL: bigint, rcS: bigint) => {
 /** The RC's LP-side decision on every fill that is not a pure covered exit (Lean `wGateOk`): a hand-off may not grow W. */
 export const wGateOk = (wb: bigint, wa: bigint, n: bigint, active: boolean, handoff: boolean) => wa <= wb || (!handoff && active && wa <= n);
 /** A cfg is only as trustworthy as the Core it is bound to: callers MUST check it against their Core / market. */
-export function assertCfgBound(c: RiskCfg, want: { percolator: PublicKey; dex?: PublicKey; market?: PublicKey }) {
+export function assertCfgBound(c: RiskCfg, want: { percolator: PublicKey; dex: PublicKey; market: PublicKey; /** the number that the market has now: a closed market can be made again at its address, and its old cfg stays */ marketId: bigint }) {
+  if (!want.dex || !want.market || typeof want.marketId !== "bigint") throw new Error("assertCfgBound: name percolator, dex, market and marketId");
   if (!c.percolator.equals(want.percolator)) throw new Error(`RiskCfg bound to Core ${c.percolator.toBase58()}, expected ${want.percolator.toBase58()}`);
-  if (want.dex && !c.dex.equals(want.dex)) throw new Error(`RiskCfg bound to dex ${c.dex.toBase58()}`);
-  if (want.market && !c.market.equals(want.market)) throw new Error(`RiskCfg bound to market ${c.market.toBase58()}`);
+  if (!c.dex.equals(want.dex)) throw new Error(`RiskCfg bound to dex ${c.dex.toBase58()}`);
+  if (!c.market.equals(want.market)) throw new Error(`RiskCfg bound to market ${c.market.toBase58()}`);
+  if (c.marketId !== want.marketId) throw new Error(`RiskCfg is for market number ${c.marketId}, the market has ${want.marketId}: it was closed and made again`);
 }
 /**
  * The canonical cfg of a market (M4b): among `cands` (every account of the pinned RC program whose cfg.market is `want.market`; e.g.
@@ -335,7 +410,7 @@ export function assertCfgBound(c: RiskCfg, want: { percolator: PublicKey; dex?: 
  * creator (`deriveRiskCfg`), so two should be impossible; if two are found anyway, refuse to trade.
  */
 export function pickCanonicalCfg(cands: { key: PublicKey; owner: PublicKey; data: Buffer }[],
-  want: { rcProgram: PublicKey; percolator: PublicKey; dex?: PublicKey; market: PublicKey }): { key: PublicKey; cfg: RiskCfg } {
+  want: { rcProgram: PublicKey; percolator: PublicKey; dex: PublicKey; market: PublicKey; marketId: bigint }): { key: PublicKey; cfg: RiskCfg } {
   const ok: { key: PublicKey; cfg: RiskCfg }[] = [];
   for (const c of cands) {
     if (!c.owner.equals(want.rcProgram)) continue;
