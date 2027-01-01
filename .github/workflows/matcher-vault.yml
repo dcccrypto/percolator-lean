@@ -28,7 +28,7 @@ jobs:
       - name: Rows on the programs of devnet (all red)
         run: |
           cd svm-runner; cargo +1.98.1 test --release matcher_vault > /tmp/old.log 2>&1 && { echo "green on the old programs"; exit 1; }
-          grep -E "^test |test result" /tmp/old.log; grep -q "test result: FAILED. 0 passed; 7 failed" /tmp/old.log
+          grep -E "^test |test result" /tmp/old.log; grep -q "test result: FAILED. 0 passed; 8 failed" /tmp/old.log
       - name: The build of the run before
         if: env.FROM_RUN != ''
         env: { GH_TOKEN: "${{ github.token }}" }
