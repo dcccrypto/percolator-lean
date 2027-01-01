@@ -21,6 +21,30 @@ def commas(ts,i,j):
     return r
 LEAF=['omega','assumption','simp_all','grind','rfl','decide','(intros; simp_all; done)','(constructor <;> assumption)']
 def names_near(L,a,b): return {x.split('.')[0] for x in L[a:b+12] if re.match(r'[^\W\d]',x)}
+PERM=" | ".join("exact h"+".2"*i+e for i in range(14) for e in(".1","")) 
+PERM="(refine ⟨fun h => ?_, fun h => ?_⟩ <;> (repeat' apply And.intro) <;> first | "+PERM+")"
+def operands(L,k):
+    """the two sides of the operator at k"""
+    stop=set('⟨⟩()[]{},;')|{':=','=>','↔','→',':','||','&&','∨','∧','<;>','=','by','fun','have','exact','show','·'} if L[k] in('∨','∧') else set('⟨⟩()[]{},;')|{':=','=>','↔','→',':','||','&&','∨','∧','<;>','by','fun','have','exact','show','·','='}
+    if L[k] in('∨','∧'): stop.discard('=')
+    cl={v:o for o,v in OPEN.items()}
+    a=k-1;d=0
+    while a>=0:
+        if L[a] in cl: d+=1
+        elif L[a] in OPEN:
+            if d==0: break
+            d-=1
+        elif d==0 and L[a] in stop: break
+        a-=1
+    b=k+1;d=0
+    while b<len(L):
+        if L[b] in OPEN: d+=1
+        elif L[b] in cl:
+            if d==0: break
+            d-=1
+        elif d==0 and L[b] in stop: break
+        b+=1
+    return a+1,b
 class Mender:
     def __init__(s,ask,pool,budget,tryms,fresh=(),names=(),defs=()):
         s.names=list(names);s.defs=list(defs)
@@ -104,6 +128,25 @@ class Mender:
             # names of `fun`, `intro` and of case lines
             for k in range(min(len(L)-2,ib+6),max(0,ka-60),-1):
                 if re.match(r"^[a-z_][\w']*$",L[k]) and re.match(r"^[a-z_][\w']*$",L[k+1]) and L[k]!=L[k+1] and k and (L[k-1] in('fun','intro','rintro') or L[k-1][0].isalpha()) and {L[k],L[k+1]}&nm: yield sub(k,2,[L[k+1],L[k]])
+            # the two sides of an operator: at all places with the same sides, then one by one
+            seen_=[]
+            for k in range(len(L)):
+                if L[k] in('||','&&','∨','∧'):
+                    a_,b_=operands(L,k);x,y=L[a_:k],L[k+1:b_]
+                    if x and y and x!=y and len(x)+len(y)<50: seen_.append((a_,k,b_,x,y))
+            def turn(hs):
+                o=list(ts)
+                for a_,k,b_,x,y in sorted(hs,reverse=True): o=o[:R[a_]]+s.glue(y)+[' ',L[k],' ']+s.glue(x)+o[R[b_-1]+1:]
+                return o
+            flat_=[h for i,h in enumerate(seen_) if i==0 or h[0]>=seen_[i-1][2]]
+            if flat_ and len(flat_)<12:
+                yield turn(flat_)
+                for op in('||','&&','∨','∧'):
+                    g=[h for h in flat_ if L[h[1]]==op]
+                    if g and len(g)<len(flat_): yield turn(g)
+                for h in flat_[:6]: yield turn([h])
+            for k in range(max(0,ka),min(len(L),ib+2)):
+                if L[k]=='Iff.rfl': yield ts[:R[k]]+tk('(by '+PERM+')')+ts[R[k]+1:]
             # the same facts in another order: left to the automation
             for k in range(max(0,ka),min(len(L),ib+2)):
                 if L[k]=='Iff.rfl':

@@ -11,6 +11,7 @@ C=[("one more part in a pattern",(":= by\n  obtain ⟨R, there, less⟩ := f x\n
 ("a new hypothesis handed on",(":= fixed_same (only k out)",":= fixed_same hR (only k out)",M%"only k out","(only k out)","only k out",(),['hR'])),
 ("a missing field",(":= by\n  exact { a := h }",":= by\n  exact { a := h , tally := by first | assumption | rfl | omega | simp_all | exact? }","Fields missing: `tally`","{ a := h }","{ a := h }")),
 ("a projection",(":= by\n  exact step h",":= by\n  exact step h.1",M%"h","step h","h")),
+("the sides of an or",(":= by\n  have e : (p == 0 || k == V) = true := q\n  exact e",":= by\n  have e : (k == V || p == 0) = true := q\n  exact e",M%"e","exact e","e")),
 ("two parts of a pattern swapped",(":= by\n  obtain ⟨a, h1, h2, b⟩ := f\n  exact g h1",":= by\n  obtain ⟨a, h2, h1, b⟩ := f\n  exact g h1",M%"h1","g h1","h1")),
 ("swapped where bound and where used",(":= by\n  rintro ⟨a, h1, h2⟩\n  exact ⟨a, p h1, p h2⟩",":= by\n  rintro ⟨a, h2, h1⟩\n  exact ⟨a, p h2, p h1⟩",M%"h1","p h1","h1")),
 ("one more name in intro",(":= by\n  intro a b\n  exact f b",":= by\n  intro a b _\n  exact f b"," mismatch","f b","b"))]
