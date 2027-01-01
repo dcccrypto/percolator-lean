@@ -30,6 +30,7 @@
   "drains": 17.1,
   "dropped": 35.4,
   "edge-then-closed": 55,
+  "edge-then-closed-late-news": 42,
   "edge-then-marked": 50,
   "ending": 8.0,
   "expired": 39.4,
