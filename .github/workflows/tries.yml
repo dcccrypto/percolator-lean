@@ -37,7 +37,7 @@ jobs:
         env: { ROOTS: '${{ fromJson(needs.plan.outputs.p).roots }}' }
         run: |
           mkdir -p /tmp/out; export BED=$GITHUB_WORKSPACE/bed LEAN_NUM_THREADS=2 ELAN_TOOLCHAIN=leanprover/lean4:v4.36.0; cd /w/src
-          git checkout -q ${{ matrix.shard }}; export LEAN_PATH="$(lake env printenv LEAN_PATH)"
+          case ${{ matrix.shard }} in ten*) ;; *) git checkout -q ${{ matrix.shard }};; esac; export LEAN_PATH="$(lake env printenv LEAN_PATH)"
           python3 $GITHUB_WORKSPACE/bin/mendtree.py ${{ matrix.shard }} /tmp/out/${{ matrix.shard }}.jsonl
           git diff HEAD > /tmp/out/${{ matrix.shard }}.diff
       - uses: actions/upload-artifact@v4

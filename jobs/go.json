@@ -1,1 +1,1 @@
-{"kind":"mend","shards":[0,1,2,3,4,5,6,7,8],"from":"53190571420","dir":"m1","parts":"part-{base,Governance,Reward,Incentives}","budget":"60","secs":"30","n":5}
+{"kind":"replay","shards":["ten0","ten1","ten2","ten3","ten4","ten5","ten6","ten7","ten8","ten9"],"from":"53190571420","dir":"-","parts":"part-*","roots":"","budget":"60","secs":"30"}

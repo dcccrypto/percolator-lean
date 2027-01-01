@@ -1,0 +1,72 @@
+[
+ {
+  "file": "Percolator/BufferPools/Impl/Cancel.lean",
+  "swap": [
+   "check (← same (Receipt.q.owner receipt) (.account owner)) PErr.ownerMismatch",
+   "check ((← Receipt.q.pendingWithdrawShares receipt) != 0) IErr.withdrawNotRequested"
+  ]
+ },
+ {
+  "file": "Percolator/BufferPools/Impl/Request.lean",
+  "swap": [
+   "check (← same (.owner mkt) (Pool.q.percolatorProg pool)) IErr.progMismatch",
+   "check ((← Percolator.Rec.Market.q.marketId mkt) == (← Pool.q.marketId pool)) PErr.marketMismatch"
+  ]
+ },
+ {
+  "file": "Percolator/Core/Impl/CloseMarket.lean",
+  "swap": [
+   "check ((← Market.q.status mkt) == STATUS_RESOLVED) PErr.invalidStatus",
+   "check (← same (Market.q.rentTo mkt) (.account dest)) PErr.ownerMismatch"
+  ]
+ },
+ {
+  "file": "Percolator/Core/Impl/StartWindDown.lean",
+  "swap": [
+   "check ((← ixLen) == 1) Err.invalidInstructionData",
+   "check ((← Market.q.status mkt) == STATUS_ACTIVE) PErr.invalidStatus"
+  ]
+ },
+ {
+  "file": "Percolator/Governance/Impl/Vote.lean",
+  "swap": [
+   "Scalar.require (slot < v.endSlot) GErr.votingClosed",
+   "Scalar.require (v.amount > 0) GErr.insufficient"
+  ]
+ },
+ {
+  "file": "Percolator/Governance/Impl/Close.lean",
+  "replace": [
+   "passed == 0 || kind == VETO",
+   "kind == VETO || passed == 0"
+  ]
+ },
+ {
+  "file": "Percolator/Incentives/Impl/Veto.lean",
+  "swap": [
+   "check ((← GovProposal.q.passed prop) == 2) refused",
+   "check ((← GovProposal.q.actionKind prop) == 2) refused"
+  ]
+ },
+ {
+  "file": "Percolator/Incentives/Impl/Claim.lean",
+  "swap": [
+   "check ((← ReceiptCheckpoint.q.hasClaimed chk) == 0) refused",
+   "check ((← ReceiptCheckpoint.q.epochScore chk) != 0) refused"
+  ]
+ },
+ {
+  "file": "Percolator/Reward/Impl/ClaimQuote.lean",
+  "swap": [
+   "check ((← byte epoch Rec.Epoch.settledOff) == 1) RErr.epochNotEnded",
+   "check (← same (.field receipt Rec.Bid.cfgOff) (.account config)) RErr.epochMismatch"
+  ]
+ },
+ {
+  "file": "Percolator/Oracle/Impl/AdapterInit.lean",
+  "replace": [
+   "maxFeedAge >= 1 && maxFeedAge <= MAX_ORACLE_STALENESS",
+   "maxFeedAge <= MAX_ORACLE_STALENESS && maxFeedAge >= 1"
+  ]
+ }
+]

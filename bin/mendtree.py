@@ -24,7 +24,15 @@ def pool():
     return [[list(l),list(a),list(b),list(r)] for (l,a,b,r),n in sorted(t.items(),key=lambda x:(-m[(x[0][1],x[0][2])],-x[1],x[0]))[:400]]
 name=lambda t:(re.search(r'\b(?:theorem|lemma|def|abbrev|structure|instance|inductive|class)\s+([^\s:({\[]+)',t) or [None,None])[1]
 # ---- the files
-diff=[l.split('\t') for l in git('diff','--name-status','--no-renames',C+'^',C,'--','Percolator','*.lean').split('\n') if '\t' in l]
+SYN=None
+if C.startswith('ten'):
+    SYN=json.load(open(os.path.dirname(os.path.abspath(__file__))+'/ten.json'))[int(C[3:])];t_=open(SYN['file']).read()
+    if 'replace' in SYN: assert t_.count(SYN['replace'][0])==1;t2=t_.replace(*SYN['replace'])
+    else:
+        L_=t_.split('\n');a_,b_=SYN['swap'];i_=next(i for i in range(len(L_)) if L_[i].strip()==a_ and L_[i+1].strip()==b_);L_[i_],L_[i_+1]=L_[i_+1],L_[i_];t2='\n'.join(L_)
+    open(SYN['file'],'w').write(t2)
+    for h in hunks(t_,t2,40): learned[h]+=1
+diff=[] if SYN else [l.split('\t') for l in git('diff','--name-status','--no-renames',C+'^',C,'--','Percolator','*.lean').split('\n') if '\t' in l]
 isp=lambda f:'/Proofs/' in f
 for s,f in diff:
     if not isp(f) and s=='M':
@@ -42,7 +50,7 @@ M={mod(f):f for f in files};imp={m:[x for x in re.findall(r'^(?:public )?import 
 changed={mod(f) for s,f in diff if isp(f) and os.path.exists(f)}
 import functools
 @functools.lru_cache(None)
-def dirty(m): return m in changed or any(dirty(x) for x in imp[m])
+def dirty(m): return m in changed or (SYN is not None and M[m]==SYN['file']) or any(dirty(x) for x in imp[m])
 ROOT=os.environ.get('ROOTS','').split(',')
 todo={m for m in M if isp(M[m]) and dirty(m) and (ROOT==[''] or M[m].split('/')[1] in ROOT)}
 new_in_truth={f for s,f in diff if isp(f) and s=='A'}
@@ -102,6 +110,10 @@ def work(m):
         how,ts=M_.go(t);err=j['errs'][0]['m'][:160] if j['errs'] else 'cut'
         if how:
             x=''.join(ts);ask(x,600000,True);paid=False
+        elif SYN:
+            # nobody has repaired this one: what stands behind it is tried with its statement taken for granted
+            r=ask(t[:len(t.encode()[:j['val']].decode())]+':= sorry',600000,True);x=t;paid=True
+            if [e for e in r['errs'] if 'declaration uses' not in e['m']]: note(file=f,name=n,what='statement does not hold up',err=r['errs'][0]['m'][:200])
         else:
             # his own repair, with the new helpers that stand before it in his file
             T=commands(truth.get(f,src));k=next((i for i,(a,_) in enumerate(T) if a==n and n),None)
@@ -110,7 +122,7 @@ def work(m):
             inserted|={a for a,_ in T[:k]};x='\n\n'.join(pre+[T[k][1]]);r=ask(x,600000,True);paid=True
             if not r['ok']: note(file=f,name=n,what='his repair fails here',err=(r['errs'] or [{}])[0].get('m','')[:200])
         with lock: learned.update(hunks(t,x if not paid else tr.get(n,x)))
-        edits.append((j['from'],j['to'],x))
+        edits.append((j['from'],j['to'],x if not (SYN and paid) else t[:len(t.encode()[:j['val']].decode())]+':= sorry'))
         note(file=f,name=n,what='paid' if paid else 'mended',how=how,thm=thm,stmt=bool(thm and j['errs'] and j['errs'][0]['a']<j['val']),tries=M_.n,s=round(time.time()-t1,1),err=err,same_as_his=' '.join(x.split())==' '.join(tr.get(n,'').split()),text=x if not paid else None)
     rc=p.wait()
     for a,z,x in sorted(edits,reverse=True): b=b[:a]+x.encode()+b[z:]
