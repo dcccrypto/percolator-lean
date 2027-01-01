@@ -34,6 +34,14 @@ jobs:
         with: { path: .lake, key: "closedp-${{ github.run_id }}" }
       - name: No sorry, standard axioms only
         run: lake env lean scripts/AxiomAudit.lean
+      # The step above is only worth something if it can fail: with one axiom added to the root module it must.
+      - name: The audit refuses an added axiom
+        run: |
+          printf '\naxiom selfTestAxiom : False\ntheorem selfTestTheorem : False := selfTestAxiom\n' >> Percolator.lean
+          lake build Percolator 2>&1 | tail -5
+          r=0; lake env lean scripts/AxiomAudit.lean > /tmp/selftest.log 2>&1 || r=$?
+          tail -5 /tmp/selftest.log
+          [ "$r" != 0 ] && grep -q 'rests on selfTestAxiom' /tmp/selftest.log
       - if: always()
         env: { GH_TOKEN: "${{ github.token }}", RESULT: "${{ job.status }}" }
         run: |
