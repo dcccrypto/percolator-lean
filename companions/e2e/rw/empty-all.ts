@@ -131,7 +131,8 @@ section("locked", () => {
 // 8. fees that arrive after a staker has asked to leave. A request fixes the most that it pays only while the market runs or winds down (docs/buffer-exits.md):
 // in a resolved market everybody gets their shares' part. Every amount here is to the atom. "early", "late", "one stays": the market is resolved before anybody takes.
 // "running": both take before the market ends, and what came in after their requests stays for ever. "again": the same, but they cancel and ask again first.
-// "unpaid": resolved, and they take before Distribute: the fees that wait are not theirs yet
+// "unpaid": resolved, and they take before Distribute: the fees that wait are not theirs yet. The limit of a request is rounded down when it is made,
+// so in "again" the one who takes last gets an atom less than what is there for him
 /** the payouts and what is left, if the stakes of these shares leave in this order from `cash`, each at most its `most` */
 const leave = (cash: bigint, total: bigint, shares: bigint[], order: number[], most?: bigint[]) => { const pays: bigint[] = []; for (const i of order) { let p = (shares[i] * cash) / total; if (most && most[i] < p) p = most[i]; pays[i] = p; cash -= p; total -= shares[i]; } return { pays, left: cash }; };
 section("lastfees", () => {
@@ -150,7 +151,7 @@ section("lastfees", () => {
     if (how === "late" || how === "again") W.wait(1600);
     if (how === "running") W.wait(1600);
     for (const i of order) { if (how === "one stays" && i === 0) { act(0); W.wait(1600); } act(i); }
-    const status = c.M().status, want = leave(cash, total, sh, order, how === "running" ? sh.map((x) => (x * at) / total) : undefined), paid = [0, 1].map((i) => c.paid.get(`stake ${i}`) ?? 0n);
+    const status = c.M().status, want = leave(cash, total, sh, order, runs ? sh.map((x) => (x * (how === "again" ? cash : at)) / total) : undefined), paid = [0, 1].map((i) => c.paid.get(`stake ${i}`) ?? 0n);
     if (how === "unpaid") c.distribute(); if (runs) end(); c.drain(rng(9)); books(c, id);
     const left = c.left().get("market: buffer") ?? 0n, why = `fees ${usd(fees)}, buffer's part ${usd(part)}; stake 0 ${usd(paid[0])}, stake 1 ${usd(paid[1])}; ${usd(left)} stays`;
     ok(`${id}.each-stake-gets-exactly-this`, paid[0] === want.pays[0] && paid[1] === want.pays[1] && status === (runs ? 0 : 2) && cash === at + (how === "unpaid" ? 0n : part), `${why}; want ${want.pays.map(usd).join(" and ")}, cash ${usd(cash)}, status ${status}`);
