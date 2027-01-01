@@ -122,9 +122,7 @@ theorem crank_sets (d : Crank) (ok : d.ok) (deployed : Deployed d.core.key Perco
     (small : (d.c.acctOrEmpty d.market.key).data.size ≤ MAX_ACCOUNT_DATA_LEN.toNat) :
     ∃ o, d.Decides o ∧ (marketAt d.committed d.market.key).markPrice = o.mark ∧
       (marketAt d.committed d.market.key).lastOracleSlot = d.c.slot := by
-  obtain ⟨_, may, _⟩ : ∃ made : CpiCall, d.Allowed ∧ True := by
-    obtain ⟨_, made, _, may, _⟩ := EwmaCrankPromises.did d ok
-    exact ⟨made, may, trivial⟩
+  have may := ((EwmaCrankPromises.whoCan.2 d).1 ok).1
   obtain ⟨_, less, unique, _, _, _, same, _⟩ := may
   obtain ⟨apartMarket, _, _⟩ := EwmaCrankPromises.core_apart unique
   -- the run of the handler of this kind, with its linked programs
@@ -166,13 +164,12 @@ theorem crank_sets (d : Crank) (ok : d.ok) (deployed : Deployed d.core.key Perco
     rfl d.fits plain d.enough read computed rfl (by rw [program]; exact deployed.1)
   dsimp only at all
   rw [program] at all
-  have all : AcceptedAll d.cpi d.core.key (request o) d.asked d.pid
-      (List.ofFn fun _ : Fin 1 => (d.oracle.key, EwmaCrankPromises.words o)) d.c d.committed := all
   obtain ⟨c₁, c₀, after, wrote, held, clock, called, holds⟩ := all.ran deployed
   have untouched : c₁.acctOrEmpty d.market.key = d.c.acctOrEmpty d.market.key :=
     wrote.others _ (by
       intro h
-      simp only [List.ofFn_succ, List.ofFn_zero, List.map_cons, List.map_nil, List.mem_singleton] at h
+      simp only [List.ofFn_succ, List.ofFn_zero, List.map_cons, List.map_nil, List.mem_cons, List.not_mem_nil,
+        or_false] at h
       exact apartMarket h)
   -- what Core did with it
   obtain ⟨inner, linked, returns, signers, ix, post', policy, unlinked, data, -, bounds, run', accepted', rfl⟩ :=
@@ -186,7 +183,7 @@ theorem crank_sets (d : Crank) (ok : d.ok) (deployed : Deployed d.core.key Perco
   have done : p.committed = commitIx c₀ (metasOf d.asked) signers post' := by
     unfold Attempt.committed
     rw [p.result_of_run entry' accepted']
-  obtain ⟨_, -, now, effect, ⟨live, only, size⟩, -⟩ := Core.Audit.Cranks.price_written p okCore
+  obtain ⟨_, -, effect, ⟨live, only, size⟩, -⟩ := Core.Audit.Cranks.price_written p okCore
   have stays : (p.after.acctOrEmpty d.market.key).lamports ≠ 0 := fun none =>
     live ((congrArg (·.lamports) only).symm.trans none)
   have new : p.mkt.new = p.committed.acctOrEmpty d.market.key := p.after_survivor okCore stays
@@ -214,8 +211,8 @@ theorem crank_sets (d : Crank) (ok : d.ok) (deployed : Deployed d.core.key Perco
   refine ⟨o, decides, ?_, ?_⟩
   · rw [final, effect]
     exact priceIs
-  · rw [final, now]
-    exact congrArg Chain.slot (show { d.c with } = d.c from rfl) ▸ congrArg (·.clock.slot) clock
+  · rw [final, effect]
+    exact congrArg (·.1) clock
 
 /-! ### The oracle stays unless it is cranked -/
 
