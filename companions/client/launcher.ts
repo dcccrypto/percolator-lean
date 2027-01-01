@@ -159,7 +159,7 @@ export function distribute(lp: PublicKey, a: {
   cfg: PublicKey; record: PublicKey; percolator: PublicKey; dex: PublicKey; market: PublicKey; splitPda: PublicKey;
   mint: PublicKey; dexVault: PublicKey; protocolTok: PublicKey; creatorTok: PublicKey; tokenProgram: PublicKey; bufTok: PublicKey; bufPool: PublicKey;
   liquidity?: { cfg: PublicKey; portfolio?: PublicKey | null };
-  /** needed once a market of a config with `keepsAtEnd` is resolved: without it the program refuses (1139) rather than keep the stakers' part */
+  /** needed once a market of a config with `keepsAtEnd` is resolved and something would be kept: without it the program then refuses (1139) */
   keep?: boolean;
 }) {
   return new TransactionInstruction({

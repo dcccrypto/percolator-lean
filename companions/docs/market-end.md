@@ -14,8 +14,8 @@ the end (END.10). Ask for it only for a Core that takes no such payment: on a Co
 new. It cannot be changed later.
 
 Of such a config only a market that cannot be closed has something kept for it: one that names the Clock sysvar as `rentTo` (below, "The
-market stays"). A market that names somebody else, as one launched by a Launcher from before would, is paid as under a config that did not ask
-(END.21).
+market stays"). A market that names somebody else, as one launched by a Launcher from before would, is paid as under a config that did not ask: on a
+Core that takes no payment into the buffer then, that is a refusal (101) (END.21).
 
 **Before the first such config is used:** the site that sends `Leave` and `Distribute` with `[2, 1]` must be live, and so must whatever pays
 out markets by itself. Once the market has ended, a plain `[2]` is refused whenever something would be kept (1139).
@@ -67,6 +67,8 @@ out markets by itself. Once the market has ended, a plain `[2]` is refused whene
   signature stay with the others (a press during the wind-down or while the market runs pays the amount shown, and no part of what is kept).
   The site says so before the press. A stake that is used up in the buffer and is given up before the end gets nothing of what is kept later;
   the site says that before the press too.
+- A stake that is used up in the buffer leaves only whole: `Leave(0)` gives up all its shares, so what is kept later (the last winner claims, fees
+  that waited) goes to those who still have shares. Whoever waits gets more; whoever takes early is done.
 - A receipt that a program owns is not served. `OpeningStake` (on devnet) calls the pool itself: a creator's locked opening stake in a config
   that keeps takes no part of `kept`, and that part stays for the others. The site says so, with the amount, before the withdrawal. It would
   take a change of `OpeningStake` to call `Leave`.

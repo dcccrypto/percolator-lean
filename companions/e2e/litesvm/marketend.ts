@@ -5,7 +5,7 @@
  * who leaves by the pool alone (END.11), the split with a liquidity part (END.12), asking again after the end (END.13), one account that keeps
  * (END.14), gifts into a used-up buffer (END.15), random stakes, gifts, fees and orders (END.16), a market of a config that keeps is
  * never closed (END.17), who did not ask to keep (END.18), guards (END.19), the setup instruction (END.20), a market that can still be closed
- * (END.21) and leaving while nothing is kept (END.22).
+ * (END.21), leaving while nothing is kept (END.22) and the least that a leaver asks for (END.23).
  * PIN_CORE=1: CORE_DIR holds Core and InsuranceModule of Toly's tree without changes of ours, which take no payment into the buffer of a resolved market.
  */
 import { Keypair, PublicKey, TransactionInstruction } from "@solana/web3.js";
@@ -331,6 +331,15 @@ guard("END.22", () => {
   const n = a.shares(), want = (n * buffer(c)) / pool(c), had = W.balance(a.tok), waits = fees(c);
   W.must(leaveIx(c, a, n, { keptAt: Keypair.generate().publicKey }), [a.k]);
   check("END.22.with-nothing-kept-leave-pays-the-buffer-part", waits === 0n && kept(c) === 0n && W.balance(a.tok) - had === want && want > 0n && W.conserved(), usd(W.balance(a.tok) - had));
+});
+
+// ================================================================ END.23: the least that a leaver asks for is the pool's to keep
+guard("END.23", () => {
+  const c = start(), { W } = c, [a] = c.s; end(c); W.must(distribute(c)); ask(c, a);
+  const n = a.shares(), want = (n * buffer(c)) / pool(c);
+  W.refused("END.23.less-than-the-least-is-not-taken", [leaveIx(c, a, n, { least: want + 1n })], signers(a), 515);
+  const had = W.balance(a.tok); W.must(leaveIx(c, a, n, { least: want }), [a.k]);
+  check("END.23.the-least-itself-lands", W.balance(a.tok) - had >= want && a.shares() === 0n && W.conserved(), usd(W.balance(a.tok) - had));
 });
 
 finish(PIN ? "marketend (Toly's Core)" : "marketend");
