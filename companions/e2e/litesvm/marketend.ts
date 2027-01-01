@@ -266,6 +266,10 @@ guard("END.17", () => {
   { const { c, was } = closedUp(), { W, M } = c, [a] = c.s, n = a.shares(), total = pool(c), k = kept(c);
     W.set(M, was, W.core); W.setMarket(M, { marketId: W.of(M, "marketId") + 1n, status: 0n });
     const got = leave(c, a, 0n); check("END.17.used-again.blocks-nobody", got === (n * k) / total && got > 0n && a.shares() === 0n, usd(got)); }
+  // The same number in another dex: dexes count their own markets.
+  { const { c, was } = closedUp(), { W, M } = c, [a] = c.s, n = a.shares(), total = pool(c), k = kept(c);
+    const other = Buffer.from(was); Keypair.generate().publicKey.toBuffer().copy(other, MKT.dex.at); W.set(M, other, W.core); W.setMarket(M, { status: 0n });
+    const got = leave(c, a, 0n); check("END.17.used-again-in-another-dex.blocks-nobody", got === (n * k) / total && got > 0n && a.shares() === 0n, usd(got)); }
   // A pool account with the same fields at another address: its receipt would name any share of any total.
   { const { c } = closedUp(), { W, l } = c, [a] = c.s, fake = Keypair.generate().publicKey, forged = Keypair.generate().publicKey;
     W.set(fake, Buffer.from(W.data(l.pool)), W.insurance);
