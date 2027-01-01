@@ -31,7 +31,7 @@ The **engine** devnet runs, at commit `0a696c46`, is Toly's with about 65 lines 
 
 ## Check it yourself
 
-You need [elan](https://github.com/leanprover/elan) (the Lean toolchain manager), git, and a machine with plenty of memory: the larger steps want tens of gigabytes.
+You need [elan](https://github.com/leanprover/elan) (the Lean toolchain manager), and git. The two blocks below ran through on a GitHub runner with 16 GB of memory and 20 GB of swap, in under half an hour.
 
 Build the engine's Core and check its program proofs:
 
