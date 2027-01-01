@@ -156,31 +156,6 @@ index 05bbb4825..f4cd10fbd 100644
 -7. **Armed remnants remain reachable by paying out (#378 is closed only for Op 6):** A holder who queues about half the vault one full `withdrawDelaySlots` in advance can, in one transaction, queue dust on a second receipt, arm, pay the large request in full with Op 3, and redeposit the proceeds into a fresh receipt. Only the dust stays armed, so Op 8 returns `515` until the dust matures, and the holder keeps almost the whole stake. Measured in LiteSVM (delay 40, lockup 0): a request of 50% of the vault, `armedPendingShares = 1000` raw units afterwards, Op 8 shut with 40 slots left, 49% redeposited. Queueing the fresh receipt at once sets up the next round. A lockup longer than the delay extends the wait. No theorem rules this out and no liveness theorem bounds it.
 +7. **Armed remnants remain reachable by paying out (#378 is closed only for Op 6):** A holder who queues about half the vault one full `withdrawDelaySlots` in advance can, in one transaction, queue dust on a second receipt, arm, pay the large request in full with Op 3, and redeposit the proceeds into a fresh receipt. Only the dust stays armed, so Op 8 returns `515` until the dust matures, and the holder keeps almost the whole stake. Measured in LiteSVM (delay 40, lockup 0): a request of 50% of the vault, `armedPendingShares = 1000` raw units afterwards, Op 8 shut with 40 slots left, 49% redeposited. Queueing the fresh receipt at once sets up the next round. A lockup longer than the delay extends the wait. No theorem rules this out and no liveness theorem bounds it. Op 10 (`ReleaseEarlyRequest`) lets anyone release such dust at once, so it no longer holds Op 8. A remnant above a quarter of the shares left still does. Op 10 has no theorem of its own: its rows are in `svm-runner/src/matcher_vault_tests.rs`.
  8. **Token-2022 Extensions:** Universal forward liveness theorems (`WithdrawVaultSettles`, `SettleMaturedWithdrawSettles`) pin classic SPL Token (`splTokenProgId` via `defaultCpiHandler`). Token-2022 `TransferFee` and transfer hooks are tracked separately under `#250`.
-diff --git a/Percolator/Vault/Audit/Pause.lean b/Percolator/Vault/Audit/Pause.lean
-index d6c0bfc45..f679b1d17 100644
---- a/Percolator/Vault/Audit/Pause.lean
-+++ b/Percolator/Vault/Audit/Pause.lean
-@@ -130,8 +130,9 @@ def Units (portfolio : ByteArray) (market : UInt64) : UInt64 :=
-   if i < MAX_LEGS.toNat then (readPflLeg portfolio i).rawBasis else 0
- 
- /-- After a pause the AMM takes no new positions, whether it was told to stop or never quotes: every quote such an AMM
--    accepts, on any chain, reduces the vault's position, by at most its units. On a cut market (bit 2 of byte 34 of the
--    request, which Core sets) it quotes only a plain close (mode 1). That Core closes no more than the contracts held is
-+    accepts, on any chain, reduces the vault's position, by at most its units. On a cut market, and on one whose
-+    price is stale or that winds down (bits 2 and 1 of byte 34 of the request, which Core sets), it quotes only a plain
-+    close (mode 1). That Core closes no more than the contracts held is
-     read in Core's code, not proved. The AMM never changes the byte of `NeverQuotes` after it created the context. -/
- def ShutOnlyReduces : Prop :=
-   ∀ (c : Chain) (pid : Pubkey) (ms : List TxAccMeta) (sg : List Pubkey) (ix : ByteArray),
-@@ -141,7 +142,7 @@ def ShutOnlyReduces : Prop :=
-   Shut (c.acctOrEmpty context).data c.slot ∨ NeverQuotes c context →
-   Reduces portfolio (byteArrayReadU64 ix 40) (byteArrayRead ix 32) (byteArrayRead ix 33) ∧
-   readQuoteQty ((runOracleAmm c pid ms sg ix).acctOrEmpty context).data 0 ≤ Units portfolio (byteArrayReadU64 ix 40) ∧
--  (byteArrayRead ix 34 &&& 2 ≠ 0 → byteArrayRead ix 32 = 1)
-+  (byteArrayRead ix 34 &&& 3 ≠ 0 → byteArrayRead ix 32 = 1)
- 
- /-- Nothing else changes: in the vault only the word of the pause, and no other account except the AMM's context,
-     which the AMM is given to write. -/
 diff --git a/Percolator/Vault/Impl/Layout.lean b/Percolator/Vault/Impl/Layout.lean
 index 5a30db4e8..fbe87f16d 100644
 --- a/Percolator/Vault/Impl/Layout.lean
