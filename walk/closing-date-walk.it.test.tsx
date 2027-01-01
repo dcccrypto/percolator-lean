@@ -34,7 +34,8 @@ import { useMarketLimits } from "@/hooks/lean/addons/useMarketLimits";
 import { LiquidityWithdrawPanel } from "@/components/lean/addons/LiquidityWithdrawPanel";
 import { BufferBlock } from "@/components/lean/addons/BufferPanel";
 import { EnableTradingBox } from "@/components/lean/addons/MarketLimitsPanel";
-import { SeatTicket } from "@/components/lean/addons/SeatTicket";
+import { SeatMoney, SeatTicket } from "@/components/lean/addons/SeatTicket";
+import { statusOf } from "@/components/lean/app/shared";
 import { __forgetTypedForTest } from "@/hooks/lean/useTypedAmount";
 import { invalidateReads } from "@/lib/engine/poll";
 import { SDK, U, deliver, realWorld } from "../engine/addons/real-world";
@@ -116,16 +117,17 @@ it.skipIf(!ON)("a market with a closing date, from its launch to after the date"
       <BufferBlock ctx={c} wallet={creator.publicKey} market={market} balance={usdc(creator)} open />
     </>;
   };
-  const creatorPage = async (label: string) => { h.who = who(creator); h.balance = usdc(creator); const m = await item(creator); say(`${label} LIST: group=${marketGroup(m)} trading=${show_(m.trading)}`); await show(<Creator m={m} />); shows(label); };
+  const creatorPage = async (label: string) => { h.who = who(creator); h.balance = usdc(creator); const m = await item(creator); say(`${label} LIST: group=${marketGroup(m)} badge="${badge(m)}" trading=${show_(m.trading)}`); await show(<Creator m={m} />); shows(label); };
   const Trade = ({ it: m, me }: { it: Any; me: Keypair }) => {
     const d = useSeat(c, m, async () => {}) as Any, [buys, setBuys] = useState(true), lm = useMarketLimits(c, me.publicKey) as Any; deskRef = d; lmRef = lm;
-    return <>{closing ? <closing.ClosingNotice it={m} wallet busy={lm.busy !== null} onClose={lm.closeLeft} /> : null}<SeatTicket it={m} d={d} buys={buys} setBuys={setBuys} /></>;
+    return <>{closing ? <closing.ClosingNotice it={m} wallet busy={lm.busy !== null} onClose={lm.closeLeft} /> : null}<SeatTicket it={m} d={d} buys={buys} setBuys={setBuys} money={<SeatMoney d={d} it={m} />} /></>;
   };
   const tradePage = async (label: string, me: Keypair, seen?: Any) => {
     h.who = who(me); h.balance = usdc(me); const m = seen ?? (await item(me));
-    const lv = lockViews as Any, lock = lv.closingOf?.(m); say(`${label} LIST: group=${marketGroup(m)} blocked="${openBlockLine(m) ?? ""}" closing="${lock ? lv.closingLine(lock) : lv.closingOf ? "" : "(this build has no closing line)"}"`);
+    const lv = lockViews as Any, lock = lv.closingOf?.(m); say(`${label} LIST: group=${marketGroup(m)} badge="${badge(m)}" blocked="${openBlockLine(m) ?? ""}" closing="${lock ? lv.closingLine(lock) : lv.closingOf ? "" : "(this build has no closing line)"}"`);
     await show(<Trade it={{ ...m, bySeat: true }} me={me} />); shows(label); return m;
   };
+  const badge = (m: Any) => { const b = statusOf(m); return `${b.text}${m.trading && m.trading.stage !== "ready" ? ` (${stageLine(m.trading)})` : ""}`; };
   const errors = () => say(`page error: "${lmRef?.actionError ?? ""}" page status: "${lmRef?.status ?? ""}" ticket status: ${show_(deskRef?.status ?? null)}`);
   const seat = async (me: Keypair) => { invalidateReads(); const v = await readSeatView(c, pool, me.publicKey); return v ? { equity: v.account.equity, positions: v.account.positions.map((p: Any) => `${p.side} ${p.size}`) } : null; };
   const books = async (label: string) => say(`${label} CHAIN: alice=${show_(await seat(alice))} bob=${show_(await seat(bob))} wallets creator=${usdc(creator)} alice=${usdc(alice)} bob=${usdc(bob)} carol=${usdc(carol)} vault=${w.portfolio(x.keys.lpPortfolio).capital} market status=${w.market(market).status}`);
@@ -160,6 +162,8 @@ it.skipIf(!ON)("a market with a closing date, from its launch to after the date"
     // the price then moves in the first trader's favour, so that a close pays a gain out of the vault
     desk.price = (PRICE * 108n) / 100n; for (let i = 0; i < 200 && w.market(market).markPrice !== desk.price; i++) { w.warp(60n); post(); } say(`price is now ${desk.price}, mark ${w.market(market).markPrice}`); await books("2 after the move");
     await creatorPage("2 creator");
+    await tradePage("2b alice, a close before any notice (the control for the close after the date)", alice);
+    say("2b alice closes a quarter by their own Close"); await act(async () => { await deskRef.close(w.market(market).markPrice, 25); }); await settle(40); errors(); post(); await books("2b after");
   });
   await step("3 the creator gives notice on their page", async () => {
     await press("lpw-give-notice-"); shows("3 asked"); await press("lpw-notice-yes-"); errors();
@@ -222,6 +226,13 @@ it.skipIf(!ON)("a market with a closing date, from its launch to after the date"
     await ticketPress("11 carol on the empty market");
     await creatorPage("11 creator again"); const before = usdc(creator);
     if (await type("enable-lp-", "100")) { await press("enable-submit-"); errors(); shows("11 after the press on the box"); say(`11 the creator's wallet ${before} -> ${usdc(creator)}`); await books("11"); await creatorPage("11 creator with money back in"); await tradePage("11 carol, money back in the vault", carol); await ticketPress("11 carol orders there"); }
+  });
+  await step("12 the traders, closed, take their money", async () => {
+    for (const [name, k] of [["alice", alice], ["bob", bob]] as const) {
+      const before = usdc(k); await tradePage(`12 ${name}`, k);
+      if (btn("seat-money-open")) await press("seat-money-open");
+      await press("seat-withdraw"); await settle(40); errors(); shows(`12 ${name} after`); say(`12 ${name}: wallet ${before} -> ${usdc(k)}; seat ${show_(await seat(k))}`);
+    }
   });
   say(`\nsteps that did not finish: ${threw.length ? threw.join("; ") : "none"}`);
   expect(threw).toEqual([]);
