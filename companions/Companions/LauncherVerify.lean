@@ -879,7 +879,7 @@ theorem leave_pays_its_part {input : Ptr} {s t : SvmState} (h : handleLeave inpu
   try dsimp only at hr
   replace hr := SvmPeel.bind_loadU64_ok hr
   try dsimp only at hr
-  refine ⟨_, _, v, ?_⟩
+  refine ⟨s.readU64 (AccountView.dataPtr mrec + RecOff.kept), v.readU64 (AccountView.dataPtr pool + PoolOff.totalShares), v, ?_⟩
   rcases ite_run hr with ⟨z, hb⟩ | ⟨z, hb⟩
   · obtain ⟨⟨⟩, u, hc, ha⟩ := (bind_ok_iff _ _ _ _ _).mp hb
     exact ⟨u, rfl, hp, rfl, .inl ⟨by simpa using z, hc⟩, ha⟩
