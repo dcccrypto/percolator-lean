@@ -339,7 +339,9 @@ fail or stall by what he does in another market, and trouble in one market does 
 changes keys and closes the seat. A trading key can open and close, nothing else.
 **Money out.** With a position, what stays has to carry it at the pool's leverage of that moment, as an opening has to (1025; without the extra for a crowded side); without one everything can go. A position whose margin fell by losses alone
 can sit above that leverage until the line of op 22: then nothing can be taken out.
-**Close reduce-only.** Op 23 may have made a position smaller while an order is on its way; an order to sell that is not reduce-only would then open the other side.
+**Close reduce-only.** Op 23 may have made a position smaller while an order is on its way; an order to sell that is not reduce-only would then open the other side. The same holds for a buy. The program puts its own rules for openings on that part; the servers signed the order as a close, so what they ask of openings on their own side is not on it. The site marks every order that only closes.
+
+**The relay's line when it is full.** A server that has been taken over can delay honest orders by seconds while the line is full, and can make an honest opening wait until its order has ended.
 
 **Resting orders** (limit, stop loss, take profit): flag 4, a number of their own (from 2^63, 64 at a time, one bit each), any last slot, an optional trigger price
 (flag 8: at or above, else at or below). A changed key ends all orders from before, also when the same key comes back (a wish on chain ends the ordinary ones, not the resting ones). Op 20 ends any of the 64 or all. The program takes them now; the servers
