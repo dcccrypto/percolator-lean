@@ -24,7 +24,7 @@ modules have **zero `Percolator.Core` imports**, and every proof checks strictly
 | Program / Group | Binary (`--certify`) | Bytes | Audit Guide | `#128` DSL Status | Custody / Blast Radius |
 |---|---|---:|---|---|---|
 | **Core** | `percolator.so` | `136,128` | [`Core/AUDIT.md`](Percolator/Core/AUDIT.md) | **21 / 21 live ops** (`40/40` promises, `Audit/Impl = 0.76x`) | Core DEX, markets, portfolios, collateral vault |
-| **PercolatorVault** | `percolator_vault.so` | `74,480` | [`Vault/AUDIT.md`](Percolator/Vault/AUDIT.md) | Ops 3/5/6/7/8 on `Query`, guard stages of 0/1/2/4/9 on `Query` (`#253` delayed-exit closed) | Vault shares, fee account, PDA Core portfolio |
+| **PercolatorVault** | `percolator_vault.so` | `76,208` | [`Vault/AUDIT.md`](Percolator/Vault/AUDIT.md) | Ops 3/5/6/7/8/10 on `Query`, guard stages of 0/1/2/4/9 on `Query` (`#253` delayed-exit closed) | Vault shares, fee account, PDA Core portfolio |
 | **InsuranceModule** | `insurance_module.so` | `32,464` | [`Insurance/AUDIT.md`](Percolator/Insurance/AUDIT.md) | Ops 1, 4, 5 and 6 whole, as declared handlers; Op 3 whole on `Query`; Ops 0 and 2 guards, pricing and account-word commits on `Query` / `Scalar`, with create and Core CPIs by hand (`#272` open) | Pool/receipt state & bound market insurance/buffer |
 | **RewardModule** | `reward_module.so` | `38,136` | [`Reward/AUDIT.md`](Percolator/Reward/AUDIT.md) | Ops 0–4 account loading on `parseSlotsFlat`, guards/reads on `Query`/`Scalar`, and final stages on `VerifiedPostStage`/`VerifiedPostStageN 2` (incl. Op 4 close & dust sweep) | Auction epochs, bid receipts, quote pot, target escrow |
 | **GovernanceModule** | `governance_module.so` | `29,312` | [`Governance/AUDIT.md`](Percolator/Governance/AUDIT.md) | Ops 1, 2, 3, 5, 10 whole on `#128` DSL (`#255` closed); Ops 0, 4, 6–9 `Query`/`Scalar`/`Writes`/`parseSlotsFlat` stages (`#274` open); `Audit/Impl = 0.48x` | Realms, proposals, vote records, voting-token escrow |
@@ -33,7 +33,7 @@ modules have **zero `Percolator.Core` imports**, and every proof checks strictly
 | **EwmaOracle** | `ewma_oracle.so` | `27,536` | [`Oracles/AUDIT.md`](Percolator/Oracles/AUDIT.md) | Real `dispatch` + `Abi/` (`#262` closed, `3,066` thms) | Smoothing/terminal state & bound market updates (no cash) |
 | **Matcher** | `matcher.so` | `12,152` | [`Matchers/AUDIT.md`](Percolator/Matchers/AUDIT.md) | Real `dispatch` + `Abi/` | Zero custody; quotes only for delegated LP portfolio |
 | **LimitMatcher** | `limit_matcher.so` | `22,296` | [`Matchers/AUDIT.md`](Percolator/Matchers/AUDIT.md) | Ops 0/3/4 on `VerifiedHandlerEv`, Op 1 on `Query`/`DslPostStage`, Ops 2/5 final write on DSL | Zero custody; personal 8-slot orderbook for delegated LP |
-| **OracleAmmMatcher** | `oracle_amm_matcher.so` | `35,928` | [`Matchers/AUDIT.md`](Percolator/Matchers/AUDIT.md) | Real `dispatch` + `Abi/` | Zero custody; EV+ oracle AMM for delegated LP |
+| **OracleAmmMatcher** | `oracle_amm_matcher.so` | `36,008` | [`Matchers/AUDIT.md`](Percolator/Matchers/AUDIT.md) | Real `dispatch` + `Abi/` | Zero custody; EV+ oracle AMM for delegated LP |
 | **EvilMatcher** *(test)* | `evil_matcher.so` | `1,776` | [`TypedCertifiedEvilMatcher`](Percolator/Verify/TypedCertifiedEvilMatcher.lean) | Direct-ABI test fixture | Test fixture only — **do not deploy** |
 | **Noop** *(test)* | `noop.so` | — | `Examples.Noop` (`lean-svm`) | Test fixture | No custody or protocol state |
 
