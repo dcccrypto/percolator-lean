@@ -329,8 +329,33 @@ impl Vault {
 
     /// Op 10, sent by somebody else.
     fn release(&mut self, rec: Address) -> Result<u64, String> {
-        let ix = Instruction { program_id: self.pv, accounts: vec![AccountMeta::new(self.vault, false), AccountMeta::new(rec, false)], data: vec![10] };
-        self.w.send(&[ix], &[])
+        self.release_as(AccountMeta::new(self.vault, false), AccountMeta::new(rec, false))
+    }
+
+    fn release_as(&mut self, vault: AccountMeta, rec: AccountMeta) -> Result<u64, String> {
+        self.w.send(&[Instruction { program_id: self.pv, accounts: vec![vault, rec], data: vec![10] }], &[])
+    }
+
+    /// Op 10 on a changed copy of one account, which is put back afterwards.
+    fn release_with(&mut self, rec: Address, changed: Address, change: impl Fn(&mut Account)) -> Result<u64, String> {
+        let kept = [self.vault, rec].map(|a| (a, self.w.e.svm.get_account(&a).unwrap()));
+        let mut acc = self.w.e.svm.get_account(&changed).unwrap();
+        change(&mut acc);
+        self.w.e.svm.set_account(changed, acc).unwrap();
+        let r = self.release(rec);
+        for (a, acc) in kept { self.w.e.svm.set_account(a, acc).unwrap(); }
+        r
+    }
+
+    /// The AMM takes as much as it may.
+    fn fill(&mut self) {
+        self.crank(1);
+        let mut opened = 0;
+        for step in [USD, USD / 10, USD / 100] {
+            while self.trade(0, step).is_ok() { opened += step; self.crank(1); }
+        }
+        let (equity, im) = (self.w.value(self.pfl), read_u64(&self.w.e.svm, &self.pfl, PFL_TOTAL_IM_AT));
+        assert!(opened > 0 && im * 100 > equity * 9, "margin in use {im} of {equity}");
     }
 
     fn armed(&self) -> u64 { read_u64(&self.w.e.svm, &self.vault, PV_ARMED_PENDING_SHARES) }
@@ -445,14 +470,7 @@ fn a_quarter_of_what_is_left_is_the_limit() {
     v.settle(&alice).unwrap();
     v.reopen().unwrap();
     // The AMM opens as much as it may; Bob's request is paid when it is due, with that position open.
-    v.crank(1);
-    let mut opened = 0;
-    for step in [USD, USD / 10, USD / 100] {
-        while v.trade(0, step).is_ok() { opened += step; v.crank(1); }
-    }
-    let equity = v.w.value(v.pfl);
-    let im = read_u64(&v.w.e.svm, &v.pfl, PFL_TOTAL_IM_AT);
-    assert!(opened > 0 && im * 100 > equity * 9, "margin in use {im} of {equity}");
+    v.fill();
     for _ in 0..10 { v.crank(100); }
     v.settle(&bob).expect("paid while the position is open");
     assert_eq!(read_u64(&v.w.e.svm, &v.vault, PV_TOTAL_PENDING_SHARES), 0);
@@ -467,4 +485,91 @@ fn a_released_request_can_be_cancelled_by_its_owner() {
     v.w.e.svm.expire_blockhash();
     v.w.send(&[cancel], &[&bob.kp]).expect("Op 6");
     assert_eq!((v.armed(), read_u64(&v.w.e.svm, &v.vault, PV_TOTAL_PENDING_SHARES)), (shares, shares), "only Alice's request is left");
+}
+
+#[test]
+fn op_10_checks_both_accounts() {
+    let (mut v, _, _, bob) = stopped();
+    let (vault, rec, other) = (v.vault, bob.rec, v.w.amm_prog);
+    let says = |r: Result<u64, String>, want: &str, what: &str| {
+        let err = r.expect_err(what);
+        assert!(err.contains(&format!("InstructionError(0, {want})")), "{what}: {err}");
+    };
+    says(v.release_as(AccountMeta::new_readonly(vault, false), AccountMeta::new(rec, false)), "InvalidAccountData", "a read-only vault");
+    says(v.release_as(AccountMeta::new(vault, false), AccountMeta::new_readonly(rec, false)), "InvalidAccountData", "a read-only receipt");
+    says(v.release(vault), "Custom(109)", "the vault twice");
+    for (acc, name) in [(vault, "vault"), (rec, "receipt")] {
+        says(v.release_with(rec, acc, |a| a.owner = other), "IllegalOwner", &format!("{name}: another program's"));
+        says(v.release_with(rec, acc, |a| a.data.extend([0; 8])), "InvalidAccountData", &format!("{name}: size"));
+        says(v.release_with(rec, acc, |a| a.data[0] ^= 1), "Custom(100)", &format!("{name}: magic"));
+    }
+    v.release(rec).expect("the same accounts unchanged");
+}
+
+#[test]
+fn op_10_takes_a_request_until_the_slot_it_is_due() {
+    let (mut v, _, _, bob) = stopped();
+    let (now, lockup) = (v.w.e.slot, read_u64(&v.w.e.svm, &v.vault, PV_LOCKUP_SLOTS));
+    // The lockup ends at `lock`, the delay at `unlock`: Op 10 works until the later of the two.
+    let at = |lock: u64, unlock: u64| move |a: &mut Account| {
+        a.data[PVR_LAST_DEPOSIT_SLOT..][..8].copy_from_slice(&(lock - lockup).to_le_bytes());
+        a.data[PVR_WITHDRAW_UNLOCK_SLOT..][..8].copy_from_slice(&unlock.to_le_bytes());
+    };
+    v.release_with(bob.rec, bob.rec, at(now, now + 1)).expect("one slot of the delay is left");
+    v.release_with(bob.rec, bob.rec, at(now + 1, now)).expect("one slot of the lockup is left");
+    refused(v.release_with(bob.rec, bob.rec, at(now, now)), 515, "both are over");
+    let mut due = v.w.e.svm.get_account(&bob.rec).unwrap();
+    at(now, now)(&mut due);
+    v.w.e.svm.set_account(bob.rec, due).unwrap();
+    v.settle(&bob).expect("Op 9 pays it in that slot");
+}
+
+#[test]
+fn the_quarter_is_for_all_requests_outside_the_snapshot_together() {
+    let (mut v, alice) = Vault::new();
+    let lps = [499 * USD, 360 * USD, 280 * USD].map(|a| v.deposit(a, true));
+    for _ in 0..6 { v.crank(100); }
+    v.trade(0, 14 * USD).unwrap();
+    let asked = lps.each_ref().map(|l| read_u64(&v.w.e.svm, &l.rec, PVR_SHARES));
+    for (lp, n) in lps.iter().zip(asked) { v.request(lp, n); }
+    v.stop().unwrap();
+    v.trade(1, 19 * USD).unwrap();
+    assert_eq!(v.armed(), asked.iter().sum::<u64>());
+
+    // 280 of the 1,180 that are left: a quarter is 295. What Alice asks for after the stop counts too.
+    v.request(&alice, 20 * USD);
+    refused(v.release(lps[2].rec), 502, "280 and the 20 asked for after the stop");
+    let cancel = ix_cancel_withdraw_pv(v.pv, v.vault, alice.rec, alice.kp.pubkey());
+    v.w.send(&[cancel], &[&alice.kp]).unwrap();
+    v.release(lps[2].rec).expect("280 alone");
+
+    // 360 is less than a quarter of 1,540, but 280 are outside already.
+    refused(v.release(lps[1].rec), 502, "280 and 360");
+    refused(v.reopen(), 515, "the two large requests are unpaid");
+    assert!(v.trade(0, USD).is_err(), "the AMM stays closed for new positions");
+    for _ in 0..10 { v.crank(100); }
+    for lp in &lps { v.settle(lp).expect("paid when due"); }
+    assert_eq!((v.armed(), read_u64(&v.w.e.svm, &v.vault, PV_TOTAL_PENDING_SHARES)), (0, 0));
+    v.reopen().expect("Op 8");
+}
+
+#[test]
+fn a_quarter_in_two_requests_is_paid_with_the_amm_full() {
+    let (mut v, alice, shares, bob) = stopped_with(200 * USD, |all, alice| (all - alice) / 8);
+    let carol = v.deposit(200 * USD, true);
+    let quarter = (read_u64(&v.w.e.svm, &v.vault, PV_TOTAL_SHARES) - shares) / 4;
+    let bobs = v.armed() - shares;
+    v.request(&carol, quarter - bobs + 1);
+    refused(v.release(bob.rec), 502, "one share more");
+    let cancel = ix_cancel_withdraw_pv(v.pv, v.vault, carol.rec, carol.kp.pubkey());
+    v.w.send(&[cancel], &[&carol.kp]).unwrap();
+    v.request(&carol, quarter - bobs);
+    v.release(bob.rec).expect("exactly a quarter together");
+    v.trade(1, 5 * USD).unwrap();
+    v.settle(&alice).unwrap();
+    v.reopen().unwrap();
+    v.fill();
+    for _ in 0..10 { v.crank(100); }
+    for lp in [&bob, &carol] { v.settle(lp).expect("paid while the position is open"); }
+    assert_eq!(read_u64(&v.w.e.svm, &v.vault, PV_TOTAL_PENDING_SHARES), 0);
 }
