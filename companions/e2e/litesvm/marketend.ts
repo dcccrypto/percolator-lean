@@ -3,16 +3,17 @@
  * the buffer part and their part of it in one call (END.2 to END.4), the order of the steps (END.5, END.6), fees that become free late (END.7),
  * shares that are worth nothing in the buffer (END.8), strangers and wrong accounts (END.9), a config that did not ask to keep (END.10), somebody
  * who leaves by the pool alone (END.11), the split with a liquidity part (END.12), asking again after the end (END.13), one account that keeps
- * (END.14), gifts into a used-up buffer (END.15), random stakes, gifts, fees and orders (END.16), a market that was closed or whose key was used
- * again (END.17), who did not ask to keep (END.18), guards (END.19) and the setup instruction (END.20).
+ * (END.14), gifts into a used-up buffer (END.15), random stakes, gifts, fees and orders (END.16), a market of a config that keeps is
+ * never closed (END.17), who did not ask to keep (END.18), guards (END.19) and the setup instruction (END.20).
  * PIN_CORE=1: CORE_DIR holds Core and InsuranceModule of Toly's tree without changes of ours, which take no payment into the buffer of a resolved market.
  */
 import { Keypair, PublicKey, TransactionInstruction } from "@solana/web3.js";
 import { LauncherWorld, type Launch } from "./launcherworld.js";
-import { MKT, TOKEN, U, WINDDOWN, RESOLVED, check, finish, type Owner } from "./world.js";
+import { MKT, TOKEN, U, WINDDOWN, RESOLVED, check, finish, key, type Owner } from "./world.js";
 import * as LC from "../../client/launcher.js";
 import * as C from "../../core2/index.js";
 
+const CLOCK = new PublicKey("SysvarC1ock11111111111111111111111111111111");
 const PIN = process.env.PIN_CORE === "1", P = 100n * U, DEAD = 1_000n, PAY_FIRST = 1137, NOT_ENDED = 1138, NOT_ASKED = 1139;
 const usd = (x: bigint) => `$${(Number(x) / 1e6).toFixed(6)}`, part = (f: bigint, bps: bigint) => (f * bps) / 10_000n;
 const guard = (id: string, f: () => void) => { try { f(); } catch (e) { check(`${id}.runs-to-the-end`, false, String((e as Error).message).split("\n")[0]); } };
@@ -226,7 +227,7 @@ for (const when of PIN ? ["before"] : ["before", "after"]) for (const gift of [1
 
 // ================================================================ END.16: random stakes, fees, buffers and gifts, then everybody leaves
 guard("END.16", () => {
-  const FROM = Number(process.env.FROM ?? 1), TO = Number(process.env.TO ?? 40); let left = 0, forfeits = 0, closed = 0; const bad: string[] = [];
+  const FROM = Number(process.env.FROM ?? 1), TO = Number(process.env.TO ?? 40); let left = 0, forfeits = 0, tried = 0; const bad: string[] = [];
   for (let seed = FROM; seed <= TO; seed++) {
     let x = (seed * 2654435761) >>> 0; const rnd = (m: number) => { x ^= x << 13; x >>>= 0; x ^= x >>> 17; x ^= x << 5; x >>>= 0; return x % m; };
     const size = () => BigInt(1 + rnd(9)) * 10n ** BigInt(rnd(9));
@@ -238,47 +239,37 @@ guard("END.16", () => {
     if (rnd(2)) moreFees(size()); if (fees(c) > 0n) W.must(distribute(c));
     const order = c.s.map((s) => [rnd(1000), s] as const).sort((p, q) => p[0] - q[0]).map((p) => p[1]);
     for (const s of order) {
-      if (W.get(M) && rnd(4) === 0) { moreFees(BigInt(1 + rnd(30))); W.must(distribute(c)); }
-      const gone = () => W.get(M) === null;
-      if (!gone() && rnd(3) === 0 && buffer(c) === 0n && fees(c) === 0n && W.send(W.closeMarketIx(M, l.creator.publicKey)).ok) closed++;
-      const n = s.shares(), total = pool(c), k = kept(c), buf = gone() ? 0n : buffer(c), worth = (n * buf) / total, want = worth + (n * k) / total;
+      if (rnd(4) === 0) { moreFees(BigInt(1 + rnd(30))); W.must(distribute(c)); }
+      if (rnd(3) === 0 && buffer(c) === 0n && fees(c) === 0n) { tried++; if (W.send(W.closeMarketIx(M, l.creator.publicKey)).ok || W.send(W.closeMarketIx(M, CLOCK)).ok) bad.push(`seed ${seed}: the market was closed`); }
+      const n = s.shares(), total = pool(c), k = kept(c), buf = buffer(c), worth = (n * buf) / total, want = worth + (n * k) / total;
       if (worth > 0n) ask(c, s); // asked just before, so that the request's limit is what the shares are worth
       const had = W.balance(s.tok), r = W.send(leaveIx(c, s, worth === 0n ? 0n : n), [s.k]);
       if (!r.ok || W.balance(s.tok) - had !== want || s.shares() !== 0n || !covered(c)) { bad.push(`seed ${seed}: ${r.code}, got ${W.balance(s.tok) - had}, want ${want}, buffer ${buf}, kept ${k}`); break; }
       left++; if (worth === 0n) forfeits++;
     }
-    if (W.get(M) && !W.conserved()) bad.push(`seed ${seed}: money`);
+    if (!W.conserved()) bad.push(`seed ${seed}: money`);
   }
   check("END.16.everybody-leaves-with-their-two-parts", bad.length === 0, bad.slice(0, 4).join(" | "));
-  check("END.16.all-ways-were-taken", forfeits > 0 && left > forfeits && closed > 0, `${left} left, ${forfeits} by Forfeit, ${closed} markets closed`);
+  check("END.16.all-ways-were-taken", forfeits > 0 && left > forfeits && tried > 0, `${left} left, ${forfeits} by Forfeit, ${tried} times a close was refused`);
 });
 
-// ================================================================ END.17: the market account is gone
+// ================================================================ END.17: the market of a config that keeps is never closed
 guard("END.17", () => {
-  const closedUp = () => {
-    const c = usedUp(); end(c); c.W.must(distribute(c)); c.W.send(c.W.claimIx(c.M, c.long.pfl)); c.W.send(distribute(c)); const was = Buffer.from(c.W.data(c.M));
-    c.W.must(c.W.closeMarketIx(c.M, c.l.creator.publicKey)); return { c, was };
-  };
-  { const { c } = closedUp(), { W } = c, [a] = c.s, n = a.shares(), total = pool(c), k = kept(c);
-    W.refused("END.17.closed.no-shares-are-named", [leaveIx(c, a, n)], signers(a), 903);
-    const got = leave(c, a, 0n); check("END.17.closed.the-staker-still-leaves", got === (n * k) / total && got > 0n && a.shares() === 0n && covered(c), usd(got)); }
-  // The key can be used again: the account is a market once more, of another number, and running.
-  { const { c, was } = closedUp(), { W, M } = c, [a] = c.s, n = a.shares(), total = pool(c), k = kept(c);
-    W.set(M, was, W.core); W.setMarket(M, { marketId: W.of(M, "marketId") + 1n, status: 0n });
-    const got = leave(c, a, 0n); check("END.17.used-again.blocks-nobody", got === (n * k) / total && got > 0n && a.shares() === 0n, usd(got)); }
-  // The same number in another dex: dexes count their own markets.
-  { const { c, was } = closedUp(), { W, M } = c, [a] = c.s, n = a.shares(), total = pool(c), k = kept(c);
-    const other = Buffer.from(was); Keypair.generate().publicKey.toBuffer().copy(other, MKT.dex.at); W.set(M, other, W.core); W.setMarket(M, { status: 0n });
-    const got = leave(c, a, 0n); check("END.17.used-again-in-another-dex.blocks-nobody", got === (n * k) / total && got > 0n && a.shares() === 0n, usd(got)); }
-  // A pool account with the same fields at another address: its receipt would name any share of any total.
-  { const { c } = closedUp(), { W, l } = c, [a] = c.s, fake = Keypair.generate().publicKey, forged = Keypair.generate().publicKey;
-    W.set(fake, Buffer.from(W.data(l.pool)), W.insurance);
-    const rb = Buffer.from(W.data(a.receipt.publicKey)), at = rb.indexOf(l.pool.toBuffer());
-    if (at < 0) throw new Error("the receipt does not name its pool"); fake.toBuffer().copy(rb, at); W.set(forged, rb, W.insurance);
-    W.refused("END.17.closed.a-pool-at-another-address-is-not-taken", [leaveIx(c, a, 0n, { bufPool: fake, receipt: forged })], signers(a), 911); }
-  { const { c } = closedUp(), d = usedUp(), { W } = c, [a] = c.s;
-    W.set(d.l.pool, Buffer.from(d.W.data(d.l.pool)), W.insurance);
-    W.refused("END.17.closed.the-pool-of-another-market-is-not-taken", [leaveIx(c, a, 0n, { bufPool: d.l.pool })], signers(a), 911); }
+  // Everything is paid out and nobody holds a position: by the Core's rules this market can be closed, and only its `rentTo` holds it open.
+  const c = usedUp(), { W, M, l } = c, [a] = c.s; end(c); W.must(distribute(c)); W.send(W.claimIx(M, c.long.pfl)); W.send(distribute(c));
+  check("END.17.keeps.the-new-market-names-the-clock", key(W.data(M), MKT.rentTo).equals(CLOCK), key(W.data(M), MKT.rentTo).toBase58());
+  W.refused("END.17.keeps.nobody-closes-it-to-the-clock", [W.closeMarketIx(M, CLOCK)], [], null);
+  W.refused("END.17.keeps.nobody-closes-it-to-the-creator", [W.closeMarketIx(M, l.creator.publicKey)], [], null);
+  const was = Buffer.from(W.data(M)); W.patch(M, (y) => { l.creator.publicKey.toBuffer().copy(y, MKT.rentTo.at); });
+  const r = W.send(W.closeMarketIx(M, l.creator.publicKey)); check("END.17.keeps.nothing-else-holds-it-open", r.ok, `${r.code}`);
+  W.set(M, was, W.core);
+  const n = a.shares(), total = pool(c), k = kept(c), got = leave(c, a, 0n);
+  check("END.17.keeps.the-staker-leaves-when-they-like", got === (n * k) / total && got > 0n && a.shares() === 0n && covered(c), usd(got));
+});
+guard("END.17.does-not-keep", () => {
+  const c = start([], { setup: () => {} }), { W, M, l } = c; end(c); W.must(distribute(c));
+  const named = key(W.data(M), MKT.rentTo), r = W.send(W.closeMarketIx(M, l.creator.publicKey));
+  check("END.17.does-not-keep.closes-as-before", named.equals(l.creator.publicKey) && r.ok && W.get(M) === null, `${named.toBase58()}, ${r.code}`);
 });
 
 // ================================================================ END.18: whoever did not ask to keep is refused, not short-changed
@@ -300,8 +291,18 @@ guard("END.19", () => {
   W.refused("END.19.the-records-market", [leaveIx(c, a, a.shares(), { market: d.M })], signers(a), 903);
   const was = Buffer.from(W.data(M)); W.patch(M, (y) => { Keypair.generate().publicKey.toBuffer().copy(y, MKT.rewardRecipient.at); });
   W.refused("END.19.the-markets-fees-still-go-to-the-split-address", [leaveIx(c, a)], signers(a), 905);
+  W.set(M, was, W.core); W.setMarket(M, { marketId: W.of(M, "marketId") + 1n });
+  W.refused("END.19.the-records-number", [leaveIx(c, a)], signers(a), 903);
   W.set(M, was, W.core);
   check("END.19.and-with-all-right-it-lands", leave(c, a) > 0n && W.conserved());
+});
+guard("END.19.pool", () => {
+  // A pool account with the same fields at another address: its receipt would name any share of any total.
+  const c = usedUp(), { W, l } = c, [a] = c.s, fake = Keypair.generate().publicKey, forged = Keypair.generate().publicKey; end(c); W.must(distribute(c));
+  W.set(fake, Buffer.from(W.data(l.pool)), W.insurance);
+  const rb = Buffer.from(W.data(a.receipt.publicKey)), at = rb.indexOf(l.pool.toBuffer());
+  if (at < 0) throw new Error("the receipt does not name its pool"); fake.toBuffer().copy(rb, at); W.set(forged, rb, W.insurance);
+  W.refused("END.19.only-the-markets-buffer-pool", [leaveIx(c, a, 0n, { bufPool: fake, receipt: forged })], signers(a), 911);
 });
 
 // ================================================================ END.20: asking to keep

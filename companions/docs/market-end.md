@@ -29,9 +29,10 @@ out markets by itself. A plain `[2]` is refused once the market has ended (1139)
   `Forfeit`, the way out when the shares are worth nothing in the buffer (the pool refuses it otherwise, 516).
   Accounts: `cfg, record (W), core, dex, market (W), feeAddress, mint, vault (W), token, poolProgram, pool (W), receipt (W), owner (S),
   dest (W), keptAt (W)`. `dest` is a token account of the owner. Both parts arrive there.
-- **A market that is gone.** Anybody may close a resolved market that holds no money and no fees, and its key can be used again. `Leave`
-  then takes the pool by itself: the buffer pool of the record's market and number, at the one address that `LaunchMarket` named, with
-  `shares = 0` (there is no buffer left). The pool program's `Forfeit` counts nothing for a market that is gone.
+- **The market stays.** What is kept is paid by a receipt's shares, which only the pool program burns, and it reads the market at the
+  record's key. So `LaunchMarket` of such a config names the Clock sysvar as the market's `rentTo` (a config that does not keep names the
+  creator, as before). Core op 26 pays a closed market's rent to `rentTo`, and no instruction can write a sysvar: the market is never
+  closed, and its key makes no second market. Its rent, about 0.004 SOL, stays (END.17).
 
 ## The questions
 
@@ -61,6 +62,4 @@ out markets by itself. A plain `[2]` is refused once the market has ended (1139)
   that keeps takes no part of `kept`, and that part stays for the others. The site says so, with the amount, before the withdrawal. It would
   take a change of `OpeningStake` to call `Leave`.
 - The limit that a request fixed still counts in Toly's pool program after the end: ask again (the site's button).
-- Only the holder of the market's key can make an account there again. If, after a close, they make a market of the same number at that key
-  in another dex and put money in its buffer, the pool program reads that money as the pool's and keeps the shares of those who have not left:
-  their part stays kept. Nobody gets it.
+- The creator does not get the rent of such a market back, and neither does anybody else.
