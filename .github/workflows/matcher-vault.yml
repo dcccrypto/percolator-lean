@@ -4,7 +4,7 @@ on: { push: { branches: ['ci/matcher-vault-0101'] } }
 permissions: { contents: read, actions: read }
 env:
   # The run whose builds these jobs start from; empty: from nothing.
-  FROM_RUN: "53171299901"
+  FROM_RUN: "53212345026"
 concurrency: { group: matcher-vault-0101, cancel-in-progress: true }
 defaults: { run: { shell: bash } }
 jobs:
