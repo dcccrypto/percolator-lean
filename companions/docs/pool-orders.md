@@ -343,7 +343,7 @@ can sit above that leverage until the line of op 22: then nothing can be taken o
 
 **The relay's line when it is full.** A server that has been taken over can delay honest orders by seconds while the line is full, and can make an honest opening wait until its order has ended.
 
-**A server's clock that is set back.** The server goes on with the first price that is stamped by the clock as it is now, and measures anew how long a slot takes, so openings in a market with `landMs` wait some seconds. Waits that run at that moment last longer by as much as the clock went back.
+**A server's clock that is set back.** The server goes on with the first price that is stamped by the clock as it is now, and until its clock is where it was it takes no line with a later stamp. The keeper's feed runs by the same clock and asks for no new price until that has caught up, so beside it openings and closes wait that long all the same. With a feed that goes on at once, openings in a market with `landMs` wait some seconds more, for the server measures anew how long a slot takes; it does so after each step that is longer than the time since the last slot, so many small steps (500 ms every 3 s) hold up most of them. Waits that run at that moment last longer by as much as the clock went back.
 
 **Resting orders** (limit, stop loss, take profit): flag 4, a number of their own (from 2^63, 64 at a time, one bit each), any last slot, an optional trigger price
 (flag 8: at or above, else at or below). A changed key ends all orders from before, also when the same key comes back (a wish on chain ends the ordinary ones, not the resting ones). Op 20 ends any of the 64 or all. The program takes them now; the servers
