@@ -4,6 +4,8 @@ import { LauncherWorld, type Launch } from "./launcherworld.js";
 import { TOKEN, U, WINDDOWN, RESOLVED, type Owner } from "./world.js";
 import * as LC from "../../client/launcher.js";
 import * as C from "../../core2/index.js";
+import { MKT } from "./world.js";
+import { Keypair } from "@solana/web3.js";
 
 const PIN = process.env.PIN_CORE === "1", BASE = (process.env.OURS_DIR ?? "").includes("base-build"), P = 100n * U;
 const usd = (x: bigint) => `$${(Number(x) / 1e6).toFixed(6)}`;
@@ -42,7 +44,6 @@ function donate(W: LauncherWorld, M: PublicKey, n: bigint): string { const d = d
 const res = (r: { ok: boolean; code: unknown }) => (r.ok ? "LANDS" : `refused ${r.code}`);
 
 // A market that was closed, and whose account is a market again with the same number in another dex (its bytes are patched: the dex, the status, the buffer).
-const { MKT } = await import("./world.js"), { Keypair } = await import("@solana/web3.js");
 for (const [name, otherDex, units] of [["another dex, buffer 0", true, 0n], ["another dex, buffer 5 units", true, 5n], ["another dex, buffer $100", true, 100n * U], ["the next number in this dex, buffer $100", false, 100n * U]] as const) {
   try {
     const c = wiped([500n * U, 500n * U]), { W, M, l } = c, [a, b] = c.s; resolve(c); W.must(distribute(c)); W.send(W.claimIx(M, c.long.pfl)); W.send(distribute(c));
