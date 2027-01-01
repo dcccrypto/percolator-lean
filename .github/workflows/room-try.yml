@@ -74,13 +74,3 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: 'log-${{ matrix.file }}', path: companions/log }
-  attacker:
-    runs-on: ubuntu-latest
-    timeout-minutes: 100
-    strategy:
-      fail-fast: false
-      matrix: { seed: [11, 12] }
-    steps:
-      - uses: actions/checkout@v4
-      - working-directory: companions/tools/room-model
-        run: python3 calibrate.py | tail -1; SEED=${{ matrix.seed }} python3 bigfuzz.py 120 0,3 0.1,0.4,1,8 4

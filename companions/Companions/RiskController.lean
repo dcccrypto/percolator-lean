@@ -1654,7 +1654,7 @@ def gated (opening unc : UInt64) : Bool := opening != 0 || unc != 0
   let unc ← loadU64 sim Sim.unc
   let active := (← loadU8 mData MktOff.status) == STATUS_ACTIVE
   let wa ← wLive mData laL laM rcL' rcS'
-  let top ← lendTop cData mData n0 n0
+  let top := if (← hasBook cData mData) == 0 then n0 else n0 * LEND_TIMES
   SolanaM.require (wGateOk wb wa top active (unc > 0)) RErr.lpCapacity
   SolanaM.require (← lpCovers cData mData lpData mid laL laM rcL' rcS') RErr.lpLock
   log64 EVT_FILL wa n0 rcL' rcS'
