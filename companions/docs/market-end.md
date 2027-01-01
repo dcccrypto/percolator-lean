@@ -62,11 +62,11 @@ out markets by itself. Once the market has ended, a plain `[2]` is refused whene
 
 - A staker who leaves by the pool program alone (`Withdraw`, or `Forfeit` when the shares are worth nothing in the buffer) gets the buffer
   part and not their part of `kept`. That part then raises what the others get; if nobody is left, it stays in the account. The site uses
-  `Leave` once the market has ended, also while nothing is kept yet (END.23).
-- A withdrawal by the pool alone that was signed before the end and lands after it is such a case. The site adds one base unit for the
-  market's insurance (`DepositInsurance`) to each one that it signs for such a market. A resolved market takes no insurance, so the
-  transaction lands before the end or not at all (END.22). Somebody who builds the transaction themselves has no such guard. A stake that is
-  used up in the buffer and is given up before the end gets nothing of what is kept later; the site says that before the press.
+  `Leave` once the market has ended, also while nothing is kept yet (END.22).
+- A withdrawal by the pool alone that is signed before the end and lands after it is such a case: fees that were still on their way at the
+  signature stay with the others (a press during the wind-down or while the market runs pays the amount shown, and no part of what is kept).
+  The site says so before the press. A stake that is used up in the buffer and is given up before the end gets nothing of what is kept later;
+  the site says that before the press too.
 - A receipt that a program owns is not served. `OpeningStake` (on devnet) calls the pool itself: a creator's locked opening stake in a config
   that keeps takes no part of `kept`, and that part stays for the others. The site says so, with the amount, before the withdrawal. It would
   take a change of `OpeningStake` to call `Leave`.
