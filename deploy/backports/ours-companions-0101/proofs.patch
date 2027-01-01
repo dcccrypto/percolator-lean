@@ -158,6 +158,132 @@ index d6c0bfc45..f679b1d17 100644
  
  /-- Nothing else changes: in the vault only the word of the pause, and no other account except the AMM's context,
      which the AMM is given to write. -/
+diff --git a/Percolator/Verify/Promise6ProgCompanionCpi.lean b/Percolator/Verify/Promise6ProgCompanionCpi.lean
+index 596de5f83..82f016ccd 100644
+--- a/Percolator/Verify/Promise6ProgCompanionCpi.lean
++++ b/Percolator/Verify/Promise6ProgCompanionCpi.lean
+@@ -100,7 +100,7 @@ theorem insurance_nonCpi_coreRely {w : TypedWorld} {pid : Pubkey} {c : Chain}
+       Bool.false_eq_true, ↓reduceIte, SolanaM.fail] at h3
+     cases h3
+ 
+-/-- `PercolatorVault.dispatch` satisfies `CoreRely` on Ops 5, 6, empty `ix`, and invalid ops (`≥ 10`). -/
++/-- `PercolatorVault.dispatch` satisfies `CoreRely` on Ops 5, 6, 10, empty `ix`, and invalid ops (`≥ 11`). -/
+ theorem vault_nonCpi_coreRely {w : TypedWorld} {pid : Pubkey} {c : Chain}
+     {ms : List TxAccMeta} {sg : List Pubkey} {ix : ByteArray} {hCpi : VerifyCpiHandler}
+     (hNe : pid ≠ w.progId) (hSys : pid ≠ Pubkey.zero) (hSpl : pid ≠ splTokenProgId)
+@@ -131,14 +131,26 @@ theorem vault_nonCpi_coreRely {w : TypedWorld} {pid : Pubkey} {c : Chain}
+       show ((6 : UInt8) == 4) = false from rfl, show ((6 : UInt8) == 5) = false from rfl,
+       beq_self_eq_true, Bool.false_eq_true, ↓reduceIte] at h3
+     exact ⟨hPos, _, h3, vault_op6_coreRely hNe hSys hSpl hB live⟩
+-  · have hGe : 10 ≤ op.toNat := hOpEq ▸ hGe10
+-    have hNeK : ∀ k : UInt8, k.toNat < 10 → (op == k) = false := fun k hk =>
++  · by_cases h10 : op = 10
++    · subst h10
++      simp only [show ((10 : UInt8) == 0) = false from rfl, show ((10 : UInt8) == 1) = false from rfl,
++        show ((10 : UInt8) == 2) = false from rfl, show ((10 : UInt8) == 3) = false from rfl,
++        show ((10 : UInt8) == 4) = false from rfl, show ((10 : UInt8) == 5) = false from rfl,
++        show ((10 : UInt8) == 6) = false from rfl, show ((10 : UInt8) == 7) = false from rfl,
++        show ((10 : UInt8) == 8) = false from rfl, show ((10 : UInt8) == 9) = false from rfl,
++        beq_self_eq_true, Bool.false_eq_true, ↓reduceIte] at h3
++      exact ⟨hPos, _, h3, vault_op10_coreRely hNe hSys hSpl hB live⟩
++    have hGe : 11 ≤ op.toNat := by
++      have hGe : 10 ≤ op.toNat := hOpEq ▸ hGe10
++      have : op.toNat ≠ 10 := fun e => h10 (UInt8.toNat_inj.mp e)
++      omega
++    have hNeK : ∀ k : UInt8, k.toNat < 11 → (op == k) = false := fun k hk =>
+       beq_false_of_ne fun e => by
+         subst e
+         omega
+     simp only [hNeK 0 (by decide), hNeK 1 (by decide), hNeK 2 (by decide), hNeK 3 (by decide),
+       hNeK 4 (by decide), hNeK 5 (by decide), hNeK 6 (by decide), hNeK 7 (by decide),
+-      hNeK 8 (by decide), hNeK 9 (by decide), Bool.false_eq_true, ↓reduceIte, SolanaM.fail] at h3
++      hNeK 8 (by decide), hNeK 9 (by decide), hNeK 10 (by decide), Bool.false_eq_true, ↓reduceIte, SolanaM.fail] at h3
+     cases h3
+ 
+ /-- `RewardModule.dispatch` satisfies `CoreRely` on Op 0 (`InitReward`), empty `ix`, and invalid ops (`≥ 5`). -/
+diff --git a/Percolator/Verify/Promise6ProgCompanionSteps.lean b/Percolator/Verify/Promise6ProgCompanionSteps.lean
+index da4981b17..b7baf536d 100644
+--- a/Percolator/Verify/Promise6ProgCompanionSteps.lean
++++ b/Percolator/Verify/Promise6ProgCompanionSteps.lean
+@@ -247,6 +247,62 @@ theorem vault_op6_coreRely {w : TypedWorld} {pid : Pubkey} {c : Chain} {ms : Lis
+     (hB : AgaveTxBounds c ms sg ix) (live : ExistingFunded c ms) :
+     CoreRely w c (executeChainTxnWithCpi c pid Percolator.PercolatorVault.handleCancelWithdrawVault ms sg ix hCpi) :=
+   coreRely_of_foot vault_op6_foot (by decide) hNe hSys hSpl hB live
++
++/-! ## 5b. `PercolatorVault` Op 10 (`handleReleaseEarlyRequest`) -/
++theorem vault_op10_foot : HandlerFoot 64 Percolator.PercolatorVault.handleReleaseEarlyRequest := by
++  intro input accs ixLen s t hv hr h
++  unfold Percolator.PercolatorVault.handleReleaseEarlyRequest LeanSVM.Verify.Query.Update2.run
++    Percolator.PercolatorVault.releaseAction at h
++  obtain ⟨⟨vault, receipt, ix, progId⟩, s2, hParse, hBody0⟩ := (bind_ok_iff ..).mp h
++  have ⟨hS2, h2, e0, e1, eIx, ePid, nd0, nd1⟩ := hv.parseStrict2_ok hParse
++  subst e0 e1 eIx ePid
++  rw [hS2] at hBody0
++  obtain ⟨_, s3, hLen, hBody1⟩ := (bind_ok_iff ..).mp hBody0
++  have hS3 : s3 = s := PureM.require _ _ s _ s3 hLen
++  rw [hS3] at hBody1
++  obtain ⟨a, s4, hRead, hBody2⟩ := (bind_ok_iff ..).mp hBody1
++  have hReadProps : s4 = s ∧
++      readPubkey s (AccountView.ownerPtr (accPtr input accs 0)) = readPubkey s (afterAccsPtr input accs + 8 + ixLen) ∧
++      s.readU64 (accPtr input accs 0 + ABI.accDataLenOffset) = Percolator.PercolatorVault.PvOff.size ∧
++      readPubkey s (AccountView.ownerPtr (accPtr input accs 1)) = readPubkey s (afterAccsPtr input accs + 8 + ixLen) ∧
++      s.readU64 (accPtr input accs 1 + ABI.accDataLenOffset) = Percolator.PercolatorVault.PvRecOff.size := by
++    dsimp only at hRead
++    unfold Percolator.PercolatorVault.releaseQuery at hRead
++    simp only [query_run_bind, query_run_pure, LeanSVM.Verify.Query.check, LeanSVM.Verify.Query.writable,
++      LeanSVM.Verify.Query.same, LeanSVM.Verify.Query.size,
++      LeanSVM.Verify.Query.tag, LeanSVM.Verify.Query.word, LeanSVM.Verify.Query.specialize,
++      Percolator.PercolatorVault.checkPvVault] at hRead
++    svm_symexec hRead
++    exact ⟨hpost, by assumption, by assumption, by assumption, by assumption⟩
++  obtain ⟨rfl, hOwn0, hSz0, hOwn1, hSz1⟩ := hReadProps
++  refine own2_of_act (j1 := 0) (j2 := 1) (k := 40)
++    (sz1 := Percolator.PercolatorVault.PvOff.size.toNat)
++    (sz2 := Percolator.PercolatorVault.PvRecOff.size.toNat)
++    (by omega) nd0 hOwn0 (hSz0 ▸ Nat.le_refl _)
++    (by omega) nd1 hOwn1 (hSz1 ▸ Nat.le_refl _) (by omega) hBody2 ?_
++  dsimp only
++  refine (ActFrame.bind (k₁ := 40) (k₂ := 0) pvClockSlot_act fun slot =>
++    ActFrame.bind (k₁ := 0) (k₂ := 0) scalar_act fun b =>
++      writes_emit_act (writes_emit_act event_emit_act fun f hf x hx => ?_) fun f hf x hx => ?_).start
++      (k₂ := 40) (by decide)
++  · simp only [LeanSVM.Writes.put, LeanSVM.Writes.nil, List.mem_cons, List.not_mem_nil, or_false] at hf
++    subst hf
++    exact Or.inr (off_rec (by
++      simp only
++      decide) hx)
++  · simp only [LeanSVM.Writes.put, LeanSVM.Writes.nil, List.mem_cons, List.not_mem_nil, or_false] at hf
++    subst hf
++    exact Or.inl (off_rec (by
++      simp only
++      decide) hx)
++
++/-- `PercolatorVault` Op 10 (`ReleaseEarlyRequest`) satisfies `CoreRely` unconditionally. -/
++theorem vault_op10_coreRely {w : TypedWorld} {pid : Pubkey} {c : Chain} {ms : List TxAccMeta}
++    {sg : List Pubkey} {ix : ByteArray} {hCpi : VerifyCpiHandler}
++    (hNe : pid ≠ w.progId) (hSys : pid ≠ Pubkey.zero) (hSpl : pid ≠ splTokenProgId)
++    (hB : AgaveTxBounds c ms sg ix) (live : ExistingFunded c ms) :
++    CoreRely w c (executeChainTxnWithCpi c pid Percolator.PercolatorVault.handleReleaseEarlyRequest ms sg ix hCpi) :=
++  coreRely_of_foot vault_op10_foot (by decide) hNe hSys hSpl hB live
+ theorem reward_op0_foot : HandlerFoot 256 Percolator.RewardModule.handleInitReward := by
+   intro input accs ixLen s t hv hr h
+   rw [Percolator.RewardModule.handleInitReward_eq] at h
+diff --git a/Percolator/Verify/PromiseCertifiedForward.lean b/Percolator/Verify/PromiseCertifiedForward.lean
+index 620717343..8b312b61f 100644
+--- a/Percolator/Verify/PromiseCertifiedForward.lean
++++ b/Percolator/Verify/PromiseCertifiedForward.lean
+@@ -94,9 +94,9 @@ theorem routes_dispatch_ok {t : CertifiedTarget} {input : Ptr} {s post : SvmStat
+     (hR : Routes t input s h) (hRun : h input s = .ok () post) : dispatchOf t input s = .ok () post :=
+   dispatch_iff_routes.mpr ⟨h, hR, hRun⟩
+ 
+-/-- The 60 companion opcode rows plus Core's 21 cover all successful byte-routed dispatches. -/
++/-- The 61 companion opcode rows plus Core's 21 cover all successful byte-routed dispatches. -/
+ theorem table_row_count :
+-    (CertifiedTarget.all.map fun t => (table t).length) = [0, 10, 7, 5, 11, 9, 2, 4, 3, 3, 6, 0] := rfl
++    (CertifiedTarget.all.map fun t => (table t).length) = [0, 11, 7, 5, 11, 9, 2, 4, 3, 3, 6, 0] := rfl
+ 
+ /-! ## 2. Handler success implies the certified ELF halts with the same post-state -/
+ 
 diff --git a/Percolator/Verify/TypedCertifiedIndex.lean b/Percolator/Verify/TypedCertifiedIndex.lean
 index 4d66c6c60..3e39972a7 100644
 --- a/Percolator/Verify/TypedCertifiedIndex.lean
