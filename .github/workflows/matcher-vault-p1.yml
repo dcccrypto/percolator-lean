@@ -1,13 +1,13 @@
-# Only on ci/matcher-vault-p1-0101: part p1 of matcher-vault-proofs again, from its kept build, with every warning printed.
+# Only on ci/matcher-vault-p1-0101: the proof that reads the new instruction, from the kept build of p1, with every warning printed.
 name: matcher-vault-p1
 on: { push: { branches: ['ci/matcher-vault-p1-0101'] } }
 permissions: { contents: read, actions: read }
 concurrency: { group: matcher-vault-p1-0101, cancel-in-progress: true }
 defaults: { run: { shell: bash } }
 jobs:
-  p1:
+  steps:
     runs-on: ubuntu-latest
-    timeout-minutes: 355
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
         with: { persist-credentials: false }
@@ -17,16 +17,8 @@ jobs:
       - name: The kept build of p1
         env: { GH_TOKEN: "${{ github.token }}" }
         run: |
-          mkdir -p .lake; gh run download 53171304386 -R "$GITHUB_REPOSITORY" -n lake-p1 -D /tmp/prev
+          mkdir -p .lake; gh run download 53209907191 -R "$GITHUB_REPOSITORY" -n lake-p1 -D /tmp/prev
           tar -C .lake -I zstd -xf /tmp/prev/lake.tar.zst; rm -r /tmp/prev
-      - name: p1
-        timeout-minutes: 325
-        run: |
-          r=0; lake build --wfail $(cat .github/proof-groups/p1.txt) > /tmp/p.log 2>&1 || r=$?
-          { grep -nE 'error:|warning:|declaration uses|sorryAx' -A30 /tmp/p.log || true; } | head -500
-          echo "warnings: $(grep -c 'warning:' /tmp/p.log || true)"; tail -5 /tmp/p.log; exit $r
-      - if: always()
-        run: tar -C .lake -I 'zstd -3 -T0' -cf /tmp/lake.tar.zst . && ls -l /tmp/lake.tar.zst
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with: { name: lake-p1, path: /tmp/lake.tar.zst, retention-days: 3, compression-level: 0 }
+      - run: |
+          r=0; lake build --wfail Percolator.Verify.Promise6ProgCompanionSteps Percolator.Vault.Audit.Pause > /tmp/p.log 2>&1 || r=$?
+          { grep -nE 'error:|warning:' -A40 /tmp/p.log || true; } | head -400; tail -5 /tmp/p.log; exit $r
