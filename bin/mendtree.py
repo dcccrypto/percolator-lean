@@ -95,8 +95,8 @@ def work(m):
     if r.returncode==0: note(file=f,what='holds',s=round(time.time()-t0,1));return
     src=open(f).read();b=src.encode();tr=dict((n,x) for n,x in commands(truth.get(f,src)) if n);old={n for n,_ in commands(src)};inserted=set()
     p=subprocess.Popen(['lean','--run',BED+'/Mend.lean',f,m],stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True,bufsize=1)
-    def ask(t,ms,take=False):
-        p.stdin.write(json.dumps(dict(text=t,ms=int(ms),take=take))+'\n');p.stdin.flush()
+    def ask(t,ms,take=False,lint=False):
+        p.stdin.write(json.dumps(dict(text=t,ms=int(ms),take=take,lint=lint))+'\n');p.stdin.flush()
         l=p.stdout.readline()
         if not l: raise EOFError(p.stderr.read()[-300:])
         return json.loads(l)
@@ -135,7 +135,7 @@ def work(m):
     rc=p.wait()
     for a,z,x in sorted(edits,reverse=True): b=b[:a]+x.encode()+b[z:]
     open(f,'wb').write(b);r=compile_(m)
-    note(file=f,what='compiles' if r.returncode==0 else 'FAILS',rc=rc,err=r.stdout[:400] if r.returncode else '',s=round(time.time()-t0,1))
+    note(file=f,what='compiles' if r.returncode==0 else 'FAILS',rc=rc,warn=[l[:200] for l in r.stdout.split('\n') if ': warning' in l and 'declaration uses' not in l][:5],err=r.stdout[:400] if r.returncode else '',s=round(time.time()-t0,1))
 need=set()
 def up(m):
     for x in imp[m]:

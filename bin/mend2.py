@@ -351,6 +351,43 @@ class Mender:
             for x in LEAF: yield tk(t[:ls+len(ind)]+x+t[le:])
             yield tk(t[:ls]+t[le+1:])
     def go(s,old):
+        how,ts=s.found(old)
+        if how and how!='passes': ts=[s.polish(''.join(ts))]
+        return how,ts
+    def polish(s,t):
+        """`first | a | b` becomes the alternative that closes it, and what the linter says is cleaned"""
+        i=0
+        while True:
+            T=tk(t);R=real(T);L=[T[k] for k in R]
+            h=[k for k in range(len(L)-1) if L[k]=='by' and L[k+1]=='first'][i:]
+            if not h or s.n>6000: break
+            k=h[0];par=k and L[k-1]=='(';e=match(L,k-1) if par else None
+            if e is None:
+                d=0;e=k+2
+                while e<len(L) and not(d==0 and (L[e] in(',','}','⟩',')') or '\n' in ''.join(T[R[e-1]:R[e]]))): d+=(L[e] in OPEN)-(L[e] in OPEN.values());e+=1
+            alts=[];d=0;cur=None
+            for q in range(k+2,e):
+                if L[q]=='|' and d==0: cur=[];alts.append(cur);continue
+                d+=(L[q] in OPEN)-(L[q] in OPEN.values())
+                if cur is not None: cur.append(q)
+            a,z=(R[k-1],R[e]+1) if par else (R[k],R[e-1]+1);hit=False
+            for c in alts:
+                if not c: continue
+                b=''.join(T[R[c[0]]:R[c[-1]]+1]);w=b if b=='rfl' else b[6:] if b.startswith('exact ') and ' ' not in b[6:] else '('+b[6:]+')' if b.startswith('exact ') else '(by '+b+')' if par else 'by '+b
+                x=''.join(T[:a])+w+''.join(T[z:]);s.n+=1
+                if s.ask(x,30000)['ok']: t=x;hit=True;break
+            if not hit: i+=1
+        for _ in range(8):
+            r=s.ask(t,60000,lint=True);s.warns=[w['m'] for w in r.get('warns',[])]
+            for w in r.get('warns',[]):
+                b=t.encode();u=b[w['a']:w['b']].decode(errors='ignore');x=None
+                if 'unused variable' in w['m'] and re.match(r"^[\w']+$",u): x=(b[:w['a']]+b'_'+b[w['b']:]).decode()
+                elif 'simp argument is unused' in w['m']:
+                    l,z=b[:w['a']].decode(),b[w['b']:].decode();x=l+re.sub(r'^\s*,\s*','',z) if re.match(r'\s*,',z) else re.sub(r',\s*$','',l)+z
+                if x and s.ask(x,60000)['ok']: t=x;break
+            else: break
+        return t
+    def found(s,old):
         how,ts=s.find(old)
         if how and how!='passes' and 'exact?' in ''.join(ts):
             # `exact?` is a search, not a proof: put in what it found. Where that does not hold, this is no mend.
@@ -413,7 +450,7 @@ def main():
     if not J: return
     open(todo,'w').write(''.join(json.dumps(dict(line=l,cands=[dict(id='ask',text='')]))+'\n' for l in sorted(J)))
     p=subprocess.Popen(['lean','--run',bed+'/Replay.lean',f,todo,out+'.x','30'],stdin=subprocess.PIPE,stdout=subprocess.PIPE,text=True,bufsize=1)
-    def ask(t,ms):
+    def ask(t,ms,lint=False):
         p.stdin.write(json.dumps(dict(text=t,ms=ms))+'\n');p.stdin.flush();l=p.stdout.readline()
         if not l: raise EOFError
         return json.loads(l)

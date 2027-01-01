@@ -18,9 +18,10 @@ structure Tried where
   ms : Nat
   errs : Array (Nat × Nat × String)
   hints : Array String := #[]
+  warns : Array (Nat × Nat × String) := #[]
 
 /-- Every command of `text`, one after the other. -/
-partial def try_ (st0 : Command.State) (text : String) (ms : Nat) : IO Tried := do
+partial def try_ (st0 : Command.State) (text : String) (ms : Nat) (lint := false) : IO Tried := do
   let ictx := Parser.mkInputContext text "<cand>"
   let tk ← IO.CancelToken.new
   let done ← IO.mkRef false
@@ -29,7 +30,7 @@ partial def try_ (st0 : Command.State) (text : String) (ms : Nat) : IO Tried := 
     while !(← done.get) do
       if (← IO.monoMsNow) - t0 > ms then tk.set; break
       IO.sleep 20
-  let mut st := { st0 with messages := {}, infoState := { enabled := false } }
+  let mut st := { st0 with messages := {}, infoState := { enabled := lint } }
   let mut ps : Parser.ModuleParserState := {}
   let mut parse := false; let mut thrown := false
   let mut errs : Array (Nat × Nat × String) := #[]
@@ -56,16 +57,22 @@ partial def try_ (st0 : Command.State) (text : String) (ms : Nat) : IO Tried := 
     if m.severity == .error || (s.splitOn "declaration uses").length > 1 then
       errs := errs.push ((ictx.fileMap.ofPosition m.pos).byteIdx, (ictx.fileMap.ofPosition (m.endPos.getD m.pos)).byteIdx, (s.take 700).toString)
   let mut hints : Array String := #[]
+  let mut warns := #[]
   for m in st.messages.toList do
+    if m.severity == .warning then
+      warns := warns.push ((ictx.fileMap.ofPosition m.pos).byteIdx, (ictx.fileMap.ofPosition (m.endPos.getD m.pos)).byteIdx, ((← m.data.toString).take 400).toString)
     if m.severity == .information then
       let s ← m.data.toString
       if (s.splitOn "Try this").length > 1 then hints := hints.push s
   errs := errs.qsort (fun a b => a.1 < b.1)
-  return { st := { st with messages := {} }, ok := errs.isEmpty && !cut && !thrown && !parse, cut, parse, ms := (← IO.monoMsNow) - t0, errs, hints }
+  return { st := { st with messages := {}, infoState := { enabled := false } }, warns, ok := errs.isEmpty && !cut && !thrown && !parse, cut, parse, ms := (← IO.monoMsNow) - t0, errs, hints }
+
+def spans (a : Array (Nat × Nat × String)) : Json :=
+  Json.arr ((a.toList.take 6).map fun (a, b, m) => Json.mkObj [("a", a), ("b", b), ("m", m)]).toArray
 
 def report (kind : String) (r : Tried) (extra : List (String × Json) := []) : Json :=
   Json.mkObj ([("kind", Json.str kind), ("ok", r.ok), ("cut", r.cut), ("parse", r.parse), ("ms", r.ms), ("hints", toJson r.hints),
-    ("errs", Json.arr ((r.errs.toList.take 6).map fun (a, b, m) => Json.mkObj [("a", a), ("b", b), ("m", m)]).toArray)] ++ extra)
+    ("errs", spans r.errs), ("warns", spans r.warns)] ++ extra)
 
 unsafe def main (args : List String) : IO UInt32 := do
   let [file, mod] := args | IO.eprintln "FILE MODULE"; return 2
@@ -103,6 +110,7 @@ unsafe def main (args : List String) : IO UInt32 := do
       let .ok j := Json.parse (← inp.getLine) | IO.eprintln "no answer"; return 4
       let .ok t := j.getObjValAs? String "text" | IO.eprintln "no text"; return 4
       let r ← try_ st t ((j.getObjValAs? Nat "ms").toOption.getD 600000)
+        ((j.getObjValAs? Bool "lint").toOption.getD false)
       say (report "try" r)
       if (j.getObjValAs? Bool "take").toOption.getD false then st := r.st; break
   say (Json.mkObj [("kind", "end")])
