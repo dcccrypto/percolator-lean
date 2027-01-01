@@ -2,13 +2,17 @@
 name: closed-dex
 on:
   push:
-    branches: ['rw/closed-dex', 'rw/core-bufferfix']
+    branches: ['rw/closed-dex', 'rw/core-bufferfix', 'ci/pipe-status']
 permissions:
   contents: read
   actions: read
 env:
   LEAN_NUM_THREADS: 3
   ELF_RUN: "51619253736"
+# `shell: bash` runs every step with -e and pipefail: a step fails when any command of a pipe fails.
+defaults:
+  run:
+    shell: bash
 jobs:
   core:
     runs-on: ubuntu-latest
