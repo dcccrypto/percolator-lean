@@ -1697,6 +1697,8 @@ def handleSettleMaturedWithdrawVault (input : Ptr) : SolanaM Unit := do
     A request that is due is refused (`withdrawAlreadyPending`): Op 3 or Op 9 pays it.
     Why a quarter: the AMM opens up to 10% margin use (Issue #59) and an exit may leave 20%, so at the prices of those
     trades three quarters of the equity still carry them.
+    The limit is for each request, not for their sum: several small ones can leave one after the other. Op 7 looks at
+    all queued shares, so a shortfall they make together stops the AMM again.
     Accounts (2): `0. vault (W)`, `1. receipt (W)`. Ix data (`>= 1` B): `[10]`. -/
 def handleReleaseEarlyRequest (input : Ptr) : SolanaM Unit := do
   let (vault, receipt, ix, progId) ← parseStrict2 input PErr.aliasedAccounts
