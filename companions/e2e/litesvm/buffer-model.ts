@@ -7,7 +7,7 @@ import * as C from "../../core2/index.js";
 void TOKEN;
 const usd = (x: bigint) => `$${(Number(x) / 1e6).toFixed(6)}`, min = (a: bigint, b: bigint) => (a < b ? a : b), MAXU = (1n << 64n) - 1n;
 const rng = (s: number) => () => { s = (s + 0x6d2b79f5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
-const world = () => { const W: any = new OrderWorld(); W.fourParts(W.rc); const p = W.user(1_000n * U, { tradeFeeBps: 50n }), l = p.l, M: PublicKey = l.market.publicKey; return { W, p, l, M }; };
+const world = () => { const W: any = new OrderWorld(); W.fourParts(W.rc); W.madeBefore(); const p = W.user(1_000n * U, { tradeFeeBps: 50n }), l = p.l, M: PublicKey = l.market.publicKey; return { W, p, l, M }; };
 /** puts `f` fees or a buffer of `b` into the market with the money behind it */
 const fees = (W: any, M: PublicKey, f: bigint) => { const was = W.of(M, "rewardAccrued"); W.patch(W.vault, (x: Buffer) => x.writeBigUInt64LE(x.readBigUInt64LE(64) + f, 64)); W.setMarket(M, { rewardAccrued: was + f }); };
 const lose = (W: any, M: PublicKey, b: bigint) => { const was = W.of(M, "buffer"); W.patch(W.vault, (x: Buffer) => x.writeBigUInt64LE(x.readBigUInt64LE(64) - was + b, 64)); W.setMarket(M, { buffer: b }); };

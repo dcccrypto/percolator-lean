@@ -463,23 +463,23 @@ theorem keptNow_ok {cData mData : Ptr} {b r : UInt64} {s t : SvmState} (h : kept
   rcases ite_run h with ⟨z, h⟩ | ⟨z, h⟩
   · cases h
     have z' : s.readU8 (cData + CfgOff.keepsAtEnd) = 0 := by simpa using z
-    exact ⟨rfl, by simp [z']⟩
+    exact ⟨rfl, (if_neg (fun c => c.1 z')).symm⟩
   · have z' : s.readU8 (cData + CfgOff.keepsAtEnd) ≠ 0 := by simpa using z
     replace h := SvmPeel.bind_loadU8_ok h
     rcases ite_run h with ⟨w, h⟩ | ⟨w, h⟩
     · cases h
       have w' : s.readU8 (mData + MktOff.status) ≠ STATUS_RESOLVED := by simpa using w
-      exact ⟨rfl, by simp [w']⟩
+      exact ⟨rfl, (if_neg (fun c => w' c.2)).symm⟩
     · cases h
       have w' : s.readU8 (mData + MktOff.status) = STATUS_RESOLVED := by simpa using w
-      exact ⟨rfl, by simp [z', w']⟩
+      exact ⟨rfl, (if_pos ⟨z', w'⟩).symm⟩
 
 /-- Account `b` is the one after `a` in the accounts of the instruction, as they stand in `s`. -/
 def Next (s : SvmState) (a b : AccountView) : Prop := AccountView.nextCursor a s = .ok b s
 
-/-- What `Distribute` does after the buffer's deposit: the pool's part, the creator's part, nothing but `counted` may be left of what was owed, and the
-    sums in the record. The text of `handleDistribute`. -/
-def afterBuffer (percProg dex mkt splitPda mint dexVault creatorTok tokProg bufTok mrec lp : AccountView) (pAmt bAmt lAmt cAmt lb counted : UInt64) (bump : UInt8) : SolanaM Unit := do
+/-- What `Distribute` does after the buffer's deposit: the pool's part, the creator's part, nothing may be left of what was owed but the unit
+    of `keptMark` and `left`, and the sums in the record. The text of `handleDistribute`. -/
+def afterBuffer (percProg dex mkt splitPda mint dexVault creatorTok tokProg bufTok mrec lp : AccountView) (pAmt bAmt lAmt cAmt lb kept left tAmt : UInt64) (bump : UInt8) : SolanaM Unit := do
   let mData := AccountView.dataPtr mkt
   let rData := AccountView.dataPtr mrec
   if lAmt > 0 then
@@ -487,9 +487,9 @@ def afterBuffer (percProg dex mkt splitPda mint dexVault creatorTok tokProg bufT
   if cAmt > 0 then
     cpiClaimReward percProg dex mkt splitPda mint dexVault creatorTok tokProg cAmt
       (AccountView.keyPtr mrec) bump
-  SolanaM.require ((← loadU64 mData MktOff.rewardAccrued) == counted) LErr.birthMismatch
+  SolanaM.require ((← loadU64 mData MktOff.rewardAccrued) == keptMark kept + left) LErr.birthMismatch
 
-  storeU64 rData RecOff.kept counted
+  countKept rData (AccountView.keyPtr bufTok) kept tAmt
   storeU64 rData RecOff.cumProtocol (← checkedAdd64 (← loadU64 rData RecOff.cumProtocol) pAmt)
   storeU64 rData RecOff.cumBuffer   (← checkedAdd64 (← loadU64 rData RecOff.cumBuffer) bAmt)
   storeU64 rData RecOff.cumCreator  (← checkedAdd64 (← loadU64 rData RecOff.cumCreator) cAmt)
@@ -501,18 +501,18 @@ def afterBuffer (percProg dex mkt splitPda mint dexVault creatorTok tokProg bufT
 
 set_option maxHeartbeats 2000000 in
 /-- THEOREM LV10 `distribute_pays_the_buffer`: every run of `Distribute` that succeeds, from its first state `s` to its last state `t`, step by step. The accounts are those of the instruction, in order.
-    The market owes `owed`, of which `before` is counted for the stakers already; only `a = owed - before`, above 0, is split, by the parts `pb`, `bb`,
+    The market owes `owed`, of which `keptMark kept` is left for the market to stay open; only `a = owed - keptMark kept`, above 0, is split, by the parts `pb`, `bb`,
     `lb` of the record, all read in `s`. `bufHeld` (LV8) answers in `s` for account 12, the buffer. Then the only steps up to `t` are: the search for
-    the liquidity pool (`u0`), `keptNow` (LV9: `kAmt` of the buffer's part stays), the claim of the protocol's part (`u1`), the claim of what the buffer
-    and the pool get (`u2`), **Core's DepositBuffer on this market with exactly the buffer's part less `kAmt`** (`planBuffer`, one of the four parts of
-    LV5), whenever that is above 0 (`u3`), and `afterBuffer`, which leaves `before + kAmt` counted. -/
+    the liquidity pool (`u0`), `keptNow` (LV9: `kAmt` of the buffer's part is kept, but for the unit of `newMark`), the claim of the protocol's part
+    (`u1`), the claim into `bufTok` of what the buffer, the pool and the stakers get (`u2`), **Core's DepositBuffer on this market with exactly the buffer's part less `kAmt`** (`planBuffer`, one of the four parts of
+    LV5), whenever that is above 0 (`u3`), and `afterBuffer`, which counts what is kept (`countKept`, LV17). -/
 theorem distribute_pays_the_buffer {input : Ptr} {s t : SvmState} (h : handleDistribute input s = .ok () t) :
     ∃ n ix progId mrec percProg dex mkt splitPda mint dexVault protocolTok creatorTok tokProg bufTok bufPool,
       Input.parseIxOnly input s = .ok (n, Input.firstAccount input, ix, progId) s ∧
       (Next s (Input.firstAccount input) mrec ∧ Next s mrec percProg ∧ Next s percProg dex ∧ Next s dex mkt ∧ Next s mkt splitPda ∧ Next s splitPda mint ∧ Next s mint dexVault ∧
         Next s dexVault protocolTok ∧ Next s protocolTok creatorTok ∧ Next s creatorTok tokProg ∧ Next s tokProg bufTok ∧ Next s bufTok bufPool) ∧
-      ∃ owed before a pb bb lb held, owed = s.readU64 (AccountView.dataPtr mkt + MktOff.rewardAccrued) ∧
-        before = s.readU64 (AccountView.dataPtr mrec + RecOff.kept) ∧ before ≤ owed ∧ a = owed - before ∧ 0 < a ∧
+      ∃ owed kept a pb bb lb held, owed = s.readU64 (AccountView.dataPtr mkt + MktOff.rewardAccrued) ∧
+        kept = s.readU64 (AccountView.dataPtr mrec + RecOff.kept) ∧ keptMark kept ≤ owed ∧ a = owed - keptMark kept ∧ 0 < a ∧
         pb = s.readU64 (AccountView.dataPtr mrec + RecOff.protocolBps) ∧
         bb = s.readU64 (AccountView.dataPtr mrec + RecOff.bufferBps) ∧ lb = s.readU64 (AccountView.dataPtr mrec + RecOff.liquidityBps) ∧
         bufHeld bufPool mkt (AccountView.dataPtr (Input.firstAccount input)) (AccountView.dataPtr mkt) s = .ok held s ∧
@@ -521,13 +521,13 @@ theorem distribute_pays_the_buffer {input : Ptr} {s t : SvmState} (h : handleDis
         keptNow (AccountView.dataPtr (Input.firstAccount input)) (AccountView.dataPtr mkt) (planBuffer a bb (held != 0)) u0 = .ok kAmt u0 ∧
         (if splitProtocol a pb bb lb (held != 0) > 0 then
           cpiClaimReward percProg dex mkt splitPda mint dexVault protocolTok tokProg (splitProtocol a pb bb lb (held != 0)) (AccountView.keyPtr mrec) bump else pure ()) u0 = .ok () u1 ∧
-        (if planBuffer a bb (held != 0) - kAmt + splitLiquidity a pb bb lb (held != 0) (lp != mkt) > 0 then
-          cpiClaimReward percProg dex mkt splitPda mint dexVault bufTok tokProg (planBuffer a bb (held != 0) - kAmt + splitLiquidity a pb bb lb (held != 0) (lp != mkt)) (AccountView.keyPtr mrec) bump
+        (if planBuffer a bb (held != 0) - kAmt + splitLiquidity a pb bb lb (held != 0) (lp != mkt) + (kAmt - newMark (keptMark kept) kAmt) > 0 then
+          cpiClaimReward percProg dex mkt splitPda mint dexVault bufTok tokProg (planBuffer a bb (held != 0) - kAmt + splitLiquidity a pb bb lb (held != 0) (lp != mkt) + (kAmt - newMark (keptMark kept) kAmt)) (AccountView.keyPtr mrec) bump
           else pure ()) u1 = .ok () u2 ∧
         (if planBuffer a bb (held != 0) - kAmt > 0 then
           cpiDeposit IxOp.depositBuffer percProg dex mkt splitPda bufTok mint dexVault tokProg mrec (planBuffer a bb (held != 0) - kAmt) else pure ()) u2 = .ok () u3 ∧
         afterBuffer percProg dex mkt splitPda mint dexVault creatorTok tokProg bufTok mrec lp (splitProtocol a pb bb lb (held != 0)) (planBuffer a bb (held != 0))
-          (splitLiquidity a pb bb lb (held != 0) (lp != mkt)) (splitCreator a pb bb lb (held != 0) (lp != mkt)) lb (before + kAmt) bump u3 = .ok () t := by
+          (splitLiquidity a pb bb lb (held != 0) (lp != mkt)) (splitCreator a pb bb lb (held != 0) (lp != mkt)) lb kept (newMark (keptMark kept) kAmt) (kAmt - newMark (keptMark kept) kAmt) bump u3 = .ok () t := by
   unfold handleDistribute at h
   obtain ⟨⟨n, cfg, ix, progId⟩, h0, h⟩ := SvmPeel.bind_pureM_ok h
   have er : cfg = Input.firstAccount input := by
@@ -559,10 +559,10 @@ theorem distribute_pays_the_buffer {input : Ptr} {s t : SvmState} (h : handleDis
   have es := bufHeld_reads hh
   subst es
   try dsimp only at h
-  have hle : s1.readU64 (AccountView.dataPtr mrec + RecOff.kept) ≤ s1.readU64 (AccountView.dataPtr mkt + MktOff.rewardAccrued) := by assumption
+  have hle : keptMark (s1.readU64 (AccountView.dataPtr mrec + RecOff.kept)) ≤ s1.readU64 (AccountView.dataPtr mkt + MktOff.rewardAccrued) := by with_reducible assumption
   generalize eo : s1.readU64 (AccountView.dataPtr mkt + MktOff.rewardAccrued) = owed at h hle
-  generalize ek : s1.readU64 (AccountView.dataPtr mrec + RecOff.kept) = before at h hle
-  generalize ea : owed - before = a at h
+  generalize ek : s1.readU64 (AccountView.dataPtr mrec + RecOff.kept) = kept at h hle
+  generalize ea : owed - keptMark kept = a at h
   generalize ep : s1.readU64 (AccountView.dataPtr mrec + RecOff.protocolBps) = pb at h
   generalize eb : s1.readU64 (AccountView.dataPtr mrec + RecOff.bufferBps) = bb at h
   generalize el : s1.readU64 (AccountView.dataPtr mrec + RecOff.liquidityBps) = lb at h
@@ -570,37 +570,40 @@ theorem distribute_pays_the_buffer {input : Ptr} {s t : SvmState} (h : handleDis
         keptNow (AccountView.dataPtr (Input.firstAccount input)) (AccountView.dataPtr mkt) (planBuffer a bb (held != 0)) u0 = .ok kAmt u0 ∧
         (if splitProtocol a pb bb lb (held != 0) > 0 then
           cpiClaimReward percProg dex mkt splitPda mint dexVault protocolTok tokProg (splitProtocol a pb bb lb (held != 0)) (AccountView.keyPtr mrec) bump else pure ()) u0 = .ok () u1 ∧
-        (if planBuffer a bb (held != 0) - kAmt + splitLiquidity a pb bb lb (held != 0) (lp != mkt) > 0 then
-          cpiClaimReward percProg dex mkt splitPda mint dexVault bufTok tokProg (planBuffer a bb (held != 0) - kAmt + splitLiquidity a pb bb lb (held != 0) (lp != mkt)) (AccountView.keyPtr mrec) bump
+        (if planBuffer a bb (held != 0) - kAmt + splitLiquidity a pb bb lb (held != 0) (lp != mkt) + (kAmt - newMark (keptMark kept) kAmt) > 0 then
+          cpiClaimReward percProg dex mkt splitPda mint dexVault bufTok tokProg (planBuffer a bb (held != 0) - kAmt + splitLiquidity a pb bb lb (held != 0) (lp != mkt) + (kAmt - newMark (keptMark kept) kAmt)) (AccountView.keyPtr mrec) bump
           else pure ()) u1 = .ok () u2 ∧
         (if planBuffer a bb (held != 0) - kAmt > 0 then
           cpiDeposit IxOp.depositBuffer percProg dex mkt splitPda bufTok mint dexVault tokProg mrec (planBuffer a bb (held != 0) - kAmt) else pure ()) u2 = .ok () u3 ∧
         afterBuffer percProg dex mkt splitPda mint dexVault creatorTok tokProg bufTok mrec lp (splitProtocol a pb bb lb (held != 0)) (planBuffer a bb (held != 0))
-          (splitLiquidity a pb bb lb (held != 0) (lp != mkt)) (splitCreator a pb bb lb (held != 0) (lp != mkt)) lb (before + kAmt) bump u3 = .ok () t := by
+          (splitLiquidity a pb bb lb (held != 0) (lp != mkt)) (splitCreator a pb bb lb (held != 0) (lp != mkt)) lb kept (newMark (keptMark kept) kAmt) (kAmt - newMark (keptMark kept) kAmt) bump u3 = .ok () t := by
     have fin (lp : AccountView) (u0 : SvmState) (h : (keptNow (AccountView.dataPtr (Input.firstAccount input)) (AccountView.dataPtr mkt) (planBuffer a bb (held != 0)) >>= fun kAmt =>
         SolanaM.require (a > 0) LErr.nothingAccrued >>= fun _ => loadU8 (AccountView.dataPtr mrec) RecOff.splitBump >>= fun bump =>
         (if splitProtocol a pb bb lb (held != 0) > 0 then
           cpiClaimReward percProg dex mkt splitPda mint dexVault protocolTok tokProg (splitProtocol a pb bb lb (held != 0)) (AccountView.keyPtr mrec) bump else pure ()) >>= fun _ =>
-        (if planBuffer a bb (held != 0) - kAmt + splitLiquidity a pb bb lb (held != 0) (lp != mkt) > 0 then
-          cpiClaimReward percProg dex mkt splitPda mint dexVault bufTok tokProg (planBuffer a bb (held != 0) - kAmt + splitLiquidity a pb bb lb (held != 0) (lp != mkt)) (AccountView.keyPtr mrec) bump
+        (if planBuffer a bb (held != 0) - kAmt + splitLiquidity a pb bb lb (held != 0) (lp != mkt) + (kAmt - newMark (keptMark kept) kAmt) > 0 then
+          cpiClaimReward percProg dex mkt splitPda mint dexVault bufTok tokProg (planBuffer a bb (held != 0) - kAmt + splitLiquidity a pb bb lb (held != 0) (lp != mkt) + (kAmt - newMark (keptMark kept) kAmt)) (AccountView.keyPtr mrec) bump
           else pure ()) >>= fun _ =>
         (if planBuffer a bb (held != 0) - kAmt > 0 then
           cpiDeposit IxOp.depositBuffer percProg dex mkt splitPda bufTok mint dexVault tokProg mrec (planBuffer a bb (held != 0) - kAmt) else pure ()) >>= fun _ =>
         afterBuffer percProg dex mkt splitPda mint dexVault creatorTok tokProg bufTok mrec lp (splitProtocol a pb bb lb (held != 0)) (planBuffer a bb (held != 0))
-          (splitLiquidity a pb bb lb (held != 0) (lp != mkt)) (splitCreator a pb bb lb (held != 0) (lp != mkt)) lb (before + kAmt) bump) u0 = .ok () t) : 0 < a ∧ ∃ kAmt bump u1 u2 u3,
+          (splitLiquidity a pb bb lb (held != 0) (lp != mkt)) (splitCreator a pb bb lb (held != 0) (lp != mkt)) lb kept (newMark (keptMark kept) kAmt) (kAmt - newMark (keptMark kept) kAmt) bump) u0 = .ok () t) : 0 < a ∧ ∃ kAmt bump u1 u2 u3,
         keptNow (AccountView.dataPtr (Input.firstAccount input)) (AccountView.dataPtr mkt) (planBuffer a bb (held != 0)) u0 = .ok kAmt u0 ∧
         (if splitProtocol a pb bb lb (held != 0) > 0 then
           cpiClaimReward percProg dex mkt splitPda mint dexVault protocolTok tokProg (splitProtocol a pb bb lb (held != 0)) (AccountView.keyPtr mrec) bump else pure ()) u0 = .ok () u1 ∧
-        (if planBuffer a bb (held != 0) - kAmt + splitLiquidity a pb bb lb (held != 0) (lp != mkt) > 0 then
-          cpiClaimReward percProg dex mkt splitPda mint dexVault bufTok tokProg (planBuffer a bb (held != 0) - kAmt + splitLiquidity a pb bb lb (held != 0) (lp != mkt)) (AccountView.keyPtr mrec) bump
+        (if planBuffer a bb (held != 0) - kAmt + splitLiquidity a pb bb lb (held != 0) (lp != mkt) + (kAmt - newMark (keptMark kept) kAmt) > 0 then
+          cpiClaimReward percProg dex mkt splitPda mint dexVault bufTok tokProg (planBuffer a bb (held != 0) - kAmt + splitLiquidity a pb bb lb (held != 0) (lp != mkt) + (kAmt - newMark (keptMark kept) kAmt)) (AccountView.keyPtr mrec) bump
           else pure ()) u1 = .ok () u2 ∧
         (if planBuffer a bb (held != 0) - kAmt > 0 then
           cpiDeposit IxOp.depositBuffer percProg dex mkt splitPda bufTok mint dexVault tokProg mrec (planBuffer a bb (held != 0) - kAmt) else pure ()) u2 = .ok () u3 ∧
         afterBuffer percProg dex mkt splitPda mint dexVault creatorTok tokProg bufTok mrec lp (splitProtocol a pb bb lb (held != 0)) (planBuffer a bb (held != 0))
-          (splitLiquidity a pb bb lb (held != 0) (lp != mkt)) (splitCreator a pb bb lb (held != 0) (lp != mkt)) lb (before + kAmt) bump u3 = .ok () t := by
-      obtain ⟨kAmt, uk, hk, h⟩ := (bind_ok_iff _ _ _ _ _).mp h
+          (splitLiquidity a pb bb lb (held != 0) (lp != mkt)) (splitCreator a pb bb lb (held != 0) (lp != mkt)) lb kept (newMark (keptMark kept) kAmt) (kAmt - newMark (keptMark kept) kAmt) bump u3 = .ok () t := by
+      have h0 := (bind_ok_iff _ _ _ _ _).mp h
+      clear h
+      obtain ⟨kAmt, uk, hk, h⟩ := h0
       have ek' := (keptNow_ok hk).1
       subst ek'
+      try dsimp only at h
       obtain ⟨pos, h⟩ := SvmPeel.bind_require_ok h
       replace h := SvmPeel.bind_loadU8_ok h
       obtain ⟨⟨⟩, u1, h1, h⟩ := (bind_ok_iff _ _ _ _ _).mp h
@@ -620,7 +623,8 @@ theorem distribute_pays_the_buffer {input : Ptr} {s t : SvmState} (h : handleDis
         | exact h
         | (simp only [join_if]; exact h)
   obtain ⟨lp, u0, hl, pos, kAmt, bump, u1, u2, u3, hk, h1, h2, h3, h4⟩ := key
-  exact ⟨owed, before, a, pb, bb, lb, held, eo.symm, ek.symm, hle, ea.symm, pos, ep.symm, eb.symm, el.symm, hh, lp, kAmt, bump, u0, u1, u2, u3, hl, hk, h1, h2, h3, h4⟩
+  exact ⟨owed, kept, a, pb, bb, lb, held, by first | rfl | exact eo.symm, by first | rfl | exact ek.symm, hle, by first | rfl | exact ea.symm, pos,
+    by first | rfl | exact ep.symm, by first | rfl | exact eb.symm, by first | rfl | exact el.symm, hh, lp, kAmt, bump, u0, u1, u2, u3, hl, hk, h1, h2, h3, h4⟩
 
 /-! ## `Leave` -/
 
@@ -703,40 +707,37 @@ theorem checkBufPool_ok {pool mkt : AccountView} {cData mData : Ptr} {s t : SvmS
   subst e1'; subst es2
   exact ⟨et, by simpa using e, h2⟩
 
-/-- What `Leave` does after the pool's call: the shares that are gone are read off the pool, their part of the counted fees goes to `dest`, and the
+/-- What `Leave` does after the pool's call: the shares that are gone are read off the pool, their part of what is kept goes to `dest`, and the
     rest stays counted. The text of `handleLeave`. -/
-def afterExit (percProg dex mkt splitPda mint dexVault dest tokProg pool mrec : AccountView) (held total : UInt64) : SolanaM Unit := do
-  let mData := AccountView.dataPtr mkt
+def afterExit (tokProg splitPda dest keptTok pool mrec : AccountView) (held total : UInt64) : SolanaM Unit := do
   let rData := AccountView.dataPtr mrec
   let left ← loadU64 (AccountView.dataPtr pool) PoolOff.totalShares
   SolanaM.require (left <= total) LErr.badBufferAuth
   let burned := total - left
   let amt ← leaveAmt held burned total
   if amt > 0 then
-    cpiClaimReward percProg dex mkt splitPda mint dexVault dest tokProg amt
-      (AccountView.keyPtr mrec) (← loadU8 rData RecOff.splitBump)
-  SolanaM.require ((← loadU64 mData MktOff.rewardAccrued) == held - amt) LErr.birthMismatch
+    payKept tokProg keptTok dest splitPda mrec amt
   storeU64 rData RecOff.kept (held - amt)
   log64 EVT_LEAVE amt burned (held - amt) 0
 
 set_option maxHeartbeats 2000000 in
 /-- THEOREM LV15 `leave_pays_its_part`: every run of `Leave` that succeeds. The market is resolved, account 11 is its buffer pool (LV14), and
-    nothing was left to split: the market owed exactly `held`, what the record counts. Then the only steps are the pool's call, `Forfeit` for
+    nothing was left to split: the market owed exactly the unit of `keptMark held`, `held` being what the record counts. Then the only steps are the pool's call, `Forfeit` for
     `shares = 0` and `Withdraw` otherwise (`u`), and `afterExit` with `held` and the pool's shares from before the call. -/
 theorem leave_pays_its_part {input : Ptr} {s t : SvmState} (h : handleLeave input s = .ok () t) :
-    ∃ n ix progId mrec percProg dex mkt splitPda mint dexVault tokProg imProg pool receipt owner dest,
+    ∃ n ix progId mrec percProg dex mkt splitPda mint dexVault tokProg imProg pool receipt owner dest keptTok,
       Input.parseIxOnly input s = .ok (n, Input.firstAccount input, ix, progId) s ∧
       (Next s (Input.firstAccount input) mrec ∧ Next s mrec percProg ∧ Next s percProg dex ∧ Next s dex mkt ∧ Next s mkt splitPda ∧ Next s splitPda mint ∧ Next s mint dexVault ∧
-        Next s dexVault tokProg ∧ Next s tokProg imProg ∧ Next s imProg pool ∧ Next s pool receipt ∧ Next s receipt owner ∧ Next s owner dest) ∧
+        Next s dexVault tokProg ∧ Next s tokProg imProg ∧ Next s imProg pool ∧ Next s pool receipt ∧ Next s receipt owner ∧ Next s owner dest ∧ Next s dest keptTok) ∧
       s.readU8 (AccountView.dataPtr mkt + MktOff.status) = STATUS_RESOLVED ∧
       readPubkey s (AccountView.keyPtr pool) = readPubkey s (AccountView.dataPtr mkt + MktOff.bufferAuth) ∧
       bufOurs pool mkt (AccountView.dataPtr (Input.firstAccount input)) (AccountView.dataPtr mkt) s = .ok 1 s ∧
       ∃ held total u, held = s.readU64 (AccountView.dataPtr mrec + RecOff.kept) ∧
-        s.readU64 (AccountView.dataPtr mkt + MktOff.rewardAccrued) = held ∧ total = s.readU64 (AccountView.dataPtr pool + PoolOff.totalShares) ∧
+        s.readU64 (AccountView.dataPtr mkt + MktOff.rewardAccrued) = keptMark held ∧ total = s.readU64 (AccountView.dataPtr pool + PoolOff.totalShares) ∧
         ((s.readU64 (ix.ptr + 1) = 0 ∧ cpiPoolForfeit imProg pool receipt owner mkt s = .ok () u) ∨
           (s.readU64 (ix.ptr + 1) ≠ 0 ∧ cpiPoolWithdraw imProg pool receipt owner dex mkt dest mint dexVault tokProg percProg
             (s.readU64 (ix.ptr + 1)) (s.readU64 (ix.ptr + 9)) s = .ok () u)) ∧
-        afterExit percProg dex mkt splitPda mint dexVault dest tokProg pool mrec held total u = .ok () t := by
+        afterExit tokProg splitPda dest keptTok pool mrec held total u = .ok () t := by
   unfold handleLeave at h
   obtain ⟨⟨n, cfg, ix, progId⟩, h0, h⟩ := SvmPeel.bind_pureM_ok h
   have er : cfg = Input.firstAccount input := by
@@ -762,36 +763,38 @@ theorem leave_pays_its_part {input : Ptr} {s t : SvmState} (h : handleLeave inpu
   have h2 := SvmPeel.bind_pureM_ok h; clear h; obtain ⟨receipt, c11, h⟩ := h2
   have h2 := SvmPeel.bind_pureM_ok h; clear h; obtain ⟨owner, c12, h⟩ := h2
   have h2 := SvmPeel.bind_pureM_ok h; clear h; obtain ⟨dest, c13, h⟩ := h2
-  refine ⟨n, ix, progId, mrec, percProg, dex, mkt, splitPda, mint, dexVault, tokProg, imProg, pool, receipt, owner, dest, h0,
-    ⟨c1, c2, c3, c4, c5, c6, c7, c8, c9, c10, c11, c12, c13⟩, ?_⟩
-  clear h0 c1 c2 c3 c4 c5 c6 c7 c8 c9 c10 c11 c12 c13
+  have h2 := SvmPeel.bind_pureM_ok h; clear h; obtain ⟨keptTok, c14, h⟩ := h2
+  refine ⟨n, ix, progId, mrec, percProg, dex, mkt, splitPda, mint, dexVault, tokProg, imProg, pool, receipt, owner, dest, keptTok, h0,
+    ⟨c1, c2, c3, c4, c5, c6, c7, c8, c9, c10, c11, c12, c13, c14⟩, ?_⟩
+  clear h0 c1 c2 c3 c4 c5 c6 c7 c8 c9 c10 c11 c12 c13 c14
   svm_peel_all h
-  have h2 := (bind_ok_iff _ _ _ _ _).mp h; clear h; obtain ⟨⟨⟩, s1, hp, h⟩ := h2
+  have h2 := (bind_ok_iff _ _ _ _ _).mp h; clear h; obtain ⟨⟨⟩, s1, hp, hr⟩ := h2
   obtain ⟨es, hkey, hours⟩ := checkBufPool_ok hp
   subst es
-  have hst : s1.readU8 (AccountView.dataPtr mkt + MktOff.status) = STATUS_RESOLVED := by assumption
-  svm_peel_all h
-  try dsimp only at h
-  have hacc : s1.readU64 (AccountView.dataPtr mkt + MktOff.rewardAccrued) = s1.readU64 (AccountView.dataPtr mrec + RecOff.kept) := by assumption
+  have hst : s1.readU8 (AccountView.dataPtr mkt + MktOff.status) = STATUS_RESOLVED := by with_reducible assumption
+  try dsimp only at hr
+  svm_peel_all hr
+  try dsimp only at hr
+  have hacc : s1.readU64 (AccountView.dataPtr mkt + MktOff.rewardAccrued) = keptMark (s1.readU64 (AccountView.dataPtr mrec + RecOff.kept)) := by with_reducible assumption
   refine ⟨hst, hkey, hours, s1.readU64 (AccountView.dataPtr mrec + RecOff.kept), s1.readU64 (AccountView.dataPtr pool + PoolOff.totalShares), ?_⟩
-  rcases ite_run h with ⟨z, h⟩ | ⟨z, h⟩
-  · obtain ⟨⟨⟩, u, hc, h⟩ := (bind_ok_iff _ _ _ _ _).mp h
+  rcases ite_run hr with ⟨z, hb⟩ | ⟨z, hb⟩
+  · obtain ⟨⟨⟩, u, hc, ha⟩ := (bind_ok_iff _ _ _ _ _).mp hb
     have z' : s1.readU64 (ix.ptr + 1) = 0 := by simpa using z
-    exact ⟨u, rfl, hacc, rfl, .inl ⟨z', hc⟩, h⟩
-  · replace h := SvmPeel.bind_loadU64_ok h
-    obtain ⟨⟨⟩, u, hc, h⟩ := (bind_ok_iff _ _ _ _ _).mp h
+    exact ⟨u, rfl, hacc, rfl, .inl ⟨z', hc⟩, ha⟩
+  · replace hb := SvmPeel.bind_loadU64_ok hb
+    obtain ⟨⟨⟩, u, hc, ha⟩ := (bind_ok_iff _ _ _ _ _).mp hb
     have z' : s1.readU64 (ix.ptr + 1) ≠ 0 := by simpa using z
-    exact ⟨u, rfl, hacc, rfl, .inr ⟨z', hc⟩, h⟩
+    exact ⟨u, rfl, hacc, rfl, .inr ⟨z', hc⟩, ha⟩
 
-/-- THEOREM LV16 `afterExit_pays`: `Leave` then pays, from the fee account, `floor (held * (total - left) / total)`, `left` being what the pool
-    has after its call, and the market owes `held` less that, which stays counted. -/
-theorem afterExit_pays {percProg dex mkt splitPda mint dexVault dest tokProg pool mrec : AccountView} {held total : UInt64} {s t : SvmState}
-    (h : afterExit percProg dex mkt splitPda mint dexVault dest tokProg pool mrec held total s = .ok () t) :
+/-- THEOREM LV16 `afterExit_pays`: `Leave` then pays, by `payKept`, `floor (held * (total - left) / total)`, `left` being what the pool has after
+    its call, and counts `held` less that. -/
+theorem afterExit_pays {tokProg splitPda dest keptTok pool mrec : AccountView} {held total : UInt64} {s t : SvmState}
+    (h : afterExit tokProg splitPda dest keptTok pool mrec held total s = .ok () t) :
     s.readU64 (AccountView.dataPtr pool + PoolOff.totalShares) ≤ total ∧
     ∃ amt u, amt.toNat = held.toNat * (total - s.readU64 (AccountView.dataPtr pool + PoolOff.totalShares)).toNat / total.toNat ∧
-      (if amt > 0 then cpiClaimReward percProg dex mkt splitPda mint dexVault dest tokProg amt (AccountView.keyPtr mrec)
-          (s.readU8 (AccountView.dataPtr mrec + RecOff.splitBump)) else pure ()) s = .ok () u ∧
-      u.readU64 (AccountView.dataPtr mkt + MktOff.rewardAccrued) = held - amt := by
+      (if amt > 0 then payKept tokProg keptTok dest splitPda mrec amt else pure ()) s = .ok () u ∧
+      (storeU64 (AccountView.dataPtr mrec) RecOff.kept (held - amt) >>= fun _ =>
+        log64 EVT_LEAVE amt (total - s.readU64 (AccountView.dataPtr pool + PoolOff.totalShares)) (held - amt) 0) u = .ok () t := by
   unfold afterExit at h
   replace h := SvmPeel.bind_loadU64_ok h
   obtain ⟨hl, h⟩ := SvmPeel.bind_require_ok h
@@ -801,13 +804,45 @@ theorem afterExit_pays {percProg dex mkt splitPda mint dexVault dest tokProg poo
   refine ⟨of_decide_eq_true hl, amt, ?_⟩
   try dsimp only at h
   rcases ite_run h with ⟨z, h⟩ | ⟨z, h⟩
-  · replace h := SvmPeel.bind_loadU8_ok h
-    obtain ⟨⟨⟩, u, hc, h⟩ := (bind_ok_iff _ _ _ _ _).mp h
-    replace h := SvmPeel.bind_loadU64_ok h
-    obtain ⟨he, -⟩ := SvmPeel.bind_require_ok h
-    exact ⟨u, hq, by rw [ite_eq_left z]; exact hc, by simpa using he⟩
-  · replace h := SvmPeel.bind_loadU64_ok h
-    obtain ⟨he, -⟩ := SvmPeel.bind_require_ok h
-    exact ⟨_, hq, by rw [ite_eq_right z]; rfl, by simpa using he⟩
+  · obtain ⟨⟨⟩, u, hc, h⟩ := (bind_ok_iff _ _ _ _ _).mp h
+    exact ⟨u, hq, by rw [ite_eq_left z]; exact hc, h⟩
+  · exact ⟨_, hq, by rw [ite_eq_right z]; rfl, h⟩
+
+/-- THEOREM LV17 `countKept_named`: once something is kept, more is counted only for the account that the record names. -/
+theorem countKept_named {rData keyPtr : Ptr} {kept tAmt : UInt64} {s t : SvmState} (h : countKept rData keyPtr kept tAmt s = .ok () t)
+    (more : tAmt > 0) (nz : kept ≠ 0) : readPubkey s keyPtr = readPubkey s (rData + RecOff.keptAt) := by
+  unfold countKept at h
+  rcases ite_run h with ⟨-, h⟩ | ⟨z, -⟩
+  · rcases ite_run h with ⟨w, -⟩ | ⟨-, h⟩
+    · exact absurd (by simpa using w) nz
+    · obtain ⟨⟨⟩, s1, h1, -⟩ := (bind_ok_iff _ _ _ _ _).mp h
+      unfold requireKeyEq at h1
+      replace h1 := SvmPeel.bind_pubkeyEq_ok h1
+      obtain ⟨e, -⟩ := (require_ok_iff _ _ _ _ _).mp h1
+      simpa using e
+  · exact absurd more z
+
+/-- THEOREM LV18 `payKept_ok`: what is kept is paid out of the account that the record names and of no other. -/
+theorem payKept_ok {tokProg keptTok destTok splitPda mrec : AccountView} {amount : UInt64} {s t : SvmState}
+    (h : payKept tokProg keptTok destTok splitPda mrec amount s = .ok () t) :
+    readPubkey s (AccountView.keyPtr keptTok) = readPubkey s (AccountView.dataPtr mrec + RecOff.keptAt) ∧
+    cpiPayKept tokProg keptTok destTok splitPda amount (AccountView.keyPtr mrec)
+      (s.readU8 (AccountView.dataPtr mrec + RecOff.splitBump)) s = .ok () t := by
+  unfold payKept at h
+  obtain ⟨⟨⟩, s1, h1, h⟩ := (bind_ok_iff _ _ _ _ _).mp h
+  unfold requireKeyEq at h1
+  replace h1 := SvmPeel.bind_pubkeyEq_ok h1
+  obtain ⟨e, es⟩ := (require_ok_iff _ _ _ _ _).mp h1
+  rw [es] at h
+  replace h := SvmPeel.bind_loadU8_ok h
+  exact ⟨by simpa using e, h⟩
+
+/-- THEOREM LV19 `leave_never_empties`, MODEL-LEVEL: it names no function a handler reaches. While some of the `total` shares never leave, what
+    is kept never gets to 0, so the account that holds it always holds something and cannot be closed. -/
+theorem leave_never_empties (kept a total : Nat) (k : 0 < kept) (h : a < total) : 0 < kept - kept * a / total := by
+  have : kept * a / total < kept := by
+    rw [Nat.div_lt_iff_lt_mul (by omega)]
+    exact Nat.mul_lt_mul_of_pos_left h k
+  omega
 
 end Companions.Launcher.Verify

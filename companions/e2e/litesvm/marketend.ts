@@ -1,8 +1,8 @@
 /**
- * The end of a market (docs/market-end.md), on the real programs: the stakers' part of the fees waits in the market (END.1), a staker leaves with
+ * The end of a market (docs/market-end.md), on the real programs: the stakers' part of the fees waits with the Launcher (END.1), a staker leaves with
  * the buffer part and their part of it in one call (END.2 to END.4), the order of the steps (END.5, END.6), fees that become free late (END.7),
  * shares that are worth nothing in the buffer (END.8), strangers and wrong accounts (END.9), a config made before (END.10), somebody who leaves
- * by the pool alone (END.11), the split with a liquidity part (END.12) and asking again after the end (END.13).
+ * by the pool alone (END.11), the split with a liquidity part (END.12), asking again after the end (END.13) and one account that keeps (END.14).
  * PIN_CORE=1: CORE_DIR holds Core and InsuranceModule of Toly's tree without changes of ours, which take no payment into the buffer of a resolved market.
  */
 import { Keypair, PublicKey, TransactionInstruction } from "@solana/web3.js";
@@ -34,12 +34,16 @@ function end({ W, M, long, short }: Case) {
 const distribute = ({ W, l, t }: Case) => W.distributeIx(l, t);
 const pool = ({ W, l }: Case) => C.parseInsPool(W.data(l.pool)).totalShares;
 const kept = ({ W, l }: Case) => W.rec(l).kept;
+/** the account that holds the kept part; before the first payout that keeps, the one that `distribute` names */
+const keptAt = ({ W, l, t }: Case) => (W.rec(l).kept === 0n ? t.transit : W.rec(l).keptAt);
+/** the kept part is there in money */
+const covered = (c: Case) => c.W.balance(keptAt(c)) === kept(c);
 const fees = ({ W, M }: Case) => W.of(M, "rewardAccrued");
 const buffer = ({ W, M }: Case) => W.of(M, "buffer");
 function leaveIx(c: Case, s: Staker, shares = s.shares(), o: Partial<Parameters<typeof LC.leave>[1]> = {}): TransactionInstruction {
   const { W, l, M } = c;
   return LC.leave(W.launcher, { cfg: W.lcfg.publicKey, record: l.record.publicKey, percolator: W.core, dex: W.dex, market: M, splitPda: l.split, mint: W.mint, dexVault: W.vault, tokenProgram: TOKEN,
-    insuranceModule: W.insurance, bufPool: l.pool, receipt: s.receipt.publicKey, owner: s.k.publicKey, dest: s.tok, shares, least: shares === 0n ? 0n : 1n, ...o });
+    insuranceModule: W.insurance, bufPool: l.pool, receipt: s.receipt.publicKey, owner: s.k.publicKey, dest: s.tok, keptAt: keptAt(c), shares, least: shares === 0n ? 0n : 1n, ...o });
 }
 /** all who ask have asked, and the pool's waiting time is over */
 function ask({ W }: Case, ...who: Staker[]) { W.wait(151); for (const s of who) W.must(s.ask(s.shares()), [s.k]); W.wait(1501); }
@@ -49,14 +53,15 @@ function leave(c: Case, s: Staker, shares = s.shares(), front: TransactionInstru
 }
 const signers = (s: Staker) => [s.k];
 
-// ================================================================ END.1: after the end the stakers' part waits in the market
+// ================================================================ END.1: after the end the stakers' part waits with the Launcher
 guard("END.1", () => {
   const c = start(); end(c); const { W, l, M, t } = c, f = fees(c), b = buffer(c), had = [W.balance(t.protocol), W.balance(t.creator)];
   const r = W.send(distribute(c)); check("END.1.the-payout-lands-after-the-end", r.ok, `${r.code}; fees ${usd(f)}`);
   if (!r.ok) return;
   const p = part(f, W.bps.protocol), k = part(f, W.bps.buffer);
   check("END.1.the-buffer-is-not-paid-into", buffer(c) === b, `${usd(b)} -> ${usd(buffer(c))}`);
-  check("END.1.the-stakers-part-stays-in-the-market-and-is-counted", f > 0n && fees(c) === k && kept(c) === k && W.rec(l).cumBuffer === k, `market ${usd(fees(c))}, counted ${usd(kept(c))}, want ${usd(k)}`);
+  check("END.1.the-stakers-part-is-kept-and-counted", f > 0n && kept(c) === k - 1n && covered(c) && W.rec(l).keptAt.equals(t.transit) && W.rec(l).cumBuffer === k, `held ${usd(W.balance(t.transit))}, counted ${usd(kept(c))}, want ${usd(k - 1n)}`);
+  check("END.1.one-unit-stays-in-the-market", fees(c) === 1n, `${fees(c)}`);
   check("END.1.the-other-parts-are-paid-as-before", W.balance(t.protocol) - had[0] === p && W.balance(t.creator) - had[1] === f - p - k && W.conserved() && W.of(M, "status") === BigInt(RESOLVED), `${usd(W.balance(t.protocol) - had[0])}, ${usd(W.balance(t.creator) - had[1])}`);
 });
 
@@ -65,7 +70,7 @@ guard("END.2", () => {
   const c = start(); end(c); c.W.must(distribute(c)); const [a] = c.s; ask(c, a);
   const n = a.shares(), total = pool(c), k = kept(c), b = buffer(c), got = leave(c, a), want = (n * b) / total + (n * k) / total;
   check("END.2.the-staker-gets-the-buffer-part-and-the-counted-part", got === want && (n * k) / total > 0n, `${usd(got)}, want ${usd(want)} (of it fees ${usd((n * k) / total)})`);
-  check("END.2.the-books-follow", a.shares() === 0n && pool(c) === DEAD && kept(c) === k - (n * k) / total && fees(c) === kept(c) && c.W.conserved(), `counted ${kept(c)}, market ${fees(c)}`);
+  check("END.2.the-books-follow", a.shares() === 0n && pool(c) === DEAD && kept(c) === k - (n * k) / total && covered(c) && fees(c) === 1n && c.W.conserved(), `counted ${kept(c)}, market ${fees(c)}`);
   c.W.refused("END.2.nothing-twice", [leaveIx(c, a, n)], signers(a), null);
 });
 
@@ -75,7 +80,7 @@ guard("END.3", () => {
   for (const order of [[0, 1], [1, 0]]) {
     const c = start([1_000n * U, 3_000n * U]); end(c); c.W.must(distribute(c)); ask(c, ...c.s); const out = [0n, 0n];
     for (const i of order) { const total = pool(c), k = kept(c); out[i] = leave(c, c.s[i]); check(`END.3.the-part-per-share-of-those-who-stay-never-falls-${order.join("")}-${i}`, kept(c) * total >= k * pool(c), `${kept(c)}/${pool(c)} after ${k}/${total}`); }
-    got.push(out); check(`END.3.all-out-${order.join("")}`, pool(c) === DEAD && c.W.conserved() && fees(c) === kept(c), `${usd(out[0])}, ${usd(out[1])}, ${usd(kept(c))} counted for the locked shares`);
+    got.push(out); check(`END.3.all-out-${order.join("")}`, pool(c) === DEAD && c.W.conserved() && covered(c) && kept(c) > 0n, `${usd(out[0])}, ${usd(out[1])}, ${usd(kept(c))} counted for the locked shares`);
   }
   check("END.3.either-order-gives-the-same", got[0].every((x, i) => x - got[1][i] <= 2n && got[1][i] - x <= 2n), got.map((o) => o.map(usd).join(" ")).join(" | "));
 });
@@ -92,7 +97,7 @@ guard("END.4", () => {
 guard("END.5", () => {
   const c = start(); const [a] = c.s; ask(c, a); c.W.refused("END.5.no-leave-while-the-market-runs", [leaveIx(c, a)], signers(a), NOT_ENDED);
   end(c); c.W.refused("END.5.no-leave-past-fees-that-are-not-split", [leaveIx(c, a)], signers(a), PAY_FIRST);
-  const f = fees(c), n = a.shares(), total = pool(c), want = (n * buffer(c)) / total + (n * part(f, c.W.bps.buffer)) / total, got = leave(c, a, n, [distribute(c)]);
+  const f = fees(c), n = a.shares(), total = pool(c), want = (n * buffer(c)) / total + (n * (part(f, c.W.bps.buffer) - 1n)) / total, got = leave(c, a, n, [distribute(c)]);
   check("END.5.payout-and-leave-in-one-transaction", got === want && c.W.conserved(), `${usd(got)}, want ${usd(want)}`);
 });
 
@@ -100,7 +105,7 @@ guard("END.5", () => {
 guard("END.6", () => {
   const c = start(); end(c); c.W.must(distribute(c)); const k = kept(c), f = fees(c);
   for (let i = 0; i < 50; i++) { const r = c.W.send(distribute(c)); if (r.ok || r.code !== 909) { check("END.6.nothing-new-is-nothing-to-split", false, `press ${i}: ${r.code}`); return; } }
-  check("END.6.fifty-more-payouts-move-nothing", kept(c) === k && fees(c) === f && c.W.rec(c.l).distributions === 1n && c.W.conserved(), `counted ${usd(kept(c))}`);
+  check("END.6.fifty-more-payouts-move-nothing", kept(c) === k && fees(c) === f && covered(c) && c.W.rec(c.l).distributions === 1n && c.W.conserved(), `counted ${usd(kept(c))}`);
 });
 
 // ================================================================ END.7: fees that become free late
@@ -110,8 +115,9 @@ guard("END.7", () => {
   W.wait(Number(W.of(M, "maxStaleness")) + 1); W.must(W.windDownIx(M)); W.donate(8, M, 100n * U); end(c); W.must(distribute(c)); ask(c, a, b);
   const n = a.shares(), total = pool(c), k = kept(c), wantA = (n * buffer(c)) / total + (n * k) / total, gotA = leave(c, a);
   check("END.7.the-first-gets-their-part-of-what-is-there", gotA === wantA && kept(c) === k - (n * k) / total, `${usd(gotA)}, want ${usd(wantA)}`);
-  W.must(W.claimIx(M, long.pfl)); const late = fees(c) - kept(c); check("END.7.the-last-claim-frees-fees", late >= 100n * U, usd(late));
+  W.must(W.claimIx(M, long.pfl)); const late = fees(c) - 1n; check("END.7.the-last-claim-frees-fees", late >= 100n * U, usd(late));
   W.refused("END.7.no-leave-past-them", [leaveIx(c, b)], signers(b), PAY_FIRST);
+  W.refused("END.7.the-kept-part-stays-in-one-account", [W.distributeIx(l, { ...c.t, transit: W.token(l.split, 0n) })], [], 908);
   const before = kept(c), t2 = pool(c), m = b.shares(), buf = buffer(c); const gotB = leave(c, b, m, [distribute(c)]), want = (m * buf) / t2 + (m * (before + part(late, W.bps.buffer))) / t2;
   check("END.7.they-go-to-those-who-still-have-shares", gotB === want && gotB > gotA && W.conserved(), `${usd(gotB)}, want ${usd(want)}; the first had ${usd(gotA)}`);
 });
@@ -126,7 +132,12 @@ guard("END.8", () => {
   W.must(C.liquidatePortfolio(W.core, { dex: W.dex, portfolio: short.pfl, markets: [M] }));
   if (buffer(c) !== 0n) throw new Error(`the buffer is not used up: ${buffer(c)}`);
   end(c); W.must(distribute(c)); const n = alice.shares(), total = pool(c), k = kept(c), got = leave(c, alice, 0n);
-  check("END.8.the-part-of-the-fees-comes-out-of-an-empty-buffer", got === (n * k) / total && got > 0n && alice.shares() === 0n && fees(c) === kept(c) && W.conserved(), `${usd(got)} of ${usd(k)}`);
+  check("END.8.the-part-of-the-fees-comes-out-of-an-empty-buffer", got === (n * k) / total && got > 0n && alice.shares() === 0n && fees(c) === 1n && covered(c) && W.conserved(), `${usd(got)} of ${usd(k)}`);
+  // Nothing but the one unit holds the market: without it Core would close it, and who has not left yet could not.
+  W.send(W.claimIx(M, long.pfl)); W.send(distribute(c));
+  const held = ["activeLegs", "totalPosPnl", "realizedPool", "insurance", "buffer", "rewardAccrued"].map((x) => W.of(M, x));
+  check("END.8.nothing-else-holds-the-market", held.join() === "0,0,0,0,0,1", held.join());
+  W.refused("END.8.the-market-is-not-closed-while-something-is-kept", [W.closeMarketIx(M, l.creator.publicKey)], [], 119);
 });
 
 // ================================================================ END.9: strangers, wrong accounts, no new stake
@@ -137,6 +148,8 @@ guard("END.9", () => {
   W.refused("END.9.the-buffer-pool-of-this-market", [leaveIx(c, a, a.shares(), { bufPool: d.l.pool })], signers(a), 911);
   W.refused("END.9.the-configs-pool-program", [leaveIx(c, a, a.shares(), { insuranceModule: W.adapter })], signers(a), 900);
   W.refused("END.9.to-the-owners-own-account", [leaveIx(c, a, a.shares(), { dest: eve.tok })], signers(a), 908);
+  W.refused("END.9.out-of-the-account-that-keeps", [leaveIx(c, a, a.shares(), { keptAt: d.t.transit })], signers(a), 908);
+  W.refused("END.9.not-out-of-another-account-of-this-market", [leaveIx(c, a, a.shares(), { keptAt: W.token(c.l.split, 1_000n * U) })], signers(a), 908);
   W.refused("END.9.not-more-shares-than-they-have", [leaveIx(c, a, a.shares() + 1n)], signers(a), null);
   check("END.9.still-all-there", a.shares() > 0n && c.W.conserved());
 });
@@ -162,7 +175,7 @@ guard("END.11", () => {
 guard("END.12", () => {
   const c = start([1_000n * U], { setup: (W) => W.fourParts(W.relay) }); end(c); const { W, t } = c, f = fees(c), had = [W.balance(t.protocol), W.balance(t.creator)];
   W.must(distribute(c)); const p = part(f, LC.FEE_SPLIT.protocolBps), k = part(f, LC.FEE_SPLIT.bufferBps);
-  check("END.12.four-parts", kept(c) === k && fees(c) === k && W.balance(t.protocol) - had[0] === p && W.balance(t.creator) - had[1] === f - p - k && W.conserved(), `counted ${usd(kept(c))}`);
+  check("END.12.four-parts", kept(c) === k - 1n && covered(c) && fees(c) === 1n && W.balance(t.protocol) - had[0] === p && W.balance(t.creator) - had[1] === f - p - k && W.conserved(), `counted ${usd(kept(c))}`);
 });
 
 // ================================================================ END.13: asked before the fees went in, the market ends, ask again
@@ -173,6 +186,14 @@ guard("END.13", () => {
   W.must([C.insCancelWithdraw(W.insurance, { receipt: a.receipt.publicKey, owner: a.k.publicKey }), a.ask(a.shares())], [a.k]); W.wait(1501);
   const had = W.balance(a.tok); W.must(a.take(a.shares()), [a.k]);
   check("END.13.asked-again-after-the-end-gets-the-whole-buffer-part", W.balance(a.tok) - had === now && now > cap && W.conserved() && W.get(M) !== null, `${usd(W.balance(a.tok) - had)}; the first request was for ${usd(cap)}`);
+});
+
+// ================================================================ END.14: whoever is first names the account, and nothing else changes
+guard("END.14", () => {
+  const c = start(); end(c); const { W, l } = c, [a] = c.s, other = { ...c.t, transit: W.token(l.split, 0n) };
+  W.must(W.distributeIx(l, other)); check("END.14.another-account-of-the-split-address-holds-it", W.rec(l).keptAt.equals(other.transit) && covered(c) && kept(c) > 0n, usd(kept(c)));
+  ask(c, a); const n = a.shares(), total = pool(c), want = (n * buffer(c)) / total + (n * kept(c)) / total, got = leave(c, a);
+  check("END.14.and-pays-the-same", got === want && covered(c) && W.conserved(), `${usd(got)}, want ${usd(want)}`);
 });
 
 finish(PIN ? "marketend (Toly's Core)" : "marketend");

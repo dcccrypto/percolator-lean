@@ -239,8 +239,9 @@ namespace RecOff
   def adapterCfg    : UInt64 := 176  -- Pubkey
   def liquidityBps  : UInt64 := 208  -- u64, 0 in every record from before
   def cumLiquidity  : UInt64 := 216  -- u64
-  def kept          : UInt64 := 224  -- u64, of the market's `rewardAccrued` what waits for the stakers; 0 in every record from before
-  def reserved      : UInt64 := 232  -- 40 bytes, zero
+  def kept          : UInt64 := 224  -- u64, what waits for the stakers in `keptAt`; 0 in every record from before
+  def keptAt        : UInt64 := 232  -- Pubkey, the token account of the split address that holds `kept`; zero while `kept` is 0
+  def reserved      : UInt64 := 264  -- 8 bytes, zero
 end RecOff
 
 /- `[0, pad×7, protocolBps@8, bufferBps@16, minTradeFeeBps@24, bufCooldown@32, bufDelay@40, feedOwner0..2@48, betaGateCfg@144,
@@ -288,7 +289,8 @@ theorem launcher_layout_sizes_valid :
     CfgOff.keepsAtEnd + 1 = CfgOff.reserved ∧ CfgOff.reserved + 23 = CfgOff.feedRegistry ∧ CfgOff.pythPushProg + 32 ≤ CfgOff.size ∧ CfgOff.size % 8 == 0 ∧
     RegOff.entries + REG_MAX * EntOff.size = RegOff.size ∧ EntOff.regSlot + 8 = EntOff.size ∧ EntOff.size % 8 == 0 ∧
     RecOff.adapterCfg + 32 = RecOff.liquidityBps ∧ RecOff.liquidityBps + 8 = RecOff.cumLiquidity ∧
-    RecOff.cumLiquidity + 8 = RecOff.kept ∧ RecOff.kept + 8 = RecOff.reserved ∧ RecOff.reserved + 40 = RecOff.size ∧ RecOff.size % 8 == 0 ∧
+    RecOff.cumLiquidity + 8 = RecOff.kept ∧ RecOff.kept + 8 = RecOff.keptAt ∧ RecOff.keptAt + 32 = RecOff.reserved ∧
+    RecOff.reserved + 8 = RecOff.size ∧ RecOff.size % 8 == 0 ∧
     InitIx.pythPushProg + 32 = InitIx.size ∧ InitIx.size = InitIx.liquidityBps ∧ InitIx.liquidityBps + 8 = InitIx.sizeSplit ∧
     LaunchIx.oracleCfg + 32 = LaunchIx.size := by
   decide
@@ -1926,17 +1928,32 @@ def MIN_POOL_SHARES : UInt64 := 2 * InsuranceModule.DEAD_INS_SHARES
   requireKeyEq (AccountView.keyPtr lp) (AccountView.dataPtr rcfg + RcfgOff.lpPfl) LErr.badRiskCfg
   return lp
 
-/-- Of the buffer's part `bAmt`, what stays in the market's fee account for the stakers: all of it once the market is resolved, in a config with
-    `keepsAtEnd`, else none. Toly's Core takes no payment into the buffer of a resolved market (docs/market-end.md). -/
+/-- Of the buffer's part `bAmt`, what is kept for the stakers instead of being paid into the buffer: all of it once the market is resolved,
+    in a config with `keepsAtEnd`, else none. Toly's Core takes no payment into the buffer of a resolved market (docs/market-end.md). -/
 @[noinline] def keptNow (cData mData : Ptr) (bAmt : UInt64) : SolanaM UInt64 := do
   if (← loadU8 cData CfgOff.keepsAtEnd) == 0 then return 0
   if (← loadU8 mData MktOff.status) != STATUS_RESOLVED then return 0
   return bAmt
 
-/-- Op 2 (`Distribute`). It splits what the market has accrued beyond `kept`. The buffer's part is the stakers' while its pool has
+/-- The base unit that `Distribute` leaves in the market's fee account while something is kept. Core closes a resolved market only with an
+    empty fee account, and `Leave` needs the market. -/
+def keptMark (kept : UInt64) : UInt64 := if kept == 0 then 0 else 1
+
+/-- The unit that this call leaves behind: the first of what is kept, if there is none yet. -/
+def newMark (mark kAmt : UInt64) : UInt64 := if mark == 0 && kAmt > 0 then 1 else 0
+
+/-- Counts `tAmt` more as kept in the token account at `keyPtr`. The first that is kept names the account; later ones take no other. It never
+    gets empty again: `leaveAmt` rounds down and the locked shares never leave. -/
+@[noinline] def countKept (rData keyPtr : Ptr) (kept tAmt : UInt64) : SolanaM Unit := do
+  if tAmt > 0 then
+    if kept == 0 then pubkeyCopy (rData + RecOff.keptAt) keyPtr
+    else requireKeyEq keyPtr (rData + RecOff.keptAt) LErr.badDestination
+  storeU64 rData RecOff.kept (← checkedAdd64 kept tAmt)
+
+/-- Op 2 (`Distribute`). It splits what the market has accrued beyond the mark. The buffer's part is the stakers' while its pool has
     `MIN_POOL_SHARES`, also after the market is resolved: anybody resolves a market, so the status must not decide who gets the fees. It is paid
-    into the buffer, or, where `keptNow` says so, stays in the market and is counted in `kept` for `Leave`. Else, and with no pool for the
-    liquidity's part: `splitProtocol`, `splitLiquidity`, `splitCreator`. A record without a liquidity part needs 13 accounts. -/
+    into the buffer, or, where `keptNow` says so, moves to the split address's token account and is counted in `kept` for `Leave`. Else, and with
+    no pool for the liquidity's part: `splitProtocol`, `splitLiquidity`, `splitCreator`. A record without a liquidity part needs 13 accounts. -/
 def handleDistribute (input : Ptr) : SolanaM Unit := do
   let (n, cfg, _, progId) ← parseIxOnly input
   SolanaM.require (n >= 13) Err.notEnoughAccountKeys
@@ -1976,9 +1993,10 @@ def handleDistribute (input : Ptr) : SolanaM Unit := do
   checkDestTok bufTok tokProg mint (AccountView.keyPtr splitPda)
 
   let owed ← loadU64 mData MktOff.rewardAccrued
-  let before ← loadU64 rData RecOff.kept
-  SolanaM.require (before <= owed) LErr.birthMismatch
-  let a := owed - before
+  let kept ← loadU64 rData RecOff.kept
+  let mark := keptMark kept
+  SolanaM.require (mark <= owed) LErr.birthMismatch
+  let a := owed - mark
   let pb ← loadU64 rData RecOff.protocolBps
   let bb ← loadU64 rData RecOff.bufferBps
   let lb ← loadU64 rData RecOff.liquidityBps
@@ -1992,13 +2010,15 @@ def handleDistribute (input : Ptr) : SolanaM Unit := do
   let cAmt := splitCreator a pb bb lb bufOk (lp != mkt)
   let kAmt ← keptNow cData mData bAmt
   let dAmt := bAmt - kAmt
+  let left := newMark mark kAmt
+  let tAmt := kAmt - left
   SolanaM.require (a > 0) LErr.nothingAccrued
   let bump ← loadU8 rData RecOff.splitBump
   if pAmt > 0 then
     cpiClaimReward percProg dex mkt splitPda mint dexVault protocolTok tokProg pAmt
       (AccountView.keyPtr mrec) bump
-  if dAmt + lAmt > 0 then
-    cpiClaimReward percProg dex mkt splitPda mint dexVault bufTok tokProg (dAmt + lAmt)
+  if dAmt + lAmt + tAmt > 0 then
+    cpiClaimReward percProg dex mkt splitPda mint dexVault bufTok tokProg (dAmt + lAmt + tAmt)
       (AccountView.keyPtr mrec) bump
   if dAmt > 0 then
     cpiDeposit IxOp.depositBuffer percProg dex mkt splitPda bufTok mint dexVault tokProg mrec dAmt
@@ -2007,9 +2027,9 @@ def handleDistribute (input : Ptr) : SolanaM Unit := do
   if cAmt > 0 then
     cpiClaimReward percProg dex mkt splitPda mint dexVault creatorTok tokProg cAmt
       (AccountView.keyPtr mrec) bump
-  SolanaM.require ((← loadU64 mData MktOff.rewardAccrued) == before + kAmt) LErr.birthMismatch
+  SolanaM.require ((← loadU64 mData MktOff.rewardAccrued) == mark + left) LErr.birthMismatch
 
-  storeU64 rData RecOff.kept (before + kAmt)
+  countKept rData (AccountView.keyPtr bufTok) kept tAmt
   storeU64 rData RecOff.cumProtocol (← checkedAdd64 (← loadU64 rData RecOff.cumProtocol) pAmt)
   storeU64 rData RecOff.cumBuffer   (← checkedAdd64 (← loadU64 rData RecOff.cumBuffer) bAmt)
   storeU64 rData RecOff.cumCreator  (← checkedAdd64 (← loadU64 rData RecOff.cumCreator) cAmt)
@@ -2020,6 +2040,27 @@ def handleDistribute (input : Ptr) : SolanaM Unit := do
   if lb != 0 then log64 EVT_LP_SHARE lAmt 0 0 nd
 
 /-! ## Leaving after the end -/
+/-- SPL Token `Transfer` of `amount` from a token account of the split address. -/
+@[noinline] def cpiPayKept (tokProg keptTok destTok splitPda : AccountView) (amount : UInt64) (recKeyPtr : Ptr) (bump : UInt8) :
+    SolanaM Unit := do
+  let buf ← stackAlloc 344
+  let metas := buf + 40
+  let infos := buf + 88
+  let data  := buf + 256
+  let sbuf  := buf + 272
+  storeU8  data 0 3
+  storeU64 data 1 amount
+  writeMeta metas        keptTok  1 0
+  writeMeta (metas + 16) destTok  1 0
+  writeMeta (metas + 32) splitPda 0 1
+  writeAccountInfo infos         keptTok
+  writeAccountInfo (infos + 56)  destTok
+  writeAccountInfo (infos + 112) splitPda
+  writeInstruction buf (AccountView.keyPtr tokProg) metas 3 data 9
+  let signersArr ← writeSplitSeeds sbuf recKeyPtr bump
+  let rc ← sysInvokeSignedC buf infos 3 signersArr 1
+  SolanaM.require (rc == 0) rc
+
 /-- InsuranceModule Op 8, the way out of a buffer pool, with the owner's signature passed on. -/
 @[noinline] def cpiPoolWithdraw (imProg pool receipt owner dex mkt dest mint dexVault tokProg percProg : AccountView)
     (shares least : UInt64) : SolanaM Unit := do
@@ -2083,13 +2124,18 @@ def handleDistribute (input : Ptr) : SolanaM Unit := do
   if kept == 0 || burned == 0 then return 0
   mulDiv64 kept burned total
 
+/-- Pays `amount` of what is kept, from the account that the record names and no other. -/
+@[noinline] def payKept (tokProg keptTok destTok splitPda mrec : AccountView) (amount : UInt64) : SolanaM Unit := do
+  requireKeyEq (AccountView.keyPtr keptTok) (AccountView.dataPtr mrec + RecOff.keptAt) LErr.badDestination
+  cpiPayKept tokProg keptTok destTok splitPda amount (AccountView.keyPtr mrec) (← loadU8 (AccountView.dataPtr mrec) RecOff.splitBump)
+
 /-- Op 10 (`Leave`), after the end of a market: a staker gives up shares of its buffer pool and gets, in the same call, their part of `kept`.
     Accounts: `cfg, record (W), core, dex, market (W), splitPda, mint, vault (W), token, poolProgram, pool (W), receipt (W), owner (S),
-    dest (W)`. Ix data: `[10, shares:u64, least:u64]`; `shares` 0 gives up shares that are worth nothing in the buffer. The pool program checks
-    the receipt, the owner and the shares. Refused while the market has fees that `Distribute` has not split. -/
+    dest (W), keptAt (W)`. Ix data: `[10, shares:u64, least:u64]`; `shares` 0 gives up shares that are worth nothing in the buffer. The pool
+    program checks the receipt, the owner and the shares. Refused while the market has fees that `Distribute` has not split. -/
 def handleLeave (input : Ptr) : SolanaM Unit := do
   let (n, cfg, ix, progId) ← parseIxOnly input
-  SolanaM.require (n >= 14 && ix.len == 17) Err.invalidInstructionData
+  SolanaM.require (n >= 15 && ix.len == 17) Err.invalidInstructionData
   let mrec     ← AccountView.nextCursor cfg
   let percProg ← AccountView.nextCursor mrec
   let dex      ← AccountView.nextCursor percProg
@@ -2103,9 +2149,10 @@ def handleLeave (input : Ptr) : SolanaM Unit := do
   let receipt  ← AccountView.nextCursor pool
   let owner    ← AccountView.nextCursor receipt
   let dest     ← AccountView.nextCursor owner
+  let keptTok  ← AccountView.nextCursor dest
   requireNonDup cfg; requireNonDup mrec; requireNonDup percProg; requireNonDup dex; requireNonDup mkt
   requireNonDup splitPda; requireNonDup mint; requireNonDup dexVault; requireNonDup tokProg; requireNonDup imProg
-  requireNonDup pool; requireNonDup receipt; requireNonDup owner; requireNonDup dest
+  requireNonDup pool; requireNonDup receipt; requireNonDup owner; requireNonDup dest; requireNonDup keptTok
   SolanaM.require (← AccountView.isWritable mrec) Err.invalidAccountData
   SolanaM.require (← AccountView.isSigner owner) Err.missingRequiredSignature
   checkCfg cfg progId
@@ -2127,7 +2174,7 @@ def handleLeave (input : Ptr) : SolanaM Unit := do
   SolanaM.require ((← loadU8 mData MktOff.status) == STATUS_RESOLVED) LErr.notEnded
   checkBufPool pool mkt cData mData
   let held ← loadU64 rData RecOff.kept
-  SolanaM.require ((← loadU64 mData MktOff.rewardAccrued) == held) LErr.payFirst
+  SolanaM.require ((← loadU64 mData MktOff.rewardAccrued) == keptMark held) LErr.payFirst
   let total ← loadU64 (AccountView.dataPtr pool) PoolOff.totalShares
   let shares ← loadU64 ix.ptr 1
   if shares == 0 then
@@ -2139,9 +2186,7 @@ def handleLeave (input : Ptr) : SolanaM Unit := do
   let burned := total - left
   let amt ← leaveAmt held burned total
   if amt > 0 then
-    cpiClaimReward percProg dex mkt splitPda mint dexVault dest tokProg amt
-      (AccountView.keyPtr mrec) (← loadU8 rData RecOff.splitBump)
-  SolanaM.require ((← loadU64 mData MktOff.rewardAccrued) == held - amt) LErr.birthMismatch
+    payKept tokProg keptTok dest splitPda mrec amt
   storeU64 rData RecOff.kept (held - amt)
   log64 EVT_LEAVE amt burned (held - amt) 0
 

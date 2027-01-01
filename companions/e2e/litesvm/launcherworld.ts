@@ -81,6 +81,8 @@ export class LauncherWorld extends RelayWorld {
     return { cfg, portfolio: a && a.owner.equals(prog) && a.data.length === rc.RC_CFG_SIZE && a.data.readUInt32LE(0) === 0x43524c50 ? rc.parseRiskCfg(a.data).lpPortfolio : undefined };
   }
   /** a second config of the same launcher, with the four-part split; every launch after this uses it */
+  /** The config as `InitLauncher` wrote it before `keepsAtEnd`: its markets are paid into the buffer after their end too (marketend.ts has the new way). */
+  madeBefore() { this.patch(this.lcfg.publicKey, (b) => { b[448] = 0; }); }
   fourParts(riskController: PublicKey, o: InitOpts = {}) {
     this.lcfg = Keypair.generate(); this.registry = Keypair.generate(); this.regIdx = new Map(); this.bps.protocol = LC.FEE_SPLIT.protocolBps; this.bps.buffer = LC.FEE_SPLIT.bufferBps;
     this.set(this.lcfg.publicKey, Buffer.alloc(LC.LAUNCHER_CFG_SIZE), this.launcher); this.set(this.registry.publicKey, Buffer.alloc(LC.FEED_REGISTRY_SIZE), this.launcher);

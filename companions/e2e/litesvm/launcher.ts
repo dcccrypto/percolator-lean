@@ -34,7 +34,7 @@ const ghost = (k: Keypair, program: PublicKey, size: number) => [SystemProgram.a
   W.refused("392.init-registry-without-lamports", [...ghost(g, W.launcher, LC.FEED_REGISTRY_SIZE), W.initIx({}, W.lcfg.publicKey, g.publicKey)], [W.lcfg, g, W.admin], null);
   W.must(W.initIx(), S); const c = LC.parseLauncherCfg(W.data(W.lcfg.publicKey)), reg = LC.parseFeedRegistry(W.data(W.registry.publicKey));
   check("L0.init", c.version === 11 && c.dex.equals(W.dex) && c.quoteMint.equals(W.mint) && c.protocolOwner.equals(W.owner_.publicKey) && c.insuranceModule.equals(W.insurance) && c.oracleAdapter.equals(W.adapter) && c.feedRelay.equals(W.relay)
-    && c.protocolBps === 3000n && c.bufferBps === 2000n && c.bufCooldown === 150n && c.bufDelay === 1500n && c.feedRegistry.equals(W.registry.publicKey) && W.data(W.lcfg.publicKey).subarray(408, 472).every((b) => b === 0));
+    && c.protocolBps === 3000n && c.bufferBps === 2000n && c.bufCooldown === 150n && c.bufDelay === 1500n && c.feedRegistry.equals(W.registry.publicKey) && W.data(W.lcfg.publicKey).subarray(408, 448).every((b) => b === 0) && W.data(W.lcfg.publicKey)[448] === 1 && W.data(W.lcfg.publicKey).subarray(449, 472).every((b) => b === 0));
   check("FR0.registry-initialized", reg.count === 0 && reg.cfg.equals(W.lcfg.publicKey) && reg.version === 11);
   W.refused("L0.reinit-refused", W.initIx(), S, null);
 }
@@ -214,7 +214,8 @@ for (const cls of [1, 0] as const) {
   const p0 = W.balance(t.protocol), c0 = W.balance(t.creator); W.must(W.resolveIx(M)); check(`R0.${nm}-resolved`, W.of(M, "status") === BigInt(RESOLVED));
   const left = W.of(M, "rewardAccrued"), kept = W.of(M, "buffer"); W.refused(`E.${nm}-close-waits-for-the-fees`, W.closeMarketIx(M, l.creator.publicKey), [], null);
   W.must(W.distributeIx(l, t)); const pc = (left * 3000n) / 10_000n + (held ? 0n : (left * 2000n) / 10_000n), bc = held ? (left * 2000n) / 10_000n : 0n;
-  check(`R1.${nm}-resolved-buffer-share-${held ? "to-the-stakers" : "to-protocol"}`, W.balance(t.protocol) - p0 === pc && W.balance(t.creator) - c0 === left - pc - bc && W.of(M, "buffer") === kept + bc && W.of(M, "rewardAccrued") === 0n && W.conserved(), `${left}`);
+  // With stakers the part is kept for them (`record.kept`, one unit of it in the market) instead of paid into the buffer.
+  check(`R1.${nm}-resolved-buffer-share-${held ? "to-the-stakers" : "to-protocol"}`, W.balance(t.protocol) - p0 === pc && W.balance(t.creator) - c0 === left - pc - bc && W.of(M, "buffer") === kept && W.of(M, "rewardAccrued") === (held ? 1n : 0n) && W.rec(l).kept === (held ? bc - 1n : 0n) && W.conserved(), `${left}`);
   check(`R1.${nm}-the-buffer-holds-the-stake-and-its-part`, kept === stake + sumB, `${kept} in the buffer`);
   if (held) W.refused(`E.${nm}-close-with-money-in-the-buffer`, W.closeMarketIx(M, l.creator.publicKey), [], null, "the stakers' money is still in it");
   else { W.must(W.closeMarketIx(M, l.creator.publicKey)); check(`E.${nm}-closes-without-stakers`, W.get(M) === null); W.markets = W.markets.filter((k) => !k.equals(M)); }

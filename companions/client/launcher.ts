@@ -164,20 +164,22 @@ export function distribute(lp: PublicKey, a: {
 }
 /** Op 10, after the end of a market (status RESOLVED): give up `shares` of the buffer pool, at least `least` out of the buffer, and get in the same
  *  call the part of `record.kept` that those shares are of the pool: `leavePart`. `shares` 0: all of them, when they are worth nothing in the buffer
- *  (the pool's `Forfeit`). Send `distribute` in front when the market's `rewardAccrued` is above `record.kept`: `leave` refuses otherwise. `dest`: a
- *  token account of the owner. */
+ *  (the pool's `Forfeit`). Send `distribute` in front when the market's `rewardAccrued` is above `keptMark(record.kept)`: `leave` refuses
+ *  otherwise. `dest`: a token account of the owner. `keptAt`: `record.keptAt`; while `record.kept` is 0, the `bufTok` of the `distribute` in front. */
 export function leave(lp: PublicKey, a: {
   cfg: PublicKey; record: PublicKey; percolator: PublicKey; dex: PublicKey; market: PublicKey; splitPda: PublicKey; mint: PublicKey; dexVault: PublicKey;
-  tokenProgram: PublicKey; insuranceModule: PublicKey; bufPool: PublicKey; receipt: PublicKey; owner: PublicKey; dest: PublicKey; shares: bigint; least: bigint;
+  tokenProgram: PublicKey; insuranceModule: PublicKey; bufPool: PublicKey; receipt: PublicKey; owner: PublicKey; dest: PublicKey; keptAt: PublicKey; shares: bigint; least: bigint;
 }) {
   const d = Buffer.alloc(17); d.writeUInt8(10, 0); d.writeBigUInt64LE(a.shares, 1); d.writeBigUInt64LE(a.least, 9);
   return new TransactionInstruction({
     programId: lp,
     keys: [r(a.cfg), w(a.record), r(a.percolator), r(a.dex), w(a.market), r(a.splitPda), r(a.mint), w(a.dexVault), r(a.tokenProgram), r(a.insuranceModule),
-      w(a.bufPool), w(a.receipt), r(a.owner, true), w(a.dest)],
+      w(a.bufPool), w(a.receipt), r(a.owner, true), w(a.dest), w(a.keptAt)],
     data: d,
   });
 }
+/** what `distribute` leaves in the market's fee account while something is kept, so that Core does not close the market before the stakers left */
+export const keptMark = (kept: bigint) => (kept === 0n ? 0n : 1n);
 /** the part of the record's `kept` that `shares` of a buffer pool of `totalShares` get by `leave`, rounded down */
 export const leavePart = (kept: bigint, shares: bigint, totalShares: bigint) => (totalShares === 0n ? 0n : (kept * shares) / totalShares);
 /** Who gets what of `fees`, as the program pays it (Launcher.lean `splitProtocol`, `planBuffer`, `splitLiquidity`, `splitCreator`).
@@ -380,7 +382,8 @@ export function parseMarketRecord(b: Buffer) {
   return { splitBump: b[4], verified: b[5], oracleClass: b[6], oracleBump: b[7], cfg: pk(b, 8), market: pk(b, 40), creator: pk(b, 72), marketId: u64(b, 104),
     protocolBps: u64(b, 112), cumProtocol: u64(b, 120), cumCreator: u64(b, 128), distributions: u64(b, 136),
     launchSlot: u64(b, 144), tradeFeeBps: u64(b, 152), bufferBps: u64(b, 160), cumBuffer: u64(b, 168), adapterCfg: pk(b, 176), liquidityBps: u64(b, 208), cumLiquidity: u64(b, 216),
-    /** of the market's `rewardAccrued`, what waits for the stakers since the market ended */ kept: u64(b, 224) };
+    /** what waits for the stakers since the market ended, in `keptAt` */ kept: u64(b, 224),
+    /** the token account of the split address that holds `kept`: `distribute` takes no other as `bufTok` while it keeps */ keptAt: pk(b, 232) };
 }
 
 /**
