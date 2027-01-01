@@ -134,7 +134,7 @@ index d374e2bf3..fc2505f4a 100644
  
    -- Adaptive EV+ EWMA Update #2: Persist authenticated `lpPfl` inventory & Hawkes/VPIN state
 diff --git a/Percolator/PercolatorVault.lean b/Percolator/PercolatorVault.lean
-index 0be1d1265..a1c5fa1ef 100644
+index 0be1d1265..9786f009e 100644
 --- a/Percolator/PercolatorVault.lean
 +++ b/Percolator/PercolatorVault.lean
 @@ -1570,8 +1570,8 @@ def handleRequestVaultAmmExit (input : Ptr) : SolanaM Unit :=
@@ -157,11 +157,11 @@ index 0be1d1265..a1c5fa1ef 100644
 +    the snapshot, this request included, are at most a quarter of the shares left once the rest of the snapshot is paid.
 +    The request stays queued with the same shares, unlock slot and payout cap; its receipt gets the current
 +    `ammExitEpoch`, as if it had been made after the arm, so the next Op 7 counts it again.
-+    A request that is due is refused (`withdrawAlreadyPending`): Op 3 or Op 9 pays it.
++    A younger request is refused (`withdrawTimerActive`), and one that is due (`withdrawAlreadyPending`): Op 3 or Op 9 pays it.
 +    Why a quarter: the AMM opens up to 10% margin use (Issue #59) and an exit may leave 20%, so at the prices of those
 +    trades three quarters of the equity still carry them.
-+    A request made later is not limited by this. With a lockup no longer than the delay it is due later; with a longer
-+    lockup it can be due, and paid, before a released one.
++    A request made later is not limited by this. With a lockup no longer than the delay it is due at least
++    `RELEASE_MIN_AGE` slots later; with a longer lockup it can be due, and paid, before a released one.
 +    Accounts (2): `0. vault (W)`, `1. receipt (W)`. Ix data (`>= 1` B): `[10]`. -/
 +def handleReleaseEarlyRequest (input : Ptr) : SolanaM Unit := do
 +  let (vault, receipt, ix, progId) ← parseStrict2 input PErr.aliasedAccounts
@@ -214,10 +214,10 @@ index 5a30db4e8..fbe87f16d 100644
  namespace VErr
    def lockupActive      : UInt64 := 501
 diff --git a/Percolator/Vault/Impl/VaultDsl.lean b/Percolator/Vault/Impl/VaultDsl.lean
-index cf0be1a8c..67d25d312 100644
+index cf0be1a8c..8a8d9de41 100644
 --- a/Percolator/Vault/Impl/VaultDsl.lean
 +++ b/Percolator/Vault/Impl/VaultDsl.lean
-@@ -423,6 +423,78 @@ structure CancelPlan where
+@@ -423,6 +423,86 @@ structure CancelPlan where
      .put PvRecOff.startSlot slot .nil
    event := fun a slot b => ⟨EVT_PV_CANCEL_WITHDRAW, a.oldPend, b.newPend, slot, 0⟩
  
@@ -233,6 +233,7 @@ index cf0be1a8c..67d25d312 100644
 +  lastDeposit : UInt64
 +  lockup : UInt64
 +  unlock : UInt64
++  asked : UInt64
 +  epoch : UInt64
 +  armed : UInt64
 +  stamp : UInt64
@@ -256,10 +257,11 @@ index cf0be1a8c..67d25d312 100644
 +  let lastDeposit ← word receipt PvRecOff.lastDepositSlot
 +  let lockup ← word vault PvOff.lockupSlots
 +  let unlock ← word receipt PvRecOff.withdrawUnlockSlot
++  let asked ← word receipt PvRecOff.withdrawRequestSlot
 +  let epoch ← word vault PvOff.ammExitEpoch
 +  let armed ← word vault PvOff.armedPendingShares
 +  let word0 ← word receipt PvRecOff.magic
-+  return ⟨pending, queued, total, lastDeposit, lockup, unlock, epoch, armed, pvStampOf word0⟩
++  return ⟨pending, queued, total, lastDeposit, lockup, unlock, asked, epoch, armed, pvStampOf word0⟩
 +
 +structure ReleasePlan where
 +  newArmed : UInt64
@@ -268,6 +270,10 @@ index cf0be1a8c..67d25d312 100644
 +@[inline] def releaseOthers (armed pending : UInt64) : UInt64 :=
 +  if armed >= pending then armed - pending else 0
 +
++/-- Slots a request must be old before Op 10 takes it: with a lockup no longer than the delay, whatever is queued after
++    the release is due at least this much later. -/
++def RELEASE_MIN_AGE : UInt64 := 150
++
 +/-- Takes a request queued before the arm that cannot be paid yet, if all queued shares outside the snapshot (made after
 +    the arm, released before, and this one) are at most a quarter of the shares left once the other requests of the
 +    snapshot are paid. Anything payable is settled by Op 9; anything larger keeps its place in the snapshot. -/
@@ -275,6 +281,8 @@ index cf0be1a8c..67d25d312 100644
 +    LeanSVM.Verify.Query.Scalar ReleasePlan :=
 +  (LeanSVM.Verify.Query.Scalar.require (a.stamp < a.epoch && 0 < a.pending)
 +    VErr.withdrawNotRequested).bind fun _ =>
++  (LeanSVM.Verify.Query.Scalar.add a.asked RELEASE_MIN_AGE).bind fun old =>
++  (LeanSVM.Verify.Query.Scalar.require (old <= slot) VErr.withdrawTimerActive).bind fun _ =>
 +  (LeanSVM.Verify.Query.Scalar.sub a.queued (releaseOthers a.armed a.pending)).bind fun outside =>
 +  (LeanSVM.Verify.Query.Scalar.sub a.total (releaseOthers a.armed a.pending)).bind fun rest =>
 +  (LeanSVM.Verify.Query.Scalar.require (outside <= rest / 4) VErr.capExceeded).bind fun _ =>
@@ -335,10 +343,10 @@ index d0339d5b9..7e3498d8e 100644
  mod insurance_exit_tests;
 diff --git a/svm-runner/src/matcher_vault_tests.rs b/svm-runner/src/matcher_vault_tests.rs
 new file mode 100644
-index 000000000..292e62a16
+index 000000000..1af5f112a
 --- /dev/null
 +++ b/svm-runner/src/matcher_vault_tests.rs
-@@ -0,0 +1,575 @@
+@@ -0,0 +1,613 @@
 +//! OracleAmmMatcher quotes while a market winds down or is haircut, and PercolatorVault Op 10 (`ReleaseEarlyRequest`),
 +//! on the certified ELFs.
 +use super::*;
@@ -707,7 +715,7 @@ index 000000000..292e62a16
 +    assert!(err.contains(&format!("InstructionError(0, Custom({code}))")), "{what}: {err}");
 +}
 +
-+/// Alice's request for 95 % is due, Bob's for one share is new, and the vault stopped its AMM for both.
++/// Alice's request for 95 % is due, Bob's for one share is 150 slots old, and the vault stopped its AMM for both.
 +fn stopped() -> (Vault, Lp, u64, Lp) {
 +    stopped_with(USD, |_, _| 1)
 +}
@@ -723,6 +731,7 @@ index 000000000..292e62a16
 +    v.request(&bob, bobs);
 +    v.stop().unwrap();
 +    assert_eq!(v.armed(), shares + bobs);
++    v.crank(150);
 +    (v, alice, shares, bob)
 +}
 +
@@ -796,6 +805,7 @@ index 000000000..292e62a16
 +    v.request(&carol, shares);
 +    v.stop().unwrap();
 +    assert_eq!(v.armed(), shares + 1, "Bob's request counts again");
++    v.crank(150);
 +    refused(v.release(carol.rec), 502, "a large early request keeps its place");
 +}
 +
@@ -859,6 +869,10 @@ index 000000000..292e62a16
 +    v.release_with(bob.rec, bob.rec, at(now, now + 1)).expect("one slot of the delay is left");
 +    v.release_with(bob.rec, bob.rec, at(now + 1, now)).expect("one slot of the lockup is left");
 +    refused(v.release_with(bob.rec, bob.rec, at(now, now)), 515, "both are over");
++    // And only from 150 slots after it was made.
++    let made = |slot: u64| move |a: &mut Account| a.data[PVR_WITHDRAW_REQUEST_SLOT..][..8].copy_from_slice(&slot.to_le_bytes());
++    refused(v.release_with(bob.rec, bob.rec, made(now - 149)), 514, "149 slots old");
++    v.release_with(bob.rec, bob.rec, made(now - 150)).expect("150 slots old");
 +    let mut due = v.w.e.svm.get_account(&bob.rec).unwrap();
 +    at(now, now)(&mut due);
 +    v.w.e.svm.set_account(bob.rec, due).unwrap();
@@ -876,6 +890,7 @@ index 000000000..292e62a16
 +    v.stop().unwrap();
 +    v.trade(1, 19 * USD).unwrap();
 +    assert_eq!(v.armed(), asked.iter().sum::<u64>());
++    v.crank(150);
 +
 +    // 280 of the 1,180 that are left: a quarter is 295. What Alice asks for after the stop counts too.
 +    v.request(&alice, 20 * USD);
@@ -913,4 +928,35 @@ index 000000000..292e62a16
 +    for _ in 0..10 { v.crank(100); }
 +    for lp in [&bob, &carol] { v.settle(lp).expect("paid while the position is open"); }
 +    assert_eq!(read_u64(&v.w.e.svm, &v.vault, PV_TOTAL_PENDING_SHARES), 0);
++}
++
++#[test]
++fn nobody_who_asks_after_a_release_is_paid_before_it() {
++    // 900 stay, Alice asks for 1,140 while the AMM is full; the vault stops it and the taker closes.
++    let (mut v, _stays) = Vault::new();
++    let alice = v.deposit(1_140 * USD, true);
++    for _ in 0..6 { v.crank(100); }
++    v.trade(0, 15 * USD).unwrap();
++    let n = read_u64(&v.w.e.svm, &alice.rec, PVR_SHARES);
++    v.request(&alice, n);
++    let due = read_u64(&v.w.e.svm, &alice.rec, PVR_WITHDRAW_UNLOCK_SLOT);
++    v.stop().unwrap();
++    v.trade(1, 20 * USD).unwrap();
++
++    // Somebody deposits so much that Alice is below a quarter, releases her and asks for his money back in the same slot.
++    let large = v.deposit(2_600 * USD, false);
++    let all = read_u64(&v.w.e.svm, &large.rec, PVR_SHARES);
++    refused(v.release(alice.rec), 514, "Alice has just asked");
++    v.crank(150);
++    v.release(alice.rec).expect("Op 10");
++    v.request(&large, all);
++    v.reopen().unwrap();
++    v.trade(0, 20 * USD).unwrap();
++
++    // 149 slots after Alice is due he still cannot leave, and she is paid with the AMM full.
++    while v.w.e.slot < due + 149 { let d = (due + 149 - v.w.e.slot).min(100); v.crank(d); }
++    refused(v.settle(&large), 514, "his delay counts");
++    v.settle(&alice).expect("Alice is paid");
++    v.crank(1);
++    refused(v.settle(&large), 510, "one slot later his delay is over, and the open position holds him");
 +}
