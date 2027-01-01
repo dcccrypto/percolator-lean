@@ -1690,15 +1690,15 @@ def handleSettleMaturedWithdrawVault (input : Ptr) : SolanaM Unit := do
   pvRequireExitGate (AccountView.dataPtr vaultPfl) payout
 
 /-- Op 10 (`ReleaseEarlyRequest`): permissionless. Takes one queued request out of the snapshot Op 8 waits for, if it
-    was queued before the current arm, is still inside its lockup or its withdrawal delay, and is at most a quarter of
-    the shares left once the rest of the snapshot is paid. The request stays queued with the same shares, unlock slot
-    and payout cap; its receipt gets the current `ammExitEpoch`, as if it had been made after the arm, so the next Op 7
-    counts it again.
+    was queued before the current arm, is still inside its lockup or its withdrawal delay, and all queued shares outside
+    the snapshot, this request included, are at most a quarter of the shares left once the rest of the snapshot is paid.
+    The request stays queued with the same shares, unlock slot and payout cap; its receipt gets the current
+    `ammExitEpoch`, as if it had been made after the arm, so the next Op 7 counts it again.
     A request that is due is refused (`withdrawAlreadyPending`): Op 3 or Op 9 pays it.
     Why a quarter: the AMM opens up to 10% margin use (Issue #59) and an exit may leave 20%, so at the prices of those
     trades three quarters of the equity still carry them.
-    The limit is for each request, not for their sum: several small ones can leave one after the other. Op 7 looks at
-    all queued shares, so a shortfall they make together stops the AMM again.
+    A request made later is not limited by this. With a lockup no longer than the delay it is due later; with a longer
+    lockup it can be due, and paid, before a released one.
     Accounts (2): `0. vault (W)`, `1. receipt (W)`. Ix data (`>= 1` B): `[10]`. -/
 def handleReleaseEarlyRequest (input : Ptr) : SolanaM Unit := do
   let (vault, receipt, ix, progId) ← parseStrict2 input PErr.aliasedAccounts
