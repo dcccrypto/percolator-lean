@@ -450,7 +450,7 @@ function world(run: number) {
   const ask = (x: MSeat, o: { qty?: bigint; worst?: bigint; signer?: Keypair } = {}) => {
     where = `ask ${x.name}`; const dead = [...x.old, stranger], signer = o.signer ?? (rnd(8) ? (rnd(3) ? x.keys.find((y) => y)?.kp ?? x.s.kp : x.s.kp) : pick(dead));
     const qty = o.qty ?? (rnd(3) ? MAX : BigInt(1 + rnd(5)) * U), t = M(x).truth, worst = o.worst ?? (rnd(4) ? 0n : near(t, 100)), no: { why: string; code: number | null }[] = [];
-    if (!isLive(x, signer.publicKey)) no.push({ why: "key", code: ord.OERR.notTrader }); const beside = !!x.wish?.forced && x.wish.qty === 0n; if (x.wish && !beside) no.push({ why: "asked", code: ord.OERR.busy });
+    if (!isLive(x, signer.publicKey)) no.push({ why: "key", code: ord.OERR.notTrader }); const w = nowWish(x), beside = !!w?.forced && w.qty === 0n; if (w && !beside) no.push({ why: "asked", code: ord.OERR.busy }); if (!w && x.wish) note("asked-after-the-pools-close-was-over");
     const before = snap(), s = W.ask(x.s, { qty, worst: worst || undefined, signer });
     if (judge("ask", s, no, false)) { if (beside && liveForced(x)) { note("asked-beside-the-pools-close"); x.wish = { ...x.wish!, qty, worst, own: W.slot, time: W.ts }; } else x.wish = { qty, worst, slot: W.slot, own: W.slot, time: W.ts, near: false, forced: false }; bump(x); }
     after(before, s.ok, [x]);

@@ -775,8 +775,9 @@ theorem mayDrop_forced {sd : Ptr} {now ts : UInt64} {s t : SvmState} (h : mayDro
   obtain ⟨c, e⟩ := (require_ok_iff ..).mp h
   exact ⟨e, UInt64.lt_iff_toNat_lt.mp (of_decide_eq_true c)⟩
 
-/-- **After its time a close by the pool holds nobody**: whatever the seat was before, once `forceOver` has looked at it, it is the pool's to close only while it can
-    still be filled. Ops 14, 16, 17 and 21, a payout and a new key begin with it. And it is not begun anew in that time: `stillForced` says so then, and op 21 returns. -/
+/-- **After its last slot no close by the pool stays on a seat that `forceOver` has looked at**: whatever the seat was before, it is the pool's to close after that only
+    while the close can still be filled. (A wish of the owner that still has time then stands alone, and holds the seat as any wish.) Which ops do this: see `forceOver`.
+    And the close is not begun anew in that time: `stillForced` says so then, and op 21 returns. -/
 theorem forceOver_ok {sd : Ptr} {now : UInt64} {s t : SvmState} (h : forceOver sd now s = .ok () t) (hsd : sd.toNat + 320 ≤ 2 ^ 64)
     (hf : t.readU8 (sd + SeatOff.state) = FORCED) : now.toNat ≤ (t.readU64 (sd + SeatOff.askSlot) + PUSH_LIFE).toNat := by
   have a6 := at_ sd SeatOff.state (by decide) hsd; have a7 := at_ sd SeatOff.askLate (by decide) hsd

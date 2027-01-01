@@ -226,8 +226,9 @@ def agreeU (lo hi band : UInt64) : Bool := (hi - lo) * BPS_DEN <= lo * band
   storeU8 s SeatOff.askLate 0
   log64 EVT_ASK 6 0 0 (← loadU64 s SeatOff.askTime)
 
-/-- The time for the pool's close is over: it goes to the owner's wish if that one still has time, and else it ends (`endForce`). Ops 14, 16, 17, 21, the taking out
-    of money and a new key begin with this: none of them sees a seat that is FORCED and cannot be filled. Op 15 asks `stillForced` itself. -/
+/-- When the time for the pool's close is over, it goes to the owner's wish if that one still has time, and else it ends (`endForce`). Ops 14 to 17, the taking out of
+    money and a new key do this before they act on the state; op 21 does it when it is about to mark the seat. Op 19 does not: a seat that is marked and has no
+    position left is freed by op 17 first. -/
 @[noinline] def forceOver (s : Ptr) (now : UInt64) : SolanaM Unit := do
   if (← loadU8 s SeatOff.state) != FORCED then return ()
   if (← stillForced s now) == 1 then return ()
@@ -954,6 +955,7 @@ def handleAskClose (input : Ptr) : SolanaM Unit := do
   let qty ← loadU64 ix.ptr 8
   let worst ← loadU64 ix.ptr 16
   SolanaM.require (qty != 0) RErr.badParams
+  forceOver s now
   nextSeq s
   askOwn s qty worst now ts
   log64 EVT_ASK 1 0 qty ts
