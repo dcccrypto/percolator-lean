@@ -1,0 +1,88 @@
+# Only on ci/matcher-vault-0101: programs and rows, and the proofs that read the two programs.
+name: matcher-vault
+on: { push: { branches: ['ci/matcher-vault-0101'] } }
+permissions: { contents: read, actions: read }
+env:
+  # The run whose builds these jobs start from; empty: from nothing.
+  FROM_RUN: ""
+concurrency: { group: matcher-vault-0101, cancel-in-progress: true }
+defaults: { run: { shell: bash } }
+jobs:
+  programs:
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - run: |
+          sudo fallocate -l 20G /mnt/sw && sudo chmod 600 /mnt/sw && sudo mkswap /mnt/sw && sudo swapon /mnt/sw
+          curl -sSfL --retry 8 --retry-all-errors -o /tmp/e.sh https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh && sh /tmp/e.sh -y --default-toolchain none && echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+          rustup toolchain install 1.98.1 --profile minimal
+      - name: The programs of devnet
+        run: |
+          git fetch -q --depth 1 origin track/devnet
+          mkdir -p old build
+          for p in percolator oracle_adapter oracle_amm_matcher percolator_vault; do
+            git show "FETCH_HEAD:companions/tools/scenario-harness/elfs/core_$p.so" > old/$p.so; done
+          sha256sum old/*.so; cp old/*.so build/
+      - name: Rows on the programs of devnet (all red)
+        run: |
+          cd svm-runner; cargo +1.98.1 test --release matcher_vault > /tmp/old.log 2>&1 && { echo "green on the old programs"; exit 1; }
+          grep -E "^test |test result" /tmp/old.log; grep -q "test result: FAILED. 0 passed; 7 failed" /tmp/old.log
+      - name: The build of the run before
+        if: env.FROM_RUN != ''
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          gh run download "$FROM_RUN" -R "$GITHUB_REPOSITORY" -n lake-programs -D /tmp/prev
+          mkdir -p .lake; tar -C .lake -I zstd -xf /tmp/prev/lake.tar.zst; rm -r /tmp/prev
+      - name: Build and certify
+        run: |
+          lake build lean-svm:lean-svm Percolator.PercolatorVault Percolator.OracleAmmMatcher > /tmp/b.log 2>&1 || { grep -E 'error' -A30 /tmp/b.log | head -200; exit 1; }
+          L=.lake/packages/lean-svm/.lake/build; r=0
+          for x in "PercolatorVault percolator_vault" "OracleAmmMatcher oracle_amm_matcher"; do set -- $x
+            LEAN_PATH=$L/lib/lean:.lake/build/lib/lean $L/bin/lean-svm build Percolator.$1 Percolator.$1.entrypoint -o build/$2.so --certify > /tmp/$2.log 2>&1 || { tail -40 /tmp/$2.log; r=1; }
+            grep refinement /tmp/$2.log || r=1; done
+          sha256sum build/*.so; wc -c build/*.so; exit $r
+      - name: Rows on the new programs (all green)
+        run: cd svm-runner; cargo +1.98.1 test --release matcher_vault 2>&1 | grep -v '^warning' | tail -60; exit ${PIPESTATUS[0]}
+      - name: The vault and matcher rows that were there before
+        run: cd svm-runner; cargo +1.98.1 test --release -- boring_47 boring_69 boring_74 boring_96 boring_97 boring_104 2>&1 | grep -E "^test |panicked|result"; exit ${PIPESTATUS[0]}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: programs, path: build/*.so, retention-days: 7 }
+      - if: always()
+        run: tar -C .lake -I 'zstd -3 -T0' -cf /tmp/lake.tar.zst . && ls -l /tmp/lake.tar.zst
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: lake-programs, path: /tmp/lake.tar.zst, retention-days: 3, compression-level: 0 }
+  proofs:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { n: matcher, m: "Matchers.Audit.MatchersAll Matchers.Proofs.MatchersAll Verify.OracleAmmExit Verify.TypedOracleAmmSpecs Verify.PromiseCompanionFootprints" }
+          - { n: vault-eq, m: "Vault.Proofs.VaultDslEq Vault.Proofs.Vault Vault.Proofs.VaultDispatchRun Verify.TypedCertifiedPercolatorVault Verify.TypedCertifiedOracleAmmMatcher" }
+          - { n: vault-all, m: "Vault.Audit.VaultAll Vault.CrossAudit Verify.VaultAmmExitTrigger" }
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - run: |
+          sudo fallocate -l 24G /mnt/sw && sudo chmod 600 /mnt/sw && sudo mkswap /mnt/sw && sudo swapon /mnt/sw
+          curl -sSfL --retry 8 --retry-all-errors -o /tmp/e.sh https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh && sh /tmp/e.sh -y --default-toolchain none && echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - name: The build of the run before
+        if: env.FROM_RUN != ''
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          gh run download "$FROM_RUN" -R "$GITHUB_REPOSITORY" -n lake-${{ matrix.n }} -D /tmp/prev
+          mkdir -p .lake; tar -C .lake -I zstd -xf /tmp/prev/lake.tar.zst; rm -r /tmp/prev
+      - name: ${{ matrix.n }}
+        run: |
+          r=0; lake build $(for x in ${{ matrix.m }}; do echo Percolator.$x; done) > /tmp/p.log 2>&1 || r=$?
+          grep -nE 'error:|declaration uses|sorryAx' -A30 /tmp/p.log | head -500; tail -3 /tmp/p.log; exit $r
+      - if: always()
+        run: tar -C .lake -I 'zstd -3 -T0' -cf /tmp/lake.tar.zst . && ls -l /tmp/lake.tar.zst
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: lake-${{ matrix.n }}, path: /tmp/lake.tar.zst, retention-days: 3, compression-level: 0 }
