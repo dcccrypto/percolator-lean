@@ -248,7 +248,7 @@ o("po_forced_locked", "  SolanaM.require (st == FORCED) OErr.busy\n", "  SolanaM
 o("po_flat_stays_marked", *drop("  endIfFlat s tData (← loadU64 cData CfgOff.marketId)"), ["OWN.free-at-once"], "-", "his money waits behind a close of nothing")
 o("po_part_ends_the_close", *drop("  if (← legRawMag tData mid) != 0 then return ()"), ["OWN.a-part-does-not-end-it"], "-", "AL-1 again: a winner sells one contract and keeps the rest")
 o("po_busy_withdraw", *drop("  SolanaM.require ((← loadU8 s SeatOff.state) != ASKED) OErr.busy"), ["ASK.no-withdrawal-now"], "1042", "margin leaves while a close waits")
-o("po_busy_ask", "    else requireState s 0\n    startAsk s qty worst now ts\n", "    startAsk s qty worst now ts\n", ["ASK.not-twice"], "1042", "a wish is renewed for ever")
+o("po_busy_ask", "    else requireState s 0\n    startAsk s qty worst now ts\n", "    startAsk s qty worst now ts\n", ["ASK.not-twice", "AGAIN.free.asks.160."], "1042", "a wish is renewed for ever, also one that stood beside a close by the pool")
 o("po_busy_settle", "  if (← loadU8 s SeatOff.state) == 0 then return () -- somebody was faster\n", "", ["ASK.no-wish-no-fill", "ASK.once"], "1042", "a settled wish is filled again by anybody")
 o("po_ask_ends_orders", "  nextSeq s\n  askOwn s qty worst now ts\n", "  askOwn s qty worst now ts\n", ["STR.a-wish-ends-orders"], "1045", "an order from before the wish fills after it")
 o("po_push_delay", *drop("  SolanaM.require (asked + PUSH_DELAY <= (← loadU64 (AccountView.dataPtr feed) OracleAdapter.FeedOff.publishSlot)) OErr.notYet"), ["PSH.post-too-early"], "1052", "a wish is filled at a price that was known when it was made")
