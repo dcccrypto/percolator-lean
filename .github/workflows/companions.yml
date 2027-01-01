@@ -345,7 +345,7 @@ jobs:
             orders) S="closed-dex orders"; export PART=0/$ORDERS_PARTS;;
             orders-*) S=orders; export PART=$((${SUITE#orders-} - 1))/$ORDERS_PARTS;;
             waits) S="closed-waits closed-rounds";;
-            waits-2) S="closed-cuts orders-funding orders-pays";;
+            waits-2) S="closed-cuts orders-funding orders-pays feed-strangers"; export CORE_DIR=$GITHUB_WORKSPACE/$PIN/build;; # (feed-strangers: what a stranger can put on our price feeds)
             servers-three) S=orders-servers; export THREE=1 FAST=0;;
             servers-relay-*) S=orders-servers; export RELAY=orders-relay/relay.mjs PART=${SUITE#servers-relay-}/$RELAY_PARTS FAST=0;;
             servers-*) S=orders-servers; export PART=${SUITE#servers-}/$SERVERS_PARTS FAST=0;;
