@@ -15,7 +15,7 @@ import * as C from "../../core2/index.js";
 const guard = (id: string, f: () => void) => { try { f(); } catch (e) { check(`${id}.runs-to-the-end (red before)`, false, String((e as Error).message).split("\n")[0]); } };
 const P = 100n * U, SHUT = 508, WORTH = 516, usd = (x: bigint) => `$${(Number(x) / 1e6).toFixed(6)}`, part = (f: bigint, bps: bigint) => (f * bps) / 10_000n;
 type Staker = ReturnType<OrderWorld["stake"]>;
-const world = (open = false) => { const W = new OrderWorld(open ? { open: true } : undefined); W.fourParts(W.rc); W.madeBefore(); return W; };
+const world = (open = false) => { const W = new OrderWorld(open ? { open: true } : undefined); W.fourParts(W.rc); return W; };
 const lpMoney = (W: OrderWorld, k: PublicKey) => { const x = C.parsePortfolio(W.data(k)); return x.capital + x.totalLockedMm; };
 const shares = (W: OrderWorld, l: Launch) => C.parseInsPool(W.data(l.pool)).totalShares;
 const forfeit = (W: OrderWorld, l: Launch, s: Staker) => C.insForfeit(W.insurance, { pool: l.pool, receipt: s.receipt.publicKey, owner: s.k.publicKey, market: l.market.publicKey });

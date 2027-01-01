@@ -17,7 +17,7 @@ const seen: Record<string, number> = {}, hit = (k: string) => { seen[k] = (seen[
 
 function run(seed: number): string | null {
   let x = (seed * 2654435761) >>> 0; const rnd = (n: number) => { x ^= x << 13; x >>>= 0; x ^= x >>> 17; x ^= x << 5; x >>>= 0; return x % n; }, pick = <T,>(a: readonly T[]): T => a[rnd(a.length)];
-  const W = new OrderWorld({ open: true }); W.fourParts(W.rc); W.madeBefore(); const l = W.live(W.feed(0x40 + (seed % 60), P), 1, TERMS), M = l.market.publicKey, log: string[] = [];
+  const W = new OrderWorld({ open: true }); W.fourParts(W.rc); const l = W.live(W.feed(0x40 + (seed % 60), P), 1, TERMS), M = l.market.publicKey, log: string[] = [];
   const long = W.owner(1_000_000n * U), short = W.owner(1_000_000n * U), money = () => [W.of(M, "buffer"), W.of(M, "rewardAccrued")] as const, status = () => Number(W.of(M, "status"));
   const who: S[] = [0, 1, 2].map(() => ({ s: W.staker(l, 1_000_000n * U), shares: 0n, asked: 0n, most: 0n, unlock: 0n, last: 0n, opened: false }));
   let total = 0n, buffer = 0n, locked = 0n; // `locked`: shares that nobody holds: 1,000, and one for each unit that lay there before the first stake

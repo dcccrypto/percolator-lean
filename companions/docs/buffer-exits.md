@@ -13,6 +13,8 @@ After every step it compares the money with these rules to the unit; the way out
 The 16 % go to the creator's side instead **when the pool has fewer than 2,000 shares at that moment**: no pool, no stake yet, or everybody has left.
 One exception: somebody gave the buffer $0.001 or more **before the first stake**. Then 2,000 shares or more are locked, and after everybody has left the 16 % still go into the buffer, where they cover losses and otherwise belong to nobody. A stranger can do that to a market without stakes for $0.002 (row BE8; with the line at 20,000 shares it took $0.02). After a gift of $0.001 one dollar staked before the fees come gets 99.8 % of them back. A launch that makes the first stake itself leaves no room for it.
 
+A config that keeps (`market-end.md`, for a Core that takes no payment into the buffer of a resolved market) is different after the end: the 16 % are not paid into the buffer but kept for the stakers, `Distribute` needs data `[2, 1]`, and a staker leaves by `Leave`, which pays both parts.
+
 ## A staker: from every state there is a way out
 
 Pay out first (`Distribute`; 909 means that nothing waits, and is no obstacle). Then only two cases are left:
