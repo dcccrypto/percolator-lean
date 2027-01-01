@@ -7,7 +7,16 @@ import { USER_MARKET } from "../../client/feedrelay.js";
 import { Case as Kit, crowd, rng, usd, U, core, rc, TOKEN, type Opt } from "./empty-kit.js";
 /** the longest time without a price that a token market launched today may have, and the one it is launched with */
 const STALE = USER_MARKET.maxStaleness;
-class Case extends Kit { constructor(o: Opt = {}) { super({ ...o, terms: { maxStaleness: STALE, ...o.terms } }); } }
+class Case extends Kit {
+  constructor(o: Opt = {}) { super({ ...o, terms: { maxStaleness: STALE, ...o.terms } }); }
+  lock() { return rc.lockOf(this.W.data(this.p.rcfg)); }
+  notice() { return this.W.send(rc.notice(this.W.rc, { cfg: this.p.rcfg, creator: this.C.publicKey }), [this.C]); }
+  /** a pool made today is locked (docs/creator-lock.md): the creator's way to it is the notice (op 24), seven days by the chain's clock, then op 5 */
+  override owners() {
+    return super.owners().map(([n, f]): [string, () => boolean] => n !== "pool" ? [n, f] : [n, () => {
+      if (!this.F(this.p.lp)?.capital) return false; const end = this.lock()!.end; if (end === null) return this.note("op 24", this.notice()); if (this.W.ts < end) { this.W.clock(this.W.slot, end); return true; } return f(); }]);
+  }
+}
 const ONLY = (process.env.ONLY ?? "").split(",").filter(Boolean), SEEDS = Number(process.env.SEEDS ?? 3); let bad = 0, good = 0;
 const ok = (id: string, yes: boolean, why = "") => { yes ? good++ : bad++; console.log(`${yes ? "ok  " : "FAIL"} ${id}${why ? `: ${why}` : ""}`); };
 /** a coin that stays for ever: the row holds as long as it is exactly what docs/ending-a-market.md says. RED=1 asks for nothing to stay, and then each of these rows is red */
@@ -66,7 +75,9 @@ section("half", () => {
       rc.initRisk(W.rc, { cfg: rcfg, payer: C.publicKey, percolator: W.core, dex: W.dex, market: m, lpPortfolio: lp.publicKey, rcPda, bump, dials: W.dials(C.publicKey), launcherRecord: l.record.publicKey })], [C, lp]);
     W.must(W.payIx(6, lp.publicKey, C.publicKey, W.token(C.publicKey, 1_000n * U), 1_000n * U), [C]); const st = W.stake(l, 50n * U), tok = W.token(C.publicKey, 0n);
     if (end) { W.wait(STALE + 100n); const r = W.send(W.windDownIx(m)); ok(`${id}.anybody-ends-it`, r.ok, `${r.code}`); if (!W.send(W.resolveIx(m)).ok) ok(`${id}.resolve`, false); }
-    const r = W.send(rc.lpWithdraw(W.rc, { cfg: rcfg, percolator: W.core, dex: W.dex, lpPortfolio: lp.publicKey, rcPda, lpAuth: C.publicKey, destTok: tok, mint: W.mint, vault: W.vault, tokenProgram: TOKEN, market: m, amount: 1_000n * U }), [C]); ok(`${id}.the-creator-takes-the-pool-out`, r.ok, `${r.code}`);
+    const out = () => W.send(rc.lpWithdraw(W.rc, { cfg: rcfg, percolator: W.core, dex: W.dex, lpPortfolio: lp.publicKey, rcPda, lpAuth: C.publicKey, destTok: tok, mint: W.mint, vault: W.vault, tokenProgram: TOKEN, market: m, amount: 1_000n * U }), [C]);
+    const early = out(); ok(`${id}.the-pool-is-locked-without-a-notice`, `${early.code}` === "1056", `${early.code}`); W.must(rc.notice(W.rc, { cfg: rcfg, creator: C.publicKey }), [C]); W.days(7);
+    const r = out(); ok(`${id}.the-creator-takes-the-pool-out`, r.ok, `${r.code}`);
     W.must(st.ask(st.shares()), [st.k]); W.wait(1600); const q = W.send(st.take(st.shares()), [st.k]); ok(`${id}.the-staker-too`, q.ok && W.balance(W.vault) === 1_000n, `${q.code}; left ${usd(W.balance(W.vault))}`); }
 });
 
@@ -106,10 +117,14 @@ section("wishes", () => {
     c.drain(rng(7)); ok(`${id}.both-seats-out-and-gone`, !W.get(s.seat) && !c.F(s.pfl) && [...c.left().keys()].every((x) => x === "market: buffer"), `${c.say(c.paid)}; left ${c.say(c.left())}; ${[...c.refusals].map(([a, v]) => `${a} x${v}`).join("; ")}`); books(c, id); }
 });
 
-// 7. one speck of a position: while there is a price the creator cannot leave and nobody can end the market
+// 7. one speck of a position: before the notice has run out nothing leaves the pool; after it anybody may close the speck, and the creator leaves while the price lives
 section("locked", () => {
-  const c = new Case(); c.sit("speck", 200n * U, 1n); const says = () => { const r = c.lpOut(U)!; return r.ok ? "lands" : `${r.code}`; }, end = () => { const r = c.W.send(core.startWindDown(c.W.core, { market: c.m })); return r.ok ? "lands" : `${r.code}`; };
-  for (let i = 0; i < 40; i++) { c.W.step(c.p, 100n * U, 100); } ok("locked.the-creator-waits-while-a-price-lives", says() === "1036" && end() === "105", `op 5 ${says()}, op 14 ${end()}`);
+  const c = new Case(), W = c.W; c.sit("speck", 200n * U, 1n); const says = () => { const r = c.lpOut(U)!; return r.ok ? "lands" : `${r.code}`; }, end = () => { const r = W.send(core.startWindDown(W.core, { market: c.m })); return r.ok ? "lands" : `${r.code}`; };
+  const live = () => { for (let i = 0; i < 40; i++) W.step(c.p, 100n * U, 100); }, row = (id: string, five: string) => { const a = says(), b = end(); ok(`locked.${id}`, a === five && b === "105", `op 5 ${a}, op 14 ${b}`); };
+  live(); row("no-money-out-without-a-notice", "1056");
+  const n = c.notice(); ok("locked.the-notice-is-taken", n.ok, `${n.code}`); const at = c.lock()!.end!; W.clock(W.slot, at - 1n); row("nor-one-second-before-its-end", "1056");
+  W.clock(W.slot, at); live(); row("then-it-waits-for-the-open-seat", "1036");
+  const q = W.under(c.p, [c.seats.get("speck")!]); ok("locked.anybody-closes-the-speck-after-the-end", q.ok, `${q.code}`); row("the-creator-leaves-while-the-price-lives", "lands"); ok("locked.the-market-runs-on", c.M().status === 0);
   if (!c.dead().ok) throw new Error("op 14"); c.drain(rng(8)); ok("locked.the-end-of-the-price-frees-it", c.vault() <= U, c.say(c.left())); books(c, "locked");
 });
 
@@ -148,7 +163,7 @@ section("random", () => {
   const from = Number(process.env.FROM ?? 1), t0 = Date.now(), max = Number(process.env.SECS ?? 50) * 1000; let runs = 0, gifts = 0, cuts = 0, debts = 0, top = 0n, topId = "", ref = new Map<string, number>(), ahead = 0; const failed = bad;
   for (let seed = from; seed < from + SEEDS && Date.now() - t0 < max; seed++) { let was: bigint[] = [], moved = 0n;
     for (const d of [1, 2]) { const R = rng(seed * 7919), pick = (a: number, b: number) => a + Math.floor(R() * (b - a + 1)), id = `random.${seed}.${d}`, stakes = Array.from({ length: pick(0, 3) }, () => BigInt(pick(1, 400)) * U);
-      const c = new Case({ pool: BigInt(pick(2, 60)) * 1_000n * U, stakes, giftIns: R() < 0.3 ? BigInt(pick(1, 50)) * U : undefined, giftBuf: R() < 0.3 ? BigInt(pick(1, 30)) * U : undefined, three: R() < 0.2, terms: R() < 0.5 ? { fundingCfg: 5n << 32n } : {} }), W = c.W, keeper = R() < 0.5, n = pick(2, 8); let px = 100n * U;
+      const c = new Case({ pool: BigInt(pick(2, 60)) * 1_000n * U, stakes, giftIns: R() < 0.3 ? BigInt(pick(1, 50)) * U : undefined, giftBuf: R() < 0.3 ? BigInt(pick(1, 30)) * U : undefined, three: R() < 0.2, terms: R() < 0.5 ? { fundingCfg: (3600n << 48n) | (5n << 32n) } : {} }), W = c.W, keeper = R() < 0.5, n = pick(2, 8); let px = 100n * U;
       for (let i = 0; i < n; i++) c.sit(`s${i}`, BigInt(pick(50, 2_000)) * U + BigInt(pick(0, 999_999)));
       for (let step = 0; step < pick(3, 14) && c.M().status === 0; step++) {
         for (const [name, s] of c.seats) if (R() < 0.5) { const q = W.size(c.p, s) as bigint, close = q !== 0n && R() < 0.4; W.fast(s, { buys: close ? q < 0n : R() < 0.5, qty: close ? (R() < 0.5 ? (1n << 64n) - 1n : BigInt(pick(1, 5_000_000))) : BigInt(pick(1, 30_000_000)), ro: close }, { px: W.markOf(c.p) }); if (R() < 0.15) { const f = c.F(s.pfl)!; const b = W.balance(s.tok); if (f.capital > 2n && W.takeOut(s, f.capital / BigInt(pick(2, 4))).ok) c.add(name, W.balance(s.tok) - b); } }
