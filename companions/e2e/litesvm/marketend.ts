@@ -4,7 +4,8 @@
  * shares that are worth nothing in the buffer (END.8), strangers and wrong accounts (END.9), a config that did not ask to keep (END.10), somebody
  * who leaves by the pool alone (END.11), the split with a liquidity part (END.12), asking again after the end (END.13), one account that keeps
  * (END.14), gifts into a used-up buffer (END.15), random stakes, gifts, fees and orders (END.16), a market of a config that keeps is
- * never closed (END.17), who did not ask to keep (END.18), guards (END.19) and the setup instruction (END.20).
+ * never closed (END.17), who did not ask to keep (END.18), guards (END.19), the setup instruction (END.20), a market that can still be closed
+ * (END.21) and leaving while nothing is kept (END.22).
  * PIN_CORE=1: CORE_DIR holds Core and InsuranceModule of Toly's tree without changes of ours, which take no payment into the buffer of a resolved market.
  */
 import { Keypair, PublicKey, TransactionInstruction } from "@solana/web3.js";
@@ -314,6 +315,22 @@ guard("END.20", () => {
     if (want !== null) W.refused(`END.20.the-last-word-${word}`, [ix], [cfg, reg, W.admin], want);
     else { W.must(ix, [cfg, reg, W.admin]); check("END.20.the-last-word-1-is-kept", LC.parseLauncherCfg(W.data(cfg.publicKey)).keepsAtEnd === 1); }
   }
+});
+
+// ================================================================ END.21: a market that can still be closed keeps nothing
+// A launcher from before this one names the creator as `rentTo`, also under a config that keeps. What such a market held for stakers would be lost with it.
+guard("END.21", () => {
+  const c = start(), { W, M, l } = c; end(c); W.patch(M, (y) => { l.creator.publicKey.toBuffer().copy(y, MKT.rentTo.at); });
+  const b0 = buffer(c), r = W.send(distribute(c));
+  check("END.21.a-market-that-can-be-closed-keeps-nothing", kept(c) === 0n && (PIN ? !r.ok && r.code === 101 : r.ok && buffer(c) > b0) && W.conserved(), `${r.code}, counted ${usd(kept(c))}`);
+});
+
+// ================================================================ END.22: ended, and nothing kept yet
+guard("END.22", () => {
+  const c = start(), { W } = c, [a] = c.s; W.must(distribute(c)); ask(c, a); end(c);
+  const n = a.shares(), want = (n * buffer(c)) / pool(c), had = W.balance(a.tok), waits = fees(c);
+  W.must(leaveIx(c, a, n, { keptAt: Keypair.generate().publicKey }), [a.k]);
+  check("END.22.with-nothing-kept-leave-pays-the-buffer-part", waits === 0n && kept(c) === 0n && W.balance(a.tok) - had === want && want > 0n && W.conserved(), usd(W.balance(a.tok) - had));
 });
 
 finish(PIN ? "marketend (Toly's Core)" : "marketend");
