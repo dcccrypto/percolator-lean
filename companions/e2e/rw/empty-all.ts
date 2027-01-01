@@ -4,6 +4,7 @@ import { Keypair, type PublicKey } from "@solana/web3.js";
 import { OrderWorld } from "@litesvm/orderworld.js";
 import * as PF from "../../client/pushfeed.js";
 import { USER_MARKET } from "../../client/feedrelay.js";
+import * as ord from "../../client/orders.js";
 import { Case as Kit, crowd, rng, usd, U, core, rc, TOKEN, type Opt } from "./empty-kit.js";
 /** the longest time without a price that a token market launched today may have, and the one it is launched with */
 const STALE = USER_MARKET.maxStaleness;
@@ -202,35 +203,53 @@ section("before", () => {
   ok("before.who-stays-is-closed-at-the-last-mark", ends[0].mark > 90n * U && ends[1].mark === 70n * U && near(ends[0].a - ends[1].a, 5n * (ends[0].mark - ends[1].mark)), `the source at $70; mark ${usd(ends[0].mark)}: a long of 5 gets ${usd(ends[0].a)}; mark ${usd(ends[1].mark)}: ${usd(ends[1].a)}`);
 });
 
-// 8e. steps 2 and 3 of the page: `Distribute`, then the close of the broke seat, by Core's op 12 or the controller's op 22. The stakers' part of the fees that wait is $39.28, the debt $186.50 (mark 60) or $21.50 (mark 71).
-// ORDER=close-first runs the rows with the two steps the other way round: those that the page's order is for are red then
-const PAY_FIRST = process.env.ORDER !== "close-first";
-type Pay = { stake: bigint; payFirst: boolean; /** a stake that comes between the two steps */ put?: bigint; /** or in front of both */ front?: bigint; by?: 12 | 22; /** closed after op 14 */ down?: boolean; to?: bigint };
+// 8e. steps 2 and 3 of the page: `Distribute` and the close of the broke seats in one transaction, by Core's op 12 or the controller's op 22. The stakers' part of the fees that wait is $39.28, the debt $186.50 (mark 60) or $21.50 (mark 71).
+// "close first": the close, then `Distribute`. "apart": `Distribute`, then the close, in two transactions. ORDER=close-first or ORDER=apart runs the page's rows that way: those that the page's order is for are red then
+type How = "page" | "close first" | "apart";
+const PAGE: How = process.env.ORDER === "close-first" ? "close first" : process.env.ORDER === "apart" ? "apart" : "page";
+type Pay = { stakes: bigint[]; how: How; /** a stake that comes as soon as it can after the first step */ put?: bigint; /** or in front of both */ front?: bigint; by?: 12 | 22; /** closed after op 14 */ down?: boolean; to?: bigint; /** a second broke seat, with a debt of $46.60 */ two?: boolean; /** the first staker has asked and waited: he takes between the steps where he can, else in front of them */ ready?: boolean };
 const payout = (o: Pay) => {
-  const c = new Case({ stakes: o.stake ? [o.stake * U] : [], pool: 100_000n * U }), W = c.W, to = (o.to ?? 60n) * U; c.lateStakes = true; c.sit("winner", 900n * U, -20n * U); c.sit("broke", 430n * U, 15n * U); for (const n of ["a", "b", "c", "d"]) c.sit(n, 3_000n * U);
+  const c = new Case({ stakes: o.stakes.map((x) => x * U), pool: 100_000n * U }), W = c.W, to = (o.to ?? 60n) * U; c.sit("winner", 900n * U, o.two ? -25n * U : -20n * U); c.sit("broke", 430n * U, 15n * U); if (o.two) c.sit("broke too", 200n * U, 6n * U); for (const n of ["a", "b", "c", "d"]) c.sit(n, 3_000n * U);
   for (let i = 0; i < 6; i++) for (const n of ["a", "b", "c", "d"]) { c.trade(n, 50n * U); W.wait(2); c.trade(n, -50n * U, true); }
-  // op 22 closes this seat on any day; here the creator's date has passed, as where the site offers it
+  // op 22 closes these seats on any day; here the creator's date has passed, as where the site offers it
   if (o.by === 22) { if (!c.notice().ok) throw new Error("op 24"); W.clock(W.slot, c.lock()!.end!); for (let i = 0; i < 20; i++) W.step(c.p, 100n * U, 12); }
-  c.walk(to); if (markNow(c) !== to) throw new Error(`mark ${usd(markNow(c))}`); if (o.down && !c.dead().ok) throw new Error("op 14");
-  const part = ((c.M().rewardAccrued ?? 0n) * 16n) / 100n, s = c.seats.get("broke")!, came: Staker[] = []; let won = 0n; const come = (a?: bigint) => { if (a) came.push(Object.assign(W.stake(c.p.l, a * U), { put_: a * U, asked: false }) as Staker); };
-  const close = () => { const r = o.by === 22 ? W.under(c.p, [s]) : W.send(core.liquidatePortfolio(W.core, { dex: W.dex, portfolio: s.pfl, markets: [c.m] })); if (!r.ok || W.size(c.p, s) !== 0n) throw new Error(`close ${r.code}`); }, pay = () => { if (!c.distribute()) throw new Error("Distribute"); };
-  come(o.front); if (o.payFirst) pay(); close(); come(o.put); if (!o.payFirst) pay(); const status: number = c.M().status;
+  const must = (r: any, what: string) => { if (!r.ok) throw new Error(`${what} ${r.code}`); }, take = () => { if (!c.staker(0)) throw new Error(`stake 0: ${[...c.refusals.keys()].join("; ")}`); };
+  if (o.ready) { take(); W.wait(1_600); } c.lateStakes = true; c.walk(to); if (markNow(c) !== to) throw new Error(`mark ${usd(markNow(c))}`); if (o.down) must(c.dead(), "op 14");
+  const part = ((c.M().rewardAccrued ?? 0n) * 16n) / 100n, seats = ["broke", "broke too"].flatMap((n) => c.seats.get(n) ?? []), came: Staker[] = []; let won = 0n, refused = "";
+  const come = (a?: bigint) => { if (a) try { came.push(Object.assign(W.stake(c.p.l, a * U), { put_: a * U, asked: false }) as Staker); } catch (e: any) { refused = String(e.message).split("\n")[0]; } };
+  const close = o.by === 22 ? [ord.closeUnder(W.at(c.p), { relayCfg: c.p.l.oracleCfg.publicKey, source: c.p.src.key, seats: seats.map((s) => ({ seat: s.seat, portfolio: s.pfl })) })] : seats.map((s) => core.liquidatePortfolio(W.core, { dex: W.dex, portfolio: s.pfl, markets: [c.m] })), t = W.payees(c.p.l), pay = W.distributeIx(c.p.l, t);
+  const go = (ixs: any[], what: string) => must(W.send(ixs.flat()), what), early = () => { if (!o.ready) return; c.lateStakes = false; take(); c.lateStakes = true; };
+  come(o.front); if (o.how !== "apart") early();
+  if (o.how === "page") go([pay, ...close], "Distribute and the close"); else { go(o.how === "apart" ? [pay] : close, "the first step"); if (o.how === "apart") early(); come(o.put); go(o.how === "apart" ? close : [pay], "the second step"); } if (o.how === "page") come(o.put);
+  if (seats.some((s) => W.size(c.p, s) !== 0n)) throw new Error("a broke seat is open"); const status: number = c.M().status, pool: bigint = c.F(c.p.lp)!.capital;
   for (const x of came) { const n = x.shares() as bigint; W.must(x.ask(n), [x.k]); for (let i = 0; i < 16; i++) W.step(c.p, to, 100); const b = W.balance(x.tok); W.must(x.take(n), [x.k]); won += W.balance(x.tok) - b - x.put_; }
-  if (status === 0 && !c.dead().ok) throw new Error("op 14"); c.drain(rng(3)); const g = (k: string) => c.paid.get(k) ?? 0n; return { part, status, won, stake: g("stake 0"), winner: g("winner"), creator: g("creator's fees") };
+  if (status === 0) must(c.dead(), "op 14"); c.drain(rng(3)); const g = (k: string) => c.paid.get(k) ?? 0n; return { part, status, won, refused, pool, stake: g("stake 0"), stays: g("stake 1"), winner: g("winner"), creator: W.balance(t.creator) as bigint };
 };
+const near = (a: bigint, b: bigint, by = 1_000n) => a - b < by && b - a < by, most = (x: bigint) => (x > 0n ? x : 0n), DEBT = 186_500_000n, PART = 39_280_000n, FULL = 1_678_000_000n;
 section("payout", () => {
-  const near = (a: bigint, b: bigint) => a - b < 1_000n && b - a < 1_000n, DEBT = 186_500_000n, PART = 39_280_000n, FULL = 1_678_000_000n, most = (x: bigint) => (x > 0n ? x : 0n);
   const say = (x: ReturnType<typeof payout>) => `staker ${usd(x.stake)}, winner ${usd(x.winner)}, status ${x.status}`;
-  // a stake that comes between the two steps
-  for (const by of [12, 22] as const) for (const put of [10n, 100n]) { const id = `payout.op-${by}.a-stake-of-${put}-between-the-steps`, page = payout({ stake: 190n, payFirst: PAY_FIRST, put, by }), other = payout({ stake: 190n, payFirst: false, put, by });
+  // a stake that comes between the two steps, or after the one transaction
+  for (const by of [12, 22] as const) for (const put of [10n, 100n]) { const id = `payout.op-${by}.a-new-stake-of-${put}`, page = payout({ stakes: [190n], how: PAGE, put, by }), other = payout({ stakes: [190n], how: "close first", put, by });
     ok(`${id}.gets-none-of-the-fees`, page.part === PART && page.won <= 0n && near(page.stake, 190n * U + PART - DEBT) && page.winner === FULL, `${say(page)}, the new stake ${usd(page.won)}`);
-    ok(`${id}.the-other-order`, near(other.stake, put === 10n ? 13_683_631n : 4_828_284n) && near(other.won, put === 10n ? 29_096_296n : 37_951_690n) && other.winner === FULL, `${say(other)}, the new stake ${usd(other.won)}`); }
-  // who bears the debt: the buffer with the fees in it, and only then the winners. A debt as large as the buffer or larger ends the market (status 1)
-  for (const how of ["op-12", "op-22", "op-12-in-the-wind-down"] as const) for (const stake of [0n, 100n, 170n, 190n]) { const id = `payout.${how}.stake-${stake}`, down = how === "op-12-in-the-wind-down", by = how === "op-22" ? 22 : 12, page = payout({ stake, payFirst: PAY_FIRST, by, down }), other = payout({ stake, payFirst: false, by, down }), has = stake * U, part = stake ? PART : 0n;
-    ok(`${id}.the-buffer-pays-with-the-fees-in-it`, near(page.stake, most(has + part - DEBT)) && near(page.winner, FULL - most(DEBT - has - part)) && page.status === (down || has + part <= DEBT ? 1 : 0), say(page));
-    ok(`${id}.the-other-order`, near(other.stake, most(has - DEBT) + part) && near(other.winner, FULL - most(DEBT - has)) && other.status === (down || has <= DEBT ? 1 : 0) && other.creator === page.creator, say(other)); }
+    ok(`${id}.close-first`, near(other.stake, put === 10n ? 13_683_631n : 4_828_284n) && near(other.won, put === 10n ? 29_096_296n : 37_951_690n) && other.winner === FULL, `${say(other)}, the new stake ${usd(other.won)}`); }
   // what the order does not do: a stake that is there before `Distribute` has its part of the fees, and of the debt
-  for (const [to, want] of [[60n, -7_361_000n], [71n, 888_000n]] as const) { const x = payout({ stake: 190n, payFirst: PAY_FIRST, front: 10n, to }); ok(`payout.a-stake-in-front-of-both.mark-${to}`, x.won - want < 10_000n && want - x.won < 10_000n, `the new stake ${usd(x.won)}, ${say(x)}`); }
+  for (const [to, want] of [[60n, -7_361_000n], [71n, 889_000n]] as const) { const x = payout({ stakes: [190n], how: PAGE, front: 10n, to }); ok(`payout.a-stake-in-front.mark-${to}`, near(x.won, want), `the new stake ${usd(x.won)}, ${say(x)}`); }
+  // once the close has ended the market nobody can stake
+  const late = payout({ stakes: [170n], how: "close first", put: 10n }); ok("payout.no-new-stake-once-the-close-has-ended-the-market", late.status === 1 && late.refused.includes("101") && near(late.stake, PART), `${late.refused}; ${say(late)}`);
+});
+// who bears the debt: the buffer with the fees in it, and only then the winners. A debt as large as the buffer or larger ends the market (status 1)
+section("bears", () => {
+  const say = (x: ReturnType<typeof payout>) => `staker ${usd(x.stake)}, winner ${usd(x.winner)}, creator ${usd(x.creator)}, pool ${usd(x.pool)}, status ${x.status}`;
+  for (const how of ["op-12", "op-22", "op-12-in-the-wind-down"] as const) { let base = 0n; for (const stake of [190n, 170n, 100n, 0n]) { const id = `bears.${how}.stake-${stake}`, down = how === "op-12-in-the-wind-down", by = how === "op-22" ? 22 : 12, stakes = stake ? [stake] : [], page = payout({ stakes, how: PAGE, by, down }), other = payout({ stakes, how: "close first", by, down }), has = stake * U, part = stake ? PART : 0n; if (stake === 190n) base = page.pool;
+    ok(`${id}.the-buffer-pays-with-the-fees-in-it`, near(page.stake, most(has + part - DEBT)) && near(page.winner, FULL - most(DEBT - has - part)) && page.status === (down || has + part <= DEBT ? 1 : 0) && page.pool === base + PART - part, say(page));
+    ok(`${id}.close-first`, near(other.stake, most(has - DEBT) + part) && near(other.winner, FULL - most(DEBT - has)) && other.status === (down || has <= DEBT ? 1 : 0) && other.creator === page.creator && other.pool === page.pool, say(other)); } }
+});
+// a staker whose wait is over, and one who stays (the first 1,000 shares belong to nobody: $0.001 of what he asks for); and two broke seats, each with a debt smaller than the buffer, together larger
+section("waited", () => {
+  const say = (x: ReturnType<typeof payout>) => `the one who leaves ${usd(x.stake)}, the one who stays ${usd(x.stays)}, winner ${usd(x.winner)}`, stakes = [120n, 50n], page = payout({ stakes, how: PAGE, ready: true }), first = payout({ stakes, how: "close first", ready: true }), apart = payout({ stakes, how: "apart", ready: true });
+  ok("waited.in-one-transaction-he-leaves-without-the-fees", near(page.stake, 120n * U, 2_000n) && page.stays === 0n && near(page.winner, FULL - DEBT + 50n * U + PART, 2_000n), say(page)); ok("waited.close-first", near(first.stake, 120n * U, 2_000n) && near(first.stays, PART) && near(first.winner, FULL - DEBT + 50n * U, 2_000n), say(first));
+  ok("waited.apart-he-takes-his-part-of-them-along", near(apart.stake, 147_726_000n, 2_000n) && apart.stays === 0n && near(apart.stake - page.stake, page.winner - apart.winner), say(apart));
+  const two = payout({ stakes: [220n], how: PAGE, two: true }), old = payout({ stakes: [220n], how: "close first", two: true }), both = DEBT + 46_600_000n; ok("waited.two-debts-count-together", near(two.stake, 220n * U + two.part - both) && near(old.stake, two.part) && near(two.winner - old.winner, both - 220n * U), `debts ${usd(both)}, part ${usd(two.part)}: staker ${usd(two.stake)}, winner ${usd(two.winner)}; close first ${usd(old.stake)}, ${usd(old.winner)}`);
 });
 
 // 8f. the mark after a broke seat was closed in Core: it stands until somebody looks when the other side that was cut is the pool's, and goes on by itself when it is a trader's
