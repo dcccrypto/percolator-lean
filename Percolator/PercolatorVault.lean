@@ -1570,8 +1570,8 @@ def handleRequestVaultAmmExit (input : Ptr) : SolanaM Unit :=
 
 /-- Op 8 (`CancelVaultAmmExit`): permissionless cancel of vault-owned LP AMM exit,
     allowed ONLY when `armedPendingShares == 0`: every request queued before the current arm has been
-    paid, or cancelled by Op 6 as the whole remaining snapshot (Issue #378). No deposit + cancel +
-    trade can happen while those owners are unpaid (Issue #189).
+    paid, cancelled by Op 6 as the whole remaining snapshot (Issue #378), or released by Op 10 (small and not
+    due yet). No deposit + cancel + trade can happen while another of those owners is unpaid (Issue #189).
     Issue #367: a request made after the arm (including a cancel and re-request) carries the current
     `ammExitEpoch` and does not hold this gate. Op 2 rejects a deposit onto a queued receipt, so a
     top-up cannot move a queued request's lockup. A matured pre-arm request whose owner never returns
