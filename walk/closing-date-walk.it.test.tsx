@@ -15,7 +15,7 @@ import { SWRConfig } from "swr";
 import { Keypair, PublicKey, Transaction, type VersionedTransaction } from "@solana/web3.js";
 import { createAssociatedTokenAccountIdempotentInstruction, createTransferInstruction, getAssociatedTokenAddressSync } from "@solana/spl-token";
 import { getTransactionDecoder } from "@solana/kit";
-import { PORTFOLIO_SIZE, companions } from "@percolator/lean";
+import { companions } from "@percolator/lean";
 import nacl from "tweetnacl";
 import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
 import { DEFAULT_BUFFER, U as TU, launchTokenFlow } from "@/lib/engine/addons/token-launch";
@@ -89,7 +89,7 @@ it.skipIf(!ON)("a market with a closing date, from its launch to after the date"
     const after = r.postAccounts() as { address: string; data: Uint8Array }[];
     return { value: { err: null, logs: [], accounts: o?.accounts?.addresses.map((k) => { const a = after.find((y) => y.address === k); return a ? { data: [Buffer.from(a.data).toString("base64"), "base64"] } : null; }) } };
   };
-  const conn: Any = Object.assign(Object.create(s.conn as object), { simulateTransaction: simulate, getBalance: async () => 5_000_000_000, getTokenAccountBalance: async (k: PublicKey) => ({ value: { amount: `${w.tokens(k)}` } }), getBlockHeight: async () => Number(w.slot),
+  const conn: Any = Object.assign(Object.create(s.conn as object), { simulateTransaction: simulate, getBalance: async (k: PublicKey) => Number(w.lamportsOf(k)), getTokenAccountBalance: async (k: PublicKey) => ({ value: { amount: `${w.tokens(k)}` } }), getBlockHeight: async () => Number(w.slot),
     getLatestBlockhash: async () => ({ blockhash: w.svm.latestBlockhash(), lastValidBlockHeight: Number(w.slot) + 150 }), getRecentPrioritizationFees: async () => [{ prioritizationFee: 1000 }],
     _rpcRequest: async (_m: string, [key, o]: [string, { dataSlice?: { offset: number; length: number } }]) => { const b = nodeData[key] ?? null, { offset: at, length: n } = o.dataSlice ?? { offset: 0, length: b?.length ?? 0 }; return { result: { value: b && { owner: PROGRAM_LOADER.toBase58(), space: b.length, data: [b.subarray(at, at + n).toString("base64"), "base64"] } } }; } });
   h.feeds = { program: w.addons.pushFeed.toBase58(), set: w.set.publicKey.toBase58(), feeds: [{ feed: x0.source.toBase58(), mint: Keypair.generate().publicKey.toBase58(), symbol: "TOK", displaySymbol: "TOK", unitExp: 0, tier: "new", flags: [] }] };
@@ -151,7 +151,7 @@ it.skipIf(!ON)("a market with a closing date, from its launch to after the date"
   const enters = async (me: Keypair, money: bigint, qty: bigint, buys: boolean) => {
     const key = Keypair.generate(); h.keys.set(me.publicKey.toBase58(), { publicKey: key.publicKey, sign: async (m: Uint8Array) => nacl.sign.detached(m, key.secretKey) });
     h.who = who(me);
-    const plan = await planEnter({ ctx: c, pool, wallet: me.publicKey, key: key.publicKey, amount: money } as Any), d = h.send(plan.instructions, plan.signers); if (!d.ok) throw new Error(`deposit refused ${d.code} :: ${String(d.logs).replace(/\s+/g, " ").slice(-1_500)} :: plan ${show_(plan.instructions.map((q: Any) => [q.programId.toBase58().slice(0, 4), q.data.length, q.keys.map((k: Any) => k.pubkey.toBase58().slice(0, 4)).join(",")]))} :: rent a byte ${(w.svm as Any).minimumBalanceForRentExemption(0n) / 128n}, asked seat ${await (conn.getMinimumBalanceForRentExemption(po.SEAT_SIZE))} portfolio size rent ${await conn.getMinimumBalanceForRentExemption(PORTFOLIO_SIZE)} alice lamports ${w.lamportsOf(me.publicKey)}`); invalidateReads(); post();
+    const plan = await planEnter({ ctx: c, pool, wallet: me.publicKey, key: key.publicKey, amount: money } as Any), d = h.send(plan.instructions, plan.signers); if (!d.ok) throw new Error(`deposit refused ${d.code} :: ${String(d.logs).replace(/\s+/g, " ").slice(-900)}`); invalidateReads(); post();
     const v = (await po.readSeat(conn, pool, me.publicKey))!, o = { seat: v.address, seq: v.seq, qty, worst: buys ? desk.price * 2n : desk.price / 2n, buys, reduceOnly: false, madeSlot: w.slot as bigint, lastSlot: (w.slot as bigint) + 40n }, bytes = po.orderMessage(o);
     const r = desk.fill({ order: bytes.toString("base64"), sig: Buffer.from(nacl.sign.detached(bytes, key.secretKey)).toString("base64"), key: key.publicKey.toBase58(), portfolio: v.portfolio.toBase58() }); invalidateReads(); say(`order: ${r.ok ? "filled" : `refused ${r.code}`}`);
   };
