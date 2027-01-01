@@ -1,0 +1,198 @@
+import Lean
+open Lean Elab Command
+
+/-! Replay FILE JOBS OUT SECONDS. Every theorem gets a stub for its proof; a theorem in JOBS is first tried with each candidate. -/
+namespace Bed
+
+structure Cand where
+  id : String
+  text : String
+  deriving FromJson, ToJson
+
+structure Job where
+  line : Nat
+  cands : Array Cand
+  deriving FromJson, ToJson
+
+def okAxioms : List Name := [``propext, ``Classical.choice, ``Quot.sound, `Bed.stub]
+
+/-- The declaration value of a `theorem` command, if `stx` is one. -/
+def theoremVal? (stx : Syntax) : Option (Syntax × Syntax) :=
+  if stx.isOfKind ``Lean.Parser.Command.declaration && stx[1].isOfKind ``Lean.Parser.Command.theorem then
+    some (stx[1][1], stx[1][3]) else none
+
+def parse (st : Command.State) (text : String) : Syntax × Bool :=
+  let ictx := Parser.mkInputContext text "<cand>"
+  let sc := st.scopes.head!
+  let pm := { env := st.env, options := sc.opts, currNamespace := sc.currNamespace, openDecls := sc.openDecls }
+  let (stx, ps, msgs) := Parser.parseCommand ictx pm {} {}
+  let rest := String.Pos.Raw.extract text ps.pos text.rawEndPos
+  (stx, msgs.hasErrors || ps.recovering || !(rest.all Char.isWhitespace))
+
+def run (st : Command.State) (text : String) (stx : Syntax) (ms : Nat) : IO (Command.State × Bool × Nat) := do
+  let tk ← IO.CancelToken.new
+  let done ← IO.mkRef false
+  let timer ← IO.asTask (prio := .dedicated) do
+    let t0 ← IO.monoMsNow
+    while !(← done.get) do
+      if (← IO.monoMsNow) - t0 > ms then tk.set; break
+      IO.sleep 20
+  let ctx : Command.Context := { fileName := "<cand>", fileMap := text.toFileMap, snap? := none, cancelTk? := some tk }
+  let ref ← IO.mkRef { st with messages := {}, infoState := { enabled := false } }
+  let t0 ← IO.monoMsNow
+  let r ← ((elabCommandTopLevel stx) ctx ref).toBaseIO
+  let t1 ← IO.monoMsNow
+  let cut ← tk.isSet
+  done.set true
+  let _ ← IO.wait timer
+  let st' ← ref.get
+  let thrown := match r with | .ok _ => false | .error _ => true
+  return (st', thrown || cut, t1 - t0)
+
+def firstError (st : Command.State) : IO String := do
+  for m in st.messages.toList do
+    if m.severity == .error then
+      let s ← m.data.toString
+      return (s.take 300).toString
+  return ""
+
+/-- New constants of `new`, and whether one of them names the stub or `sorryAx` by itself. -/
+def cheats (old new : Environment) : Bool := Id.run do
+  let mut bad := false
+  for (n, c) in new.constants.map₂.toList do
+    if !old.constants.map₂.contains n then
+      let used := c.getUsedConstantsAsSet
+      if used.contains `Bed.stub || used.contains ``sorryAx then bad := true
+  return bad
+
+def axiomsOf (st : Command.State) (n : Name) : IO (Array Name) := do
+  let ctx : Command.Context := { fileName := "", fileMap := "".toFileMap, snap? := none, cancelTk? := none }
+  let ref ← IO.mkRef st
+  let r ← ((liftCoreM (collectAxioms n)) ctx ref).toBaseIO
+  match r with | .ok a => return a | .error _ => return #[`unknown]
+
+partial def idents (stx : Syntax) (acc : Array (Name × String)) : Array (Name × String) :=
+  match stx with
+  | .ident _ raw n _ => acc.push (n, raw.toString)
+  | .node _ _ as => as.foldl (fun a s => idents s a) acc
+  | _ => acc
+
+/-- The theorems and definitions that the original proof names: `(theorems, definitions)`. -/
+def namesUsed (st : Command.State) (v : Syntax) : IO (Array String × Array String) := do
+  let sc := st.scopes.head!
+  let mut ths := #[]; let mut defs := #[]
+  for (n, raw) in idents v #[] do
+    for (c, rest) in ResolveName.resolveGlobalName st.env sc.opts sc.currNamespace sc.openDecls n do
+      if rest.isEmpty then
+        match st.env.find? c with
+        | some (.thmInfo _) => if !ths.contains raw then ths := ths.push raw
+        | some (.defnInfo _) => if !defs.contains raw then defs := defs.push raw
+        | _ => pure ()
+  return (ths, defs)
+
+def list (xs : Array String) : String := ", ".intercalate xs.toList
+
+def oracle (ths defs : Array String) : Array Cand :=
+  let all := ths ++ defs
+  let a := list all
+  #[⟨"o_grind", s!"by grind +lax [{a}]"⟩,
+    ⟨"o_simpgrind", s!"by intros; (try simp only [{a}] at *) <;> grind +lax [{a}]"⟩,
+    ⟨"o_simpomega", s!"by intros; simp_all [{a}] <;> omega"⟩]
+
+end Bed
+open Bed
+
+unsafe def main (args : List String) : IO UInt32 := do
+  let [file, jobsFile, out, secs] := args | IO.eprintln "FILE JOBS OUT SECONDS"; return 2
+  let ms := secs.toNat! * 1000
+  initSearchPath (← findSysroot)
+  enableInitializersExecution
+  let jobs : Std.HashMap Nat Job ← do
+    let mut m := {}
+    for l in (← IO.FS.lines jobsFile) do
+      match Json.parse l >>= fromJson? (α := Job) with
+      | .ok j => m := m.insert j.line j
+      | .error e => throw (IO.userError e)
+    pure m
+  -- what an earlier run that died has done
+  let mut seen : Std.HashSet String := {}
+  if ← System.FilePath.pathExists out then
+    for l in (← IO.FS.lines out) do
+      match Json.parse l with
+      | .ok j => seen := seen.insert s!"{(j.getObjValD "line").compress}/{(j.getObjValAs? String "id").toOption.getD ""}"
+      | _ => pure ()
+  let h ← IO.FS.Handle.mk out .append
+  let say (fs : List (String × Json)) : IO Unit := do h.putStrLn (Json.mkObj fs).compress; h.flush
+  let src0 ← IO.FS.readFile file
+  let extra := ((← IO.getEnv "BED_IMPORTS").getD "BedStub").splitOn ","
+  let src := " ".intercalate (extra.map ("import " ++ ·)) ++ " " ++ src0
+  let ictx := Parser.mkInputContext src file
+  let (header, ps0, msgs) ← Parser.parseHeader ictx
+  let opts : Options := ({} : Options) |>.setBool `Elab.async false |>.setBool `autoImplicit false
+  let (env, msgs) ← processHeader header opts msgs ictx (leakEnv := true)
+  if msgs.hasErrors then
+    for m in msgs.toList do IO.eprintln (← m.toString)
+    return 3
+  let mut st := Command.mkState env msgs opts
+  let mut ps := ps0
+  let last := jobs.fold (fun a k _ => max a k) 0
+  let mut stubs := 0; let mut kept := 0
+  repeat
+    let sc := st.scopes.head!
+    let pm := { env := st.env, options := sc.opts, currNamespace := sc.currNamespace, openDecls := sc.openDecls }
+    let (stx, ps', _) := Parser.parseCommand ictx pm ps {}
+    ps := ps'
+    if Parser.isTerminalCommand stx then break
+    let some b := stx.getPos? | continue
+    let some e := stx.getTailPos? | continue
+    let whole := String.Pos.Raw.extract src b e
+    let line := (ictx.fileMap.toPosition b).line
+    if line > last then break
+    match theoremVal? stx with
+    | none =>
+      let (st', _, _) ← run st whole (parse st whole).1 3600000
+      if st'.messages.hasErrors then IO.eprintln s!"{file}:{line}: {← firstError st'}"
+      st := { st' with messages := {} }
+    | some (ident, v) =>
+      let some vb := v.getPos? | continue
+      let pre := String.Pos.Raw.extract src b vb
+      let idLine := (ictx.fileMap.toPosition (ident.getPos?.getD b)).line
+      if let some job := jobs[idLine]? then
+        let (ths, defs) ← namesUsed st v
+        let orig := String.Pos.Raw.extract src vb e
+        let base := #[(⟨"orig", orig⟩ : Cand)]
+        let cands := base ++ (if job.cands.any (fun (c : Cand) => c.id == "oracle") then oracle ths defs else #[]) ++
+          job.cands.filter (fun (c : Cand) => c.id != "oracle")
+        for c in cands do
+          if seen.contains s!"{idLine}/{c.id}" then continue
+          say [("line", idLine), ("id", c.id), ("start", true)]
+          let text := if c.id == "orig" then pre ++ c.text else pre ++ ":= " ++ c.text
+          let (cs, bad) := parse st text
+          if bad then say [("line", idLine), ("id", c.id), ("ok", false), ("ms", 0), ("cut", false), ("err", "parse"), ("ax", Json.arr #[])]; continue
+          let (st', cut, t) ← run st text cs (if c.id == "orig" then 600000 else ms)
+          let mut ok := !cut && !st'.messages.hasErrors
+          let mut err ← firstError st'
+          let mut ax : Array Name := #[]
+          if ok then
+            let sc := st.scopes.head!
+            let name := sc.currNamespace ++ ident[0].getId
+            let found := [name, mkPrivateName st'.env name, ident[0].getId].find? (st'.env.contains ·)
+            match found with
+            | none => ok := false; err := "no such constant"
+            | some n =>
+              ax ← axiomsOf st' n
+              if cheats st.env st'.env then ok := false; err := "names the stub"
+              else if ax.any (!okAxioms.contains ·) then err := "axioms"
+          say [("line", idLine), ("id", c.id), ("ok", ok), ("ms", t), ("cut", cut), ("err", err),
+            ("ax", toJson ((ax.filter (!okAxioms.contains ·)).map (fun (a : Name) => a.toString)))]
+      let stub := pre ++ ":= Bed.stub"
+      let (ss, bad) := parse st stub
+      let (st', cut, _) ← run st stub ss 600000
+      if bad || cut || st'.messages.hasErrors then
+        kept := kept + 1
+        let (st'', _, _) ← run st whole (parse st whole).1 3600000
+        if st''.messages.hasErrors then IO.eprintln s!"{file}:{line}: {← firstError st''}"
+        st := { st'' with messages := {} }
+      else stubs := stubs + 1; st := { st' with messages := {} }
+  say [("line", 0), ("id", "end"), ("stubs", stubs), ("kept", kept)]
+  return 0
