@@ -12,7 +12,7 @@
   6. `under_pays_at_most`, `perOne_ok`, `perOne_total`, `nearer_ok`, `underBase_ok`: a seat closed for too small a margin gets no price better than the mark or the source's, and
      never pays more than it has. `forcedNear_ok`, `pairNear_ok`: nor in the two other closes that its owner did not ask for.
   7. `the_mark_moves_only_on_a_price_that_closes`: the relay and the controller ask one function whether a price counts; `mayDrop_forced`, `stillForced_ok`: a close by the
-     pool can be dropped or begun anew only after the last slot in which it can be filled, and `forceOver_ok`: after that slot it does not outlive a look by `forceOver`; `askPrice_forced`: it waits for nothing and takes the prices that ops 22 and 23 take; `no_opening_at_the_stop`: where it can begin nobody opens against the pool again; `mayFill_ok`: meanwhile only closes are filled; `forced_part`: it
+     pool can be dropped or begun anew only after the last slot in which it can be filled, and `forceOver_ok`: after that slot it does not outlive a look by `forceOver`, and `forceOver_early`: until then such a look changes nothing; `askPrice_forced`: it waits for nothing and takes the prices that ops 22 and 23 take; `no_opening_at_the_stop`: where it can begin nobody opens against the pool again; `mayFill_ok`: meanwhile only closes are filled; `forced_part`: it
      closes no more than the pool holds of the other side and than the record covers; `ownOf_lateOf`, `ownOf_later`, `takeOver_keeps`, `nearOnly_ok`, `askOwn_forced`, `askFits_ok`, `wishFits_forced`, `withOwn_ok`: what the owner asked for goes with
      it, asking does not put the pool's close off, and the pool's own part never gets smaller by that; `numbersOver_ok`: a seat that closes leaves no number to the next one.
   8. `heldWord_ok`, `wasCut_ok`, `cut_waits`: when Core has cut the pool's position past this program the mark waits both ways until a look; `nothing_to_close_nothing_waits`: less than one contract stops nothing.
@@ -826,6 +826,22 @@ theorem forceOver_ok {sd : Ptr} {now : UInt64} {s t : SvmState} (h : forceOver s
   rw [show t = _ from e] at hf
   rw [MemBytes.readU8_writeU8_self] at hf
   exact absurd hf (by decide)
+
+/-- **And it is not ended early**: up to the last slot in which the pool's close can be filled, `forceOver` changes nothing at all. -/
+theorem forceOver_early {sd : Ptr} {now : UInt64} {s t : SvmState} (h : forceOver sd now s = .ok () t) (hf : s.readU8 (sd + SeatOff.state) = FORCED)
+    (hn : now.toNat ≤ (s.readU64 (sd + SeatOff.askSlot) + PUSH_LIFE).toNat) : t = s := by
+  unfold forceOver at h
+  replace h := SvmPeel.bind_loadU8_ok h
+  split at h
+  · rename_i c
+    exact absurd hf (by simpa using c)
+  obtain ⟨r, s1, h1, g⟩ := (bind_ok_iff ..).mp h
+  clear h
+  obtain ⟨e1, i⟩ := stillForced_ok h1
+  rw [e1] at g
+  have c : r = 1 := i.mpr ⟨hf, hn⟩
+  rw [c] at g
+  exact (bpure g).2
 
 /-- **A close by the pool waits for nothing.** While it lasts, op 16 takes for it exactly the prices of our pushers that ops 22 and 23 take (`sourceNow`): each one
     that the relay still moves the mark on. Neither the slot nor the second of the close is asked for, so nobody wins time by beginning one anew. -/
