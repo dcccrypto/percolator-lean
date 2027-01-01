@@ -1,0 +1,80 @@
+# Throwaway: runs the command blocks of the new READMEs of our repositories, as written, each on a clean runner. Never merge.
+name: try-readmes
+on:
+  push:
+    branches: ['try/readme-commands-others']
+permissions:
+  contents: read
+jobs:
+  readme:
+    name: ${{ matrix.what }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { what: site, node: '22', pnpm: '9' }
+          - { what: sdk, node: '20.19', pnpm: '10' }
+          - { what: keeper, node: '22', pnpm: '10' }
+          - { what: robots, node: '22', pnpm: '10' }
+          - { what: indexer, node: '22', pnpm: '10' }
+          - { what: infra, node: '22', pnpm: '10' }
+    steps:
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: ${{ matrix.node }}
+      - run: npm install -g pnpm@${{ matrix.pnpm }}
+      - name: Take the command blocks out of the README
+        run: |
+          cat > blocks.py <<'PY'
+          import re, sys, urllib.request
+          repo, branch, path = sys.argv[1:4]
+          s = urllib.request.urlopen(f"https://raw.githubusercontent.com/dcccrypto/{repo}/{branch}/{path}").read().decode()
+          for i, b in enumerate(re.findall(r"```bash\n(.*?)```", s.split("<details>")[0], re.S), 1):
+              open(f"block{i}.sh", "w").write(b)
+              print(f"----- block{i}.sh\n{b}")
+          PY
+          case ${{ matrix.what }} in
+            site) python3 blocks.py percolator-launch docs/front-door-0101 README.md ;;
+            sdk) python3 blocks.py percolator-sdk docs/front-door-0101 README.md; mkdir lr && cd lr && python3 ../blocks.py percolator-sdk docs/front-door-0101 lean/README.md ;;
+            keeper) python3 blocks.py percolator-oracle-keeper docs/front-door-0101 README.md ;;
+            robots) python3 blocks.py percolator-oracle-keeper docs/front-door-0101-feed README.md ;;
+            indexer) python3 blocks.py percolator-indexer docs/front-door-0101 README.md ;;
+            infra) python3 blocks.py percolator-infra docs/front-door-0101 README.md ;;
+          esac
+      - name: Run them
+        env:
+          WHAT: ${{ matrix.what }}
+        run: |
+          W=$PWD
+          case $WHAT in
+            site)
+              # block 1 ends in the dev server: start it in the background and look at what it serves
+              sed 's/^cd app && pnpm dev$/cd app \&\& { pnpm dev > \/tmp\/dev.log 2>\&1 \& }/' block1.sh > run1.sh; bash -ex run1.sh
+              for i in $(seq 1 60); do curl -sf -m 100 -o /dev/null http://localhost:3000/markets && break; sleep 3; done
+              curl -s -m 100 -o /dev/null -w "markets page %{http_code}\n" http://localhost:3000/markets
+              sleep 60
+              curl -s -m 100 -w "\nsnapshot %{http_code}\n" http://localhost:3000/api/lean/snapshot | tail -c 300
+              curl -s -m 100 http://localhost:3000/api/lean/feeds | head -c 300; echo
+              (cd percolator-launch && npx --yes playwright@1.58.2 install --with-deps chromium > /tmp/pw.log 2>&1 && cat > /tmp/look.cjs <<'JS'
+          const { chromium } = require(process.cwd() + "/node_modules/playwright");
+          (async () => { const b = await chromium.launch(), p = await b.newPage(); await p.goto("http://localhost:3000/markets", { timeout: 120000 }); await p.waitForTimeout(40000); console.log((await p.locator("body").innerText()).replace(/\s+/g, " ").slice(0, 700)); await b.close(); })();
+          JS
+              node /tmp/look.cjs)
+              cd percolator-launch && bash -ex ../block2.sh ;;
+            sdk)
+              bash -ex block1.sh
+              cd lr; mkdir p && cd p && echo '{"name":"c","version":"1.0.0","type":"module"}' > package.json
+              sed "s#/path/to/percolator-sdk/#$W/lr/p/percolator-sdk/#; s#^\# then, in your project#cd $W/lr/p \&\& echo then-in-your-project#" ../block1.sh > run.sh; bash -ex run.sh
+              echo 'import { LeanClient } from "@percolator/lean"; console.log("import:", typeof LeanClient);' > t.mjs && node t.mjs ;;
+            keeper)
+              timeout -s INT 150 bash -ex block1.sh > out.log 2>&1 || true; cat out.log; grep -q '"keeper":"outsider"' out.log
+              cd percolator-oracle-keeper && bash -ex ../block2.sh ;;
+            robots) bash -ex block1.sh ;;
+            indexer)
+              bash -ex block1.sh; echo
+              sed 's/^\(npx pnpm@10 exec tsx .*\)$/\1 > \/tmp\/idx.log 2>\&1 \&\nsleep 40/' block2.sh > run2.sh; bash -ex run2.sh; echo; cat /tmp/idx.log
+              cd percolator-indexer && bash -ex ../block3.sh ;;
+            infra) bash -ex block1.sh ;;
+          esac
