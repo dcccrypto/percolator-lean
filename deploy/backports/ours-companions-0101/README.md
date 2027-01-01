@@ -6,7 +6,7 @@ for each of them, with its tests. **Nothing here is deployed**, and the programs
 | | devnet | bytes | with this change | bytes |
 |---|---|---|---|---|
 | oracle_amm_matcher.so | 767549734d3f9ecfc237cc0936a9c65d2fc69ec99903e1e779cf34cc4e068636 | 35928 | 580eeece1aaf591cbb1b7412c15308503d7c0b25e234cdbf63d47f1fa6894bd1 | 36008 |
-| percolator_vault.so | f0e07408e7b7145f8bf0cee6b6ea0fb8cde92b606cc0d27bfe193cf080fc85a9 | 74480 | 95ecb67173f4dc0c2c89224a83e5bcd389eb6207d34cd7cb1768289da99c1991 | 76208 |
+| percolator_vault.so | f0e07408e7b7145f8bf0cee6b6ea0fb8cde92b606cc0d27bfe193cf080fc85a9 | 74480 | 119d1a095d2f2e50936e2b034b55bf1f9c5bae476d49c18529a96f139fe59e42 | 76216 |
 | earn_tranche.so | 1798d50e2f7fdc44e374a7850db3bb46120ccf05647e77070cd0c93ccd16bf8f | 89032 | 7ba24518e441672a54cf6b865c5b7a867ad5267838b4adf0aedf600302edf238 | 89632 |
 
 **OracleAmmMatcher** (`Percolator/Matchers/Impl/OracleAmmDsl.lean`)
@@ -16,9 +16,10 @@ for each of them, with its tests. **Nothing here is deployed**, and the programs
 
 **PercolatorVault** (`Percolator/PercolatorVault.lean`, `Percolator/Vault/Impl/VaultDsl.lean`)
 - New Op 10 `ReleaseEarlyRequest`, open to all. Accounts `vault (W)`, `receipt (W)`, data `[10]`. It takes one queued request out of the count that Op 8 waits for, if the request is older
-  than the current stop, cannot be paid yet, and is at most a quarter of the shares left once the others in the count are paid. The request keeps its shares, date and payout cap. The next Op 7 counts it again.
-- The limit is for each request, not for their sum. Op 7 looks at all queued shares and can stop the AMM again.
-- Refusals: 502 too large, 512 nothing queued before the stop, 515 already due (Op 3 or Op 9 pays it).
+  than the current stop and cannot be paid yet, and if everything queued outside the count (made after the stop, released before, and this request) is at most a quarter of the shares left once
+  the others in the count are paid. The request keeps its shares, date and payout cap. The next Op 7 counts it again.
+- A request made later is not limited by this. With a lockup no longer than the delay it is due later than a released one; with a longer lockup it can be due first.
+- Refusals: 502 more than a quarter together, 512 nothing queued before the stop, 515 already due (Op 3 or Op 9 pays it).
 - A released request counts as made after the stop, so its owner can cancel it with Op 6.
 - No account changes its layout.
 
@@ -28,7 +29,7 @@ for each of them, with its tests. **Nothing here is deployed**, and the programs
 
 **Tests.** Every row fails on the devnet program and passes on the new one.
 
-    deploy/backports/ours-companions-0101/verify-core.sh /path/to/clone    # vault and matcher: 10 rows, svm-runner/src/matcher_vault_tests.rs
+    deploy/backports/ours-companions-0101/verify-core.sh /path/to/clone    # vault and matcher: 12 rows, svm-runner/src/matcher_vault_tests.rs
     deploy/backports/ours-companions-0101/verify-earn.sh                   # EarnTranche: companions/tools/scenario-harness/tests/addon_earn_pins.rs
 
 Both rebuild the two versions from source and compare the hashes. CI runs the same scripts.

@@ -134,7 +134,7 @@ index d374e2bf3..fc2505f4a 100644
  
    -- Adaptive EV+ EWMA Update #2: Persist authenticated `lpPfl` inventory & Hawkes/VPIN state
 diff --git a/Percolator/PercolatorVault.lean b/Percolator/PercolatorVault.lean
-index 0be1d1265..e63cdab97 100644
+index 0be1d1265..a1c5fa1ef 100644
 --- a/Percolator/PercolatorVault.lean
 +++ b/Percolator/PercolatorVault.lean
 @@ -1570,8 +1570,8 @@ def handleRequestVaultAmmExit (input : Ptr) : SolanaM Unit :=
@@ -153,15 +153,15 @@ index 0be1d1265..e63cdab97 100644
    pvRequireExitGate (AccountView.dataPtr vaultPfl) payout
  
 +/-- Op 10 (`ReleaseEarlyRequest`): permissionless. Takes one queued request out of the snapshot Op 8 waits for, if it
-+    was queued before the current arm, is still inside its lockup or its withdrawal delay, and is at most a quarter of
-+    the shares left once the rest of the snapshot is paid. The request stays queued with the same shares, unlock slot
-+    and payout cap; its receipt gets the current `ammExitEpoch`, as if it had been made after the arm, so the next Op 7
-+    counts it again.
++    was queued before the current arm, is still inside its lockup or its withdrawal delay, and all queued shares outside
++    the snapshot, this request included, are at most a quarter of the shares left once the rest of the snapshot is paid.
++    The request stays queued with the same shares, unlock slot and payout cap; its receipt gets the current
++    `ammExitEpoch`, as if it had been made after the arm, so the next Op 7 counts it again.
 +    A request that is due is refused (`withdrawAlreadyPending`): Op 3 or Op 9 pays it.
 +    Why a quarter: the AMM opens up to 10% margin use (Issue #59) and an exit may leave 20%, so at the prices of those
 +    trades three quarters of the equity still carry them.
-+    The limit is for each request, not for their sum: several small ones can leave one after the other. Op 7 looks at
-+    all queued shares, so a shortfall they make together stops the AMM again.
++    A request made later is not limited by this. With a lockup no longer than the delay it is due later; with a longer
++    lockup it can be due, and paid, before a released one.
 +    Accounts (2): `0. vault (W)`, `1. receipt (W)`. Ix data (`>= 1` B): `[10]`. -/
 +def handleReleaseEarlyRequest (input : Ptr) : SolanaM Unit := do
 +  let (vault, receipt, ix, progId) ← parseStrict2 input PErr.aliasedAccounts
@@ -182,7 +182,7 @@ index 0be1d1265..e63cdab97 100644
  
  def entrypoint (input : Ptr) (s : SvmState) : UInt64 × SvmState :=
 diff --git a/Percolator/Vault/AUDIT.md b/Percolator/Vault/AUDIT.md
-index 05bbb4825..c5a52968b 100644
+index 05bbb4825..e4d716a3a 100644
 --- a/Percolator/Vault/AUDIT.md
 +++ b/Percolator/Vault/AUDIT.md
 @@ -149,7 +149,7 @@ Every audited opcode in `Percolator/PercolatorVault.lean` (`1,703 LOC`) enforces
@@ -190,7 +190,7 @@ index 05bbb4825..c5a52968b 100644
  - [x] **AMM exit control & `#189` cancel guard:** Ops 7 & 8 require `ammCtx.key == vaultPfl.matcherCtx` (`507`), so neither can act on a different context of the same matcher program. Op 7 requires `AmmExitLiquidityShortfall` before CPI; Op 8 rejects whenever `vault.armedPendingShares != 0`.
  - [x] **Issue `#367` queue pinning:** Op 2 rejects a deposit onto a queued receipt (`515`); Op 7 requires `armedPendingShares == 0`, bumps `ammExitEpoch` and snapshots `totalPendingShares`; Ops 3, 6 and 9 release armed shares only for receipts stamped before the current epoch (per the per-op proof scope in row 8b above). A *later* Op 7 snapshots whatever is queued then, so under a persisting shortfall a request queued after one arm is counted by the next one (each re-arm restarts the matcher's exit cooldown).
 -- [x] **Issue `#378` snapshot shrinking:** Op 6 rejects (`515`) a pre-arm request while other armed shares remain (`pendingWithdrawShares < armedPendingShares`). A pre-arm request then leaves the snapshot by being paid (Op 3 or Op 9), or by Op 6 when it is the whole snapshot, which lets Op 8 reopen the AMM.
-+- [x] **Issue `#378` snapshot shrinking:** Op 6 rejects (`515`) a pre-arm request while other armed shares remain (`pendingWithdrawShares < armedPendingShares`). A pre-arm request then leaves the snapshot by being paid (Op 3 or Op 9), by Op 6 when it is the whole snapshot, or by Op 10 when it is small and not due yet. After Op 10 it counts as made after the arm, so Op 6 can cancel it.
++- [x] **Issue `#378` snapshot shrinking:** Op 6 rejects (`515`) a pre-arm request while other armed shares remain (`pendingWithdrawShares < armedPendingShares`). A pre-arm request then leaves the snapshot by being paid (Op 3 or Op 9), by Op 6 when it is the whole snapshot, or by Op 10 when it is not due yet and, with everything else queued outside the snapshot, at most a quarter of the shares left. After Op 10 it counts as made after the arm, so Op 6 can cancel it.
  - [x] **Issue `#194` permissionless recipient pinning (Op 9):** `destTok` must be an initialized SPL/Token-2022 account with `destTok.splOwner == receipt.owner` and `destTok.splMint == dex.quoteMint`.
  - [x] **Full-burn receipt reaping:** On `burn == receipt.shares`, Ops 3 & 9 zero receipt bytes, transfer full rent lamports to `owner`, and reap the receipt (`accts' receipt = none`).
  - [x] **Token program allowlist:** Accepts only `splTokenProgId` or `token2022ProgId`.
@@ -214,10 +214,10 @@ index 5a30db4e8..fbe87f16d 100644
  namespace VErr
    def lockupActive      : UInt64 := 501
 diff --git a/Percolator/Vault/Impl/VaultDsl.lean b/Percolator/Vault/Impl/VaultDsl.lean
-index cf0be1a8c..3505cb8ac 100644
+index cf0be1a8c..67d25d312 100644
 --- a/Percolator/Vault/Impl/VaultDsl.lean
 +++ b/Percolator/Vault/Impl/VaultDsl.lean
-@@ -423,6 +423,76 @@ structure CancelPlan where
+@@ -423,6 +423,78 @@ structure CancelPlan where
      .put PvRecOff.startSlot slot .nil
    event := fun a slot b => ⟨EVT_PV_CANCEL_WITHDRAW, a.oldPend, b.newPend, slot, 0⟩
  
@@ -228,6 +228,7 @@ index cf0be1a8c..3505cb8ac 100644
 +
 +structure ReleaseRead where
 +  pending : UInt64
++  queued : UInt64
 +  total : UInt64
 +  lastDeposit : UInt64
 +  lockup : UInt64
@@ -238,7 +239,6 @@ index cf0be1a8c..3505cb8ac 100644
 +
 +open ReleasePos LeanSVM.Verify.Query in
 +@[inline] def releaseQuery : LeanSVM.Verify.Query ReleasePos 1 ReleaseRead := do
-+  check (!(← same (.account vault) (.account receipt))) PErr.aliasedAccounts
 +  check (← writable vault) Err.invalidAccountData
 +  check (← writable receipt) Err.invalidAccountData
 +  specialize (do
@@ -251,6 +251,7 @@ index cf0be1a8c..3505cb8ac 100644
 +  check ((← tag receipt PvRecOff.magic) == MAGIC_PVREC) PErr.invalidMagic
 +  check (← same (.field receipt PvRecOff.vault) (.account vault)) VErr.vaultMismatch
 +  let pending ← word receipt PvRecOff.pendingWithdrawShares
++  let queued ← word vault PvOff.totalPendingShares
 +  let total ← word vault PvOff.totalShares
 +  let lastDeposit ← word receipt PvRecOff.lastDepositSlot
 +  let lockup ← word vault PvOff.lockupSlots
@@ -258,24 +259,25 @@ index cf0be1a8c..3505cb8ac 100644
 +  let epoch ← word vault PvOff.ammExitEpoch
 +  let armed ← word vault PvOff.armedPendingShares
 +  let word0 ← word receipt PvRecOff.magic
-+  return ⟨pending, total, lastDeposit, lockup, unlock, epoch, armed, pvStampOf word0⟩
++  return ⟨pending, queued, total, lastDeposit, lockup, unlock, epoch, armed, pvStampOf word0⟩
 +
 +structure ReleasePlan where
 +  newArmed : UInt64
 +
-+/-- Shares that are left once every other request of the snapshot is paid. -/
-+@[inline] def releaseRest (total armed pending : UInt64) : UInt64 :=
-+  let others := if armed >= pending then armed - pending else 0
-+  if total >= others then total - others else 0
++/-- Shares of the other requests in the snapshot. -/
++@[inline] def releaseOthers (armed pending : UInt64) : UInt64 :=
++  if armed >= pending then armed - pending else 0
 +
-+/-- A request queued before the arm, of at most a quarter of `releaseRest`, that cannot be paid yet. Anything payable
-+    is settled by Op 9; anything larger keeps its place in the snapshot. -/
++/-- Takes a request queued before the arm that cannot be paid yet, if all queued shares outside the snapshot (made after
++    the arm, released before, and this one) are at most a quarter of the shares left once the other requests of the
++    snapshot are paid. Anything payable is settled by Op 9; anything larger keeps its place in the snapshot. -/
 +@[inline] def releaseCompute (a : ReleaseRead) (slot : UInt64) :
 +    LeanSVM.Verify.Query.Scalar ReleasePlan :=
 +  (LeanSVM.Verify.Query.Scalar.require (a.stamp < a.epoch && 0 < a.pending)
 +    VErr.withdrawNotRequested).bind fun _ =>
-+  (LeanSVM.Verify.Query.Scalar.require (a.pending <= releaseRest a.total a.armed a.pending / 4)
-+    VErr.capExceeded).bind fun _ =>
++  (LeanSVM.Verify.Query.Scalar.sub a.queued (releaseOthers a.armed a.pending)).bind fun outside =>
++  (LeanSVM.Verify.Query.Scalar.sub a.total (releaseOthers a.armed a.pending)).bind fun rest =>
++  (LeanSVM.Verify.Query.Scalar.require (outside <= rest / 4) VErr.capExceeded).bind fun _ =>
 +  (LeanSVM.Verify.Query.Scalar.add a.lastDeposit a.lockup).bind fun lockEnd =>
 +  (LeanSVM.Verify.Query.Scalar.require (slot < lockEnd || slot < a.unlock)
 +    VErr.withdrawAlreadyPending).bind fun _ =>
@@ -333,10 +335,10 @@ index d0339d5b9..7e3498d8e 100644
  mod insurance_exit_tests;
 diff --git a/svm-runner/src/matcher_vault_tests.rs b/svm-runner/src/matcher_vault_tests.rs
 new file mode 100644
-index 000000000..4be00c3a7
+index 000000000..292e62a16
 --- /dev/null
 +++ b/svm-runner/src/matcher_vault_tests.rs
-@@ -0,0 +1,521 @@
+@@ -0,0 +1,575 @@
 +//! OracleAmmMatcher quotes while a market winds down or is haircut, and PercolatorVault Op 10 (`ReleaseEarlyRequest`),
 +//! on the certified ELFs.
 +use super::*;
@@ -686,6 +688,17 @@ index 000000000..4be00c3a7
 +        r
 +    }
 +
++    /// The AMM takes as much as it may.
++    fn fill(&mut self) {
++        self.crank(1);
++        let mut opened = 0;
++        for step in [USD, USD / 10, USD / 100] {
++            while self.trade(0, step).is_ok() { opened += step; self.crank(1); }
++        }
++        let (equity, im) = (self.w.value(self.pfl), read_u64(&self.w.e.svm, &self.pfl, PFL_TOTAL_IM_AT));
++        assert!(opened > 0 && im * 100 > equity * 9, "margin in use {im} of {equity}");
++    }
++
 +    fn armed(&self) -> u64 { read_u64(&self.w.e.svm, &self.vault, PV_ARMED_PENDING_SHARES) }
 +}
 +
@@ -798,14 +811,7 @@ index 000000000..4be00c3a7
 +    v.settle(&alice).unwrap();
 +    v.reopen().unwrap();
 +    // The AMM opens as much as it may; Bob's request is paid when it is due, with that position open.
-+    v.crank(1);
-+    let mut opened = 0;
-+    for step in [USD, USD / 10, USD / 100] {
-+        while v.trade(0, step).is_ok() { opened += step; v.crank(1); }
-+    }
-+    let equity = v.w.value(v.pfl);
-+    let im = read_u64(&v.w.e.svm, &v.pfl, PFL_TOTAL_IM_AT);
-+    assert!(opened > 0 && im * 100 > equity * 9, "margin in use {im} of {equity}");
++    v.fill();
 +    for _ in 0..10 { v.crank(100); }
 +    v.settle(&bob).expect("paid while the position is open");
 +    assert_eq!(read_u64(&v.w.e.svm, &v.vault, PV_TOTAL_PENDING_SHARES), 0);
@@ -857,4 +863,54 @@ index 000000000..4be00c3a7
 +    at(now, now)(&mut due);
 +    v.w.e.svm.set_account(bob.rec, due).unwrap();
 +    v.settle(&bob).expect("Op 9 pays it in that slot");
++}
++
++#[test]
++fn the_quarter_is_for_all_requests_outside_the_snapshot_together() {
++    let (mut v, alice) = Vault::new();
++    let lps = [499 * USD, 360 * USD, 280 * USD].map(|a| v.deposit(a, true));
++    for _ in 0..6 { v.crank(100); }
++    v.trade(0, 14 * USD).unwrap();
++    let asked = lps.each_ref().map(|l| read_u64(&v.w.e.svm, &l.rec, PVR_SHARES));
++    for (lp, n) in lps.iter().zip(asked) { v.request(lp, n); }
++    v.stop().unwrap();
++    v.trade(1, 19 * USD).unwrap();
++    assert_eq!(v.armed(), asked.iter().sum::<u64>());
++
++    // 280 of the 1,180 that are left: a quarter is 295. What Alice asks for after the stop counts too.
++    v.request(&alice, 20 * USD);
++    refused(v.release(lps[2].rec), 502, "280 and the 20 asked for after the stop");
++    let cancel = ix_cancel_withdraw_pv(v.pv, v.vault, alice.rec, alice.kp.pubkey());
++    v.w.send(&[cancel], &[&alice.kp]).unwrap();
++    v.release(lps[2].rec).expect("280 alone");
++
++    // 360 is less than a quarter of 1,540, but 280 are outside already.
++    refused(v.release(lps[1].rec), 502, "280 and 360");
++    refused(v.reopen(), 515, "the two large requests are unpaid");
++    assert!(v.trade(0, USD).is_err(), "the AMM stays closed for new positions");
++    for _ in 0..10 { v.crank(100); }
++    for lp in &lps { v.settle(lp).expect("paid when due"); }
++    assert_eq!((v.armed(), read_u64(&v.w.e.svm, &v.vault, PV_TOTAL_PENDING_SHARES)), (0, 0));
++    v.reopen().expect("Op 8");
++}
++
++#[test]
++fn a_quarter_in_two_requests_is_paid_with_the_amm_full() {
++    let (mut v, alice, shares, bob) = stopped_with(200 * USD, |all, alice| (all - alice) / 8);
++    let carol = v.deposit(200 * USD, true);
++    let quarter = (read_u64(&v.w.e.svm, &v.vault, PV_TOTAL_SHARES) - shares) / 4;
++    let bobs = v.armed() - shares;
++    v.request(&carol, quarter - bobs + 1);
++    refused(v.release(bob.rec), 502, "one share more");
++    let cancel = ix_cancel_withdraw_pv(v.pv, v.vault, carol.rec, carol.kp.pubkey());
++    v.w.send(&[cancel], &[&carol.kp]).unwrap();
++    v.request(&carol, quarter - bobs);
++    v.release(bob.rec).expect("exactly a quarter together");
++    v.trade(1, 5 * USD).unwrap();
++    v.settle(&alice).unwrap();
++    v.reopen().unwrap();
++    v.fill();
++    for _ in 0..10 { v.crank(100); }
++    for lp in [&bob, &carol] { v.settle(lp).expect("paid while the position is open"); }
++    assert_eq!(read_u64(&v.w.e.svm, &v.vault, PV_TOTAL_PENDING_SHARES), 0);
 +}
