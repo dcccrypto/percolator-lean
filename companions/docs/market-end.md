@@ -57,7 +57,9 @@ out markets by itself. A plain `[2]` is refused once the market has ended (1139)
 - A staker who leaves by the pool program alone (`Withdraw`, or `Forfeit` when the shares are worth nothing in the buffer) gets the buffer
   part and not their part of `kept`. That part then raises what the others get; if nobody is left, it stays in the account. The site uses
   `Leave` in a resolved market.
-- A receipt that a program owns is not served: `OpeningStake` (not deployed) calls the pool itself and would have to call `Leave`.
+- A receipt that a program owns is not served. `OpeningStake` (on devnet) calls the pool itself: a creator's locked opening stake in a config
+  that keeps takes no part of `kept`, and that part stays for the others. The site says so, with the amount, before the withdrawal. It would
+  take a change of `OpeningStake` to call `Leave`.
 - The limit that a request fixed still counts in Toly's pool program after the end: ask again (the site's button).
 - Only the holder of the market's key can make an account there again. If, after a close, they make a market of the same number at that key
   in another dex and put money in its buffer, the pool program reads that money as the pool's and keeps the shares of those who have not left:
