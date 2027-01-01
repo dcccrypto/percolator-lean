@@ -14,10 +14,11 @@ def spec(drop):
          '  check ((← tag vault PvOff.magic) == MAGIC_PVAULT) PErr.invalidMagic']
     return '\n'.join(x for i, x in enumerate(l) if i != drop) + '\n'
 STAMP, DUE = 'a.stamp < a.epoch && 0 < a.pending', 'slot < lockEnd || slot < a.unlock'
-Q = 'a.pending <= releaseRest a.total a.armed a.pending / 4'
+Q = 'outside <= rest / 4'
+OUT, REST = ['(LeanSVM.Verify.Query.Scalar.sub a.%s (releaseOthers a.armed a.pending)).bind' % x for x in ('queued', 'total')]
+PURE = '(Pure.pure a.%s : LeanSVM.Verify.Query.Scalar UInt64).bind'
 MUT = [
  ('V00', V, '', ''), # control: nothing changed
- ('V01', V, '  check (!(← same (.account vault) (.account receipt))) PErr.aliasedAccounts\n', ''),
  ('V02', V, '  check (← writable vault) Err.invalidAccountData\n', ''),
  ('V03', V, '  check (← writable receipt) Err.invalidAccountData\n', ''),
  ('V04', V, SPEC, spec(0)), ('V05', V, SPEC, spec(1)), ('V06', V, SPEC, spec(2)),
@@ -26,9 +27,10 @@ MUT = [
  ('V09', V, '  check ((← tag receipt PvRecOff.magic) == MAGIC_PVREC) PErr.invalidMagic\n', ''),
  ('V10', V, '  check (← same (.field receipt PvRecOff.vault) (.account vault)) VErr.vaultMismatch\n', ''),
  ('V11', V, STAMP, '0 < a.pending'), ('V12', V, STAMP, 'a.stamp < a.epoch'), ('V13', V, STAMP, 'a.stamp <= a.epoch && 0 < a.pending'),
- ('V14', V, Q, 'a.pending <= a.pending'), ('V15', V, Q, Q[:-1] + '3'), ('V16', V, Q, Q.replace('<=', '<')),
- ('V17', V, '  if total >= others then total - others else 0\n', '  if total >= others then total else 0\n'),
- ('V18', V, '  let others := if armed >= pending then armed - pending else 0\n', '  let others := armed\n'),
+ ('V14', V, Q, 'rest <= rest'), ('V15', V, Q, Q[:-1] + '3'), ('V16', V, Q, Q.replace('<=', '<')),
+ ('V01', V, OUT, PURE % 'pending'), # the limit for each request alone
+ ('V17', V, REST, PURE % 'total'),
+ ('V18', V, '  if armed >= pending then armed - pending else 0\n', '  if armed >= pending then armed else 0\n'),
  ('V19', V, DUE, 'slot < a.unlock'), ('V20', V, DUE, 'slot < lockEnd'), ('V21', V, DUE, 'slot <= lockEnd || slot < a.unlock'),
  ('V22', V, DUE, 'slot < lockEnd || slot <= a.unlock'), ('V23', V, DUE, 'slot <= slot'),
  ('V24', V, '    Pure.pure ⟨pvArmedAfter a.epoch a.stamp a.armed a.pending⟩\n', '    Pure.pure ⟨a.armed⟩\n'),
