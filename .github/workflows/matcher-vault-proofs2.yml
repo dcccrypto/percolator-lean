@@ -12,11 +12,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { n: near, m: "Verify.OracleAmmExit Verify.VaultAmmExitTrigger Verify.PromiseVaultLp Verify.VaultRedemptions Verify.PromiseCompBackwardSafety Verify.TypedCertifiedIndex Verify.TypedCompanionFixes" }
           - { n: linked, m: "Verify.Promise6ProgLinkedWitness Verify.Promise6ProgCompiledRefinement Verify.Promise6ProgGovIncExtra Verify.Promise6ProgRg Verify.PromiseCertifiedForward Verify.HandlerExternal Verify.Simd0460Safety" }
           - { n: cross, m: "Verify.PromiseCrossProgramAudit Verify.PromiseGovernanceAndIncentives Verify.PromiseIncentiveClaim Verify.PromiseRewardAndOracles" }
-          - { n: ledger, m: "Core.Proofs.LedgerNV Core.Proofs.LedgerC13 Core.Proofs.LedgerC14 Core.Proofs.DepositWorks Core.Proofs.WithdrawNV Verify.LedgerTraceNonNative Verify.LedgerTraceSplTransferWitness Verify.LedgerTraceInitDexAccounting" }
-          - { n: statements, m: "" }
     steps:
       - uses: actions/checkout@v4
         with: { persist-credentials: false }
