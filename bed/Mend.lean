@@ -1,0 +1,102 @@
+import Lean
+open Lean Elab Command
+
+/-! Mend FILE MODULE: replays a file. A command that still holds is taken as it is. For one that fails this program says so on
+stdout and tries the texts it gets on stdin, one JSON line each, until it is told which one to take. It proves nothing itself. -/
+
+def say (j : Json) : IO Unit := do let o ← IO.getStdout; o.putStrLn j.compress; o.flush
+
+def theoremVal? (stx : Syntax) : Option Syntax :=
+  if stx.isOfKind ``Lean.Parser.Command.declaration && stx[1].isOfKind ``Lean.Parser.Command.theorem then some stx[1][3] else none
+
+structure Tried where
+  st : Command.State
+  ok : Bool
+  cut : Bool
+  parse : Bool
+  ms : Nat
+  errs : Array (Nat × Nat × String)
+
+/-- Every command of `text`, one after the other. -/
+partial def try_ (st0 : Command.State) (text : String) (ms : Nat) : IO Tried := do
+  let ictx := Parser.mkInputContext text "<cand>"
+  let tk ← IO.CancelToken.new
+  let done ← IO.mkRef false
+  let t0 ← IO.monoMsNow
+  let timer ← IO.asTask (prio := .dedicated) do
+    while !(← done.get) do
+      if (← IO.monoMsNow) - t0 > ms then tk.set; break
+      IO.sleep 20
+  let mut st := { st0 with messages := {}, infoState := { enabled := false } }
+  let mut ps : Parser.ModuleParserState := {}
+  let mut parse := false; let mut thrown := false
+  let mut errs : Array (Nat × Nat × String) := #[]
+  repeat
+    let sc := st.scopes.head!
+    let (stx, ps', msgs) := Parser.parseCommand ictx
+      { env := st.env, options := sc.opts, currNamespace := sc.currNamespace, openDecls := sc.openDecls } ps {}
+    if msgs.hasErrors then parse := true; errs := errs.push (ps'.pos.byteIdx, ps'.pos.byteIdx, "parse"); break
+    ps := ps'
+    if Parser.isTerminalCommand stx then break
+    let ctx : Command.Context := { fileName := "<cand>", fileMap := ictx.fileMap, snap? := none, cancelTk? := some tk }
+    let ref ← IO.mkRef st
+    match ← ((elabCommandTopLevel stx) ctx ref).toBaseIO with
+    | .ok _ => pure ()
+    | .error _ => thrown := true
+    st ← ref.get
+    if thrown || (← tk.isSet) then break
+  let cut ← tk.isSet
+  done.set true
+  let _ ← IO.wait timer
+  for m in st.messages.toList do
+    let s ← m.data.toString
+    -- `sorry` is no proof
+    if m.severity == .error || (s.splitOn "declaration uses").length > 1 then
+      errs := errs.push ((ictx.fileMap.ofPosition m.pos).byteIdx, (ictx.fileMap.ofPosition (m.endPos.getD m.pos)).byteIdx, (s.take 700).toString)
+  errs := errs.qsort (fun a b => a.1 < b.1)
+  return { st := { st with messages := {} }, ok := errs.isEmpty && !cut && !thrown && !parse, cut, parse, ms := (← IO.monoMsNow) - t0, errs }
+
+def report (kind : String) (r : Tried) (extra : List (String × Json) := []) : Json :=
+  Json.mkObj ([("kind", Json.str kind), ("ok", r.ok), ("cut", r.cut), ("parse", r.parse), ("ms", r.ms),
+    ("errs", Json.arr ((r.errs.toList.take 6).map fun (a, b, m) => Json.mkObj [("a", a), ("b", b), ("m", m)]).toArray)] ++ extra)
+
+unsafe def main (args : List String) : IO UInt32 := do
+  let [file, mod] := args | IO.eprintln "FILE MODULE"; return 2
+  initSearchPath (← findSysroot)
+  enableInitializersExecution
+  let src ← IO.FS.readFile file
+  let ictx := Parser.mkInputContext src file
+  let (header, ps0, msgs) ← Parser.parseHeader ictx
+  let opts : Options := ({} : Options).setBool `Elab.async false
+  let (env, msgs) ← processHeader header opts msgs ictx (leakEnv := true) (mainModule := mod.toName)
+  if msgs.hasErrors then
+    for m in msgs.toList do IO.eprintln (← m.toString)
+    return 3
+  let inp ← IO.getStdin
+  let mut st := Command.mkState env msgs opts
+  let mut ps := ps0
+  say (Json.mkObj [("kind", "start"), ("at", ps0.pos.byteIdx)])
+  repeat
+    let sc := st.scopes.head!
+    let from_ := ps.pos
+    let (stx, ps', _) := Parser.parseCommand ictx
+      { env := st.env, options := sc.opts, currNamespace := sc.currNamespace, openDecls := sc.openDecls } ps {}
+    ps := ps'
+    if Parser.isTerminalCommand stx then break
+    let some b := stx.getPos? | continue
+    let some e := stx.getTailPos? | continue
+    let whole := String.Pos.Raw.extract src b e
+    let r ← try_ st whole 600000
+    if r.ok then st := r.st; continue
+    let val := ((theoremVal? stx).bind (·.getPos?)).map fun v => v.byteIdx - b.byteIdx
+    say (report "broken" r [("from", b.byteIdx), ("to", e.byteIdx), ("line", (ictx.fileMap.toPosition b).line),
+      ("text", whole), ("val", match val with | some v => toJson v | none => Json.null)])
+    let _ := from_
+    repeat
+      let .ok j := Json.parse (← inp.getLine) | IO.eprintln "no answer"; return 4
+      let .ok t := j.getObjValAs? String "text" | IO.eprintln "no text"; return 4
+      let r ← try_ st t ((j.getObjValAs? Nat "ms").toOption.getD 600000)
+      say (report "try" r)
+      if (j.getObjValAs? Bool "take").toOption.getD false then st := r.st; break
+  say (Json.mkObj [("kind", "end")])
+  return 0

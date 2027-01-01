@@ -32,6 +32,13 @@ jobs:
           bash bin/run.sh $GITHUB_WORKSPACE/jobs/${{ fromJson(needs.plan.outputs.p).dir }}/${{ matrix.shard }} ${{ fromJson(needs.plan.outputs.p).secs }} 3
       - if: fromJson(needs.plan.outputs.p).kind == 'mend'
         run: bash bin/runmend.sh $GITHUB_WORKSPACE/jobs/${{ fromJson(needs.plan.outputs.p).dir }}/${{ matrix.shard }} 3
+      - if: fromJson(needs.plan.outputs.p).kind == 'replay'
+        env: { ROOTS: '${{ fromJson(needs.plan.outputs.p).roots }}' }
+        run: |
+          mkdir -p /tmp/out; export BED=$GITHUB_WORKSPACE/bed LEAN_NUM_THREADS=2 ELAN_TOOLCHAIN=leanprover/lean4:v4.36.0; cd /w/src
+          git checkout -q ${{ matrix.shard }}; export LEAN_PATH="$(lake env printenv LEAN_PATH)"
+          python3 $GITHUB_WORKSPACE/bin/mendtree.py ${{ matrix.shard }} /tmp/out/${{ matrix.shard }}.jsonl
+          git diff HEAD > /tmp/out/${{ matrix.shard }}.diff
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: 'out-${{ matrix.shard }}', path: /tmp/out, retention-days: 7 }
