@@ -26,8 +26,6 @@ export function tickOf(x: { at?: unknown; px: string; long?: string | null; shor
   return px > 0n && short > 0n && short <= px && px <= long && long <= MOST ? { at: Math.min(x.at, now), px, long, short } : undefined;
 }
 const MOST = (1n << 64n) - 1n;
-/** Is this price the next one of its market? Not one that is older than the last. `last` later than `now`: this machine's clock has been set back since, and the prices go on from the first one that is stamped (`stamp`, as the feed wrote it) by the clock as it is now. `high`: the latest time of any price so far; until the clock is there again a line with a stamp that has not come yet may be one from before, which `tickOf` would take for one of now */
-export const follows = (stamp: number, at: number, last: number, now: number, high = last) => (high > now ? stamp <= now && (last > now || at >= last) : at >= last);
 /** The pool's limit as the feed says it. The transaction holds 64 bits, and with a limit below nothing the servers would find each other's words useless, for closes too: such a line opens nothing, and closing goes on */
 export const capOf = (x: string | number) => { let c = 0n; try { c = BigInt(x); } catch {} return c < 0n ? 0n : c > MOST ? MOST : c; };
 const PNL_DEN = POS_SCALE * K_SCALE;
@@ -179,7 +177,7 @@ export class Slots {
   /** ms a slot takes: the longer one of the last 5 s and the last 20 s; undefined: not known yet, or no slot for 3 s */
   ms(now: number): number | undefined { const over = (span: number) => { const x = this.was.find((w) => this.at - w.at <= span); return x && this.at - x.at >= span * 0.6 ? (this.at - x.at) / Number(this.slot - x.slot) : undefined; }; if (now - this.at > 3_000) return; const a = over(5_000), b = over(20_000); return a === undefined ? undefined : Math.max(a, b ?? 0); }
   hear(s: bigint, now: number) { if (s <= this.slot) return false; const far = this.slot ? s - this.slot - BigInt(Math.floor(Math.max(0, now - this.at) / 100)) : 0n; if (far > 50n) return false;
-    if (far > 10n) { const o = this.odd; if (s === o.slot) return false; this.odd = { slot: s, n: o.n && s > o.slot && s - o.slot <= 10n ? o.n + 1 : 1 }; if (this.odd.n < 3) return false; } this.odd.n = 0; if (now < this.at) this.was = []; /* the clock has been set back: how long a slot takes is measured anew, as after a start */ this.slot = s; this.at = now; this.was.push({ slot: s, at: now }); while (now - this.was[0].at > 21_000) this.was.shift(); return true; }
+    if (far > 10n) { const o = this.odd; if (s === o.slot) return false; this.odd = { slot: s, n: o.n && s > o.slot && s - o.slot <= 10n ? o.n + 1 : 1 }; if (this.odd.n < 3) return false; } this.odd.n = 0; this.slot = s; this.at = now; this.was.push({ slot: s, at: now }); while (now - this.was[0].at > 21_000) this.was.shift(); return true; }
 }
 
 /** A trader who lets his own fills fail after seeing where the price went (a new number, no money) has an option for nothing. So each of them costs the seat a wait before its next opening: 10 s, a minute, five, then a quarter of an hour each
