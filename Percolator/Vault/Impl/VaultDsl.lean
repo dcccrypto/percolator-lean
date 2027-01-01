@@ -430,6 +430,7 @@ inductive ReleasePos where
 
 structure ReleaseRead where
   pending : UInt64
+  queued : UInt64
   total : UInt64
   lastDeposit : UInt64
   lockup : UInt64
@@ -440,7 +441,6 @@ structure ReleaseRead where
 
 open ReleasePos LeanSVM.Verify.Query in
 @[inline] def releaseQuery : LeanSVM.Verify.Query ReleasePos 1 ReleaseRead := do
-  check (!(← same (.account vault) (.account receipt))) PErr.aliasedAccounts
   check (← writable vault) Err.invalidAccountData
   check (← writable receipt) Err.invalidAccountData
   specialize (do
@@ -453,6 +453,7 @@ open ReleasePos LeanSVM.Verify.Query in
   check ((← tag receipt PvRecOff.magic) == MAGIC_PVREC) PErr.invalidMagic
   check (← same (.field receipt PvRecOff.vault) (.account vault)) VErr.vaultMismatch
   let pending ← word receipt PvRecOff.pendingWithdrawShares
+  let queued ← word vault PvOff.totalPendingShares
   let total ← word vault PvOff.totalShares
   let lastDeposit ← word receipt PvRecOff.lastDepositSlot
   let lockup ← word vault PvOff.lockupSlots
@@ -460,24 +461,25 @@ open ReleasePos LeanSVM.Verify.Query in
   let epoch ← word vault PvOff.ammExitEpoch
   let armed ← word vault PvOff.armedPendingShares
   let word0 ← word receipt PvRecOff.magic
-  return ⟨pending, total, lastDeposit, lockup, unlock, epoch, armed, pvStampOf word0⟩
+  return ⟨pending, queued, total, lastDeposit, lockup, unlock, epoch, armed, pvStampOf word0⟩
 
 structure ReleasePlan where
   newArmed : UInt64
 
-/-- Shares that are left once every other request of the snapshot is paid. -/
-@[inline] def releaseRest (total armed pending : UInt64) : UInt64 :=
-  let others := if armed >= pending then armed - pending else 0
-  if total >= others then total - others else 0
+/-- Shares of the other requests in the snapshot. -/
+@[inline] def releaseOthers (armed pending : UInt64) : UInt64 :=
+  if armed >= pending then armed - pending else 0
 
-/-- A request queued before the arm, of at most a quarter of `releaseRest`, that cannot be paid yet. Anything payable
-    is settled by Op 9; anything larger keeps its place in the snapshot. -/
+/-- Takes a request queued before the arm that cannot be paid yet, if all queued shares outside the snapshot (made after
+    the arm, released before, and this one) are at most a quarter of the shares left once the other requests of the
+    snapshot are paid. Anything payable is settled by Op 9; anything larger keeps its place in the snapshot. -/
 @[inline] def releaseCompute (a : ReleaseRead) (slot : UInt64) :
     LeanSVM.Verify.Query.Scalar ReleasePlan :=
   (LeanSVM.Verify.Query.Scalar.require (a.stamp < a.epoch && 0 < a.pending)
     VErr.withdrawNotRequested).bind fun _ =>
-  (LeanSVM.Verify.Query.Scalar.require (a.pending <= releaseRest a.total a.armed a.pending / 4)
-    VErr.capExceeded).bind fun _ =>
+  (LeanSVM.Verify.Query.Scalar.sub a.queued (releaseOthers a.armed a.pending)).bind fun outside =>
+  (LeanSVM.Verify.Query.Scalar.sub a.total (releaseOthers a.armed a.pending)).bind fun rest =>
+  (LeanSVM.Verify.Query.Scalar.require (outside <= rest / 4) VErr.capExceeded).bind fun _ =>
   (LeanSVM.Verify.Query.Scalar.add a.lastDeposit a.lockup).bind fun lockEnd =>
   (LeanSVM.Verify.Query.Scalar.require (slot < lockEnd || slot < a.unlock)
     VErr.withdrawAlreadyPending).bind fun _ =>
