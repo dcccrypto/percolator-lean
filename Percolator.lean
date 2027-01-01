@@ -408,6 +408,7 @@ import Percolator.Core.Proofs.OtherDexes
 import Percolator.Core.Proofs.EveryDex
 import Percolator.Core.Proofs.CoveredStays
 import Percolator.Core.Proofs.CoveredByGains
+import Percolator.Core.Proofs.ClosedDex
 import Percolator.Core.Proofs.CoveredRows
 import Percolator.Core.Proofs.CoveredTrade
 import Percolator.Core.Proofs.TradeAttempts
