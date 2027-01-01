@@ -6,7 +6,7 @@ on:
 env:
   CORE_REV: 39e23e76ab5791ab434e624874b5980b65c0cad0
   PIN: src/percolator-lean-a653dcf
-  ELF_RUN: '53126600289'   # the companions run whose other programs are used
+  ELF_RUN: '53134856004'   # the companions run whose other programs are used
 permissions:
   contents: read
   actions: read
@@ -41,18 +41,17 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { m: M1,  row: END.17.closed.a-pool-at-another-address-is-not-taken, code: '911' }
+          - { m: M1,  row: END.17.keeps.the-new-market-names-the-clock, code: '' }
           - { m: M2,  row: END.18.data-2-after-the-end, code: '1139' }
           - { m: M3,  row: END.10.data-2.a-config-that-did-not-ask, code: '' }
-          - { m: M4,  row: END.17.used-again.blocks-nobody, code: '' }
+          - { m: M4,  row: END.19.the-records-number, code: '903' }
           - { m: M5,  row: END.5.no-leave-past-fees-that-are-not-split, code: '1137' }
           - { m: M6,  row: END.5.no-leave-while-the-market-runs, code: '1138' }
-          - { m: M7,  row: END.17.closed.no-shares-are-named, code: '903' }
+          - { m: M7,  row: END.19.only-the-markets-buffer-pool, code: '911' }
           - { m: M8,  row: END.7.the-kept-part-stays-in-one-account, code: '908' }
           - { m: M9,  row: END.9.not-out-of-another-account-of-this-market, code: '908' }
           - { m: M10, row: END.19.the-markets-fees-still-go-to-the-split-address, code: '905' }
           - { m: M11, row: END.13.fees-go-into-the-buffer-of-a-running-market, code: '' }
-          - { m: M12, row: END.17.used-again-in-another-dex.blocks-nobody, code: '' }
     steps:
       - uses: actions/checkout@v4
       - name: Core source

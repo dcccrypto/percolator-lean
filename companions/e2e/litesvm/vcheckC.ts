@@ -47,7 +47,8 @@ const res = (r: { ok: boolean; code: unknown }) => (r.ok ? "LANDS" : `refused ${
 for (const [name, otherDex, units] of [["another dex, buffer 0", true, 0n], ["another dex, buffer 5 units", true, 5n], ["another dex, buffer $100", true, 100n * U], ["the next number in this dex, buffer $100", false, 100n * U]] as const) {
   try {
     const c = wiped([500n * U, 500n * U]), { W, M, l } = c, [a, b] = c.s; resolve(c); W.must(distribute(c)); W.send(W.claimIx(M, c.long.pfl)); W.send(distribute(c));
-    const was = Buffer.from(W.data(M)); W.must(W.closeMarketIx(M, l.creator.publicKey));
+    const was = Buffer.from(W.data(M)); const shut = W.send(W.closeMarketIx(M, l.creator.publicKey));
+    if (!shut.ok) { say(`C ${name}: the market cannot be closed (${shut.code}), so its key cannot be used again`); continue; }
     const again = Buffer.from(was); if (otherDex) Keypair.generate().publicKey.toBuffer().copy(again, MKT.dex.at);
     W.set(M, again, W.core); W.setMarket(M, otherDex ? { status: 0n, buffer: units } : { status: 0n, buffer: units, marketId: W.of(M, "marketId") + 1n });
     say(`C ${name}: kept ${usd(kept(c))}, theirs ${usd((kept(c) * a.shares()) / total(c))}`);
