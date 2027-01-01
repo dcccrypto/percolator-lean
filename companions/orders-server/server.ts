@@ -91,7 +91,7 @@ async function fresh(ks: PublicKey[], /** a close waits for it */ first = false)
 /** The seat, its portfolio and the pool's side: at most once a second for a seat, and `most` for all. `alone`: only the seat, for somebody who names a portfolio that may be anything */
 const readAgain = new Map<string, { at: number; p: Promise<boolean> }>();
 function seatAgain(m: Served, s: Signed, most: () => boolean, alone = false): Promise<boolean> {
-  const id = s.o.seat.toBase58() + (alone ? "?" : ""), was = readAgain.get(id); if (was && now() - was.at < 1000) return was.p; if (!most()) return Promise.resolve(false);
+  const id = s.o.seat.toBase58() + (alone ? "?" : ""), was = readAgain.get(id); if (was && now() >= was.at && now() - was.at < 1000) return was.p; if (!most()) return Promise.resolve(false);
   const p = fresh(alone ? [s.o.seat] : [s.o.seat, s.portfolio, m.pool.lpPortfolio, m.pool.market], s.o.reduceOnly && most === mayRead); readAgain.set(id, { at: now(), p }); if (readAgain.size > 1000) for (const [k, x] of readAgain) if (now() - x.at >= 1000) readAgain.delete(k); return p;
 }
 /** news of this account, or `ms` */
@@ -476,7 +476,7 @@ const wss = new ((WebSocket as any).WebSocketServer ?? (WebSocket as any).Server
 /** what does not read what it gets is cut off */
 const put = (w: WebSocket, y: any) => { if (w.readyState !== WebSocket.OPEN) return; if (w.bufferedAmount > 1_000_000) return w.terminate(); w.send(typeof y === "string" ? y : JSON.stringify(y)); };
 /** messages a second, `most` at once */
-const meter = (most: number, rate: number) => { let left = most, t = now(); return () => { const n = now(); left = Math.min(most, left + ((n - t) * rate) / 1000); t = n; if (left < 1) return false; left--; return true; }; };
+const meter = (most: number, rate: number) => { let left = most, t = now(); return () => { const n = now(); left = Math.min(most, left + (Math.max(0, n - t) * rate) / 1000); t = n; if (left < 1) return false; left--; return true; }; };
 /** orders that another server passes on: each costs as much as one from an app */
 const /** orders that another server passes on, a second; what it says against an order here is not counted (`passed`) */ mayPass = keys.map(() => meter(400, 200)), /** wrong signatures of another server */ mayLie = keys.map(() => meter(50, 10)), /** seats that are read once more, a second */ mayRead = meter(100, 50), mayReadToOpen = meter(60, 30), /** seats that are read for the last word of an order: their own share, or a stranger's many orders that end at once would keep a close waiting */ mayEnd = meter(100, 50), mayReadForAny = meter(20, 10), /** seats that nobody has named here before: each is a question to the node */ mayMeet = new SeatBudget(200, 100), /** the same for who only says hello, which needs no key: orders do not wait behind that */ mayGreet = new SeatBudget(100, 50), /** orders without a price whose signature is checked, a second */ mayBury = meter(200, 100), /** lines about what others send that is nothing */ mayLog = meter(20, 0.2), /** the same as `mayMeet` for what another server passes on: its own share, so a bad one uses up nobody else's */ mayMeetFrom = keys.map(() => meter(100, 50));
 // ---- the list of seats ----
