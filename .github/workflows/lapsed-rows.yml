@@ -1,0 +1,108 @@
+# TEMPORARY, only on this branch, never merged: the scenes of a close whose time is over on the controller of before (their [NEW] rows fail there) and on this one, and the mutants of the changed lines.
+name: lapsed-rows
+on:
+  push:
+    branches: ['rw/lapsed-rows']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: lapsed-rows
+  cancel-in-progress: true
+env:
+  ELF_RUN: '52934165589'
+  CORE_REV: 39e23e76ab5791ab434e624874b5980b65c0cad0
+  PIN: src/percolator-lean-a653dcf
+jobs:
+  before:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+        working-directory: companions
+      - name: Core source
+        run: git init -q "$PIN"; git -C "$PIN" fetch -q --depth 1 https://github.com/dcccrypto/percolator-lean "$CORE_REV"; git -C "$PIN" checkout -q FETCH_HEAD
+      - uses: actions/download-artifact@v4
+        with: { pattern: '*elf*', path: elfs, merge-multiple: true, run-id: '${{ env.ELF_RUN }}', github-token: '${{ github.token }}' }
+      - uses: actions/download-artifact@v4
+        with: { pattern: 'elf-RiskController', path: elfs2, merge-multiple: true, run-id: '53018930822', github-token: '${{ github.token }}' }
+      - name: Every [NEW] row fails, and no other, on the program that is live and on the one of rw/closing-day
+        working-directory: companions
+        run: |
+          mkdir -p build; cp ../elfs/*.so build/; : > /tmp/before.log; bad=0
+          for x in elfs:b2caba494a366e7289ee564d79badfa54f8b27e20ef02e067e0157900a4d8414 elfs2:e6019585dfe8bebf503255c0538084e2513e2ce438ebb69eb550b40e09c23d4c; do
+            d=${x%%:*}; f=$(find ../$d -name risk_controller.so | head -1); echo "${x#*:}  $f" | sha256sum -c -; cp "$f" build/risk_controller.so; echo "== program ${x#*:}  risk_controller.so" | tee -a /tmp/before.log
+            VERBOSE=1 ONLY=again,push,kept CORE_SO=$PWD/../elfs/percolator.so CORE_DIR=$PWD/../elfs OURS_DIR=$PWD/build RISK_SO=$PWD/build/risk_controller.so e2e/rw/run.sh orders > /tmp/one.log 2>&1 || true
+            cat /tmp/one.log >> /tmp/before.log; grep -E '^orders:' /tmp/one.log; grep -E '^(ok|FAIL).*\[NEW\]' /tmp/one.log | cut -c1-300
+            n=$(grep -cE '^FAIL.*\[NEW\]' /tmp/one.log || true); p=$(grep -cE '^ok.*\[NEW\]' /tmp/one.log || true); o=$(grep -E '^FAIL' /tmp/one.log | grep -cv '\[NEW\]' || true); echo "$n [NEW] rows fail, $p pass; other rows that fail: $o"
+            [ "$n" -ge 16 ] && [ "$p" = 0 ] && [ "$o" = 0 ] || bad=1
+          done; exit $bad
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: before, path: /tmp/before.log }
+  after:
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+        working-directory: companions
+      - name: Core source
+        run: git init -q "$PIN"; git -C "$PIN" fetch -q --depth 1 https://github.com/dcccrypto/percolator-lean "$CORE_REV"; git -C "$PIN" checkout -q FETCH_HEAD
+      - name: More memory
+        run: sudo fallocate -l 20G /mnt/sw && sudo chmod 600 /mnt/sw && sudo mkswap /mnt/sw && sudo swapon /mnt/sw; free -g
+      - name: elan
+        run: curl -sSfL --retry 8 --retry-all-errors -o /tmp/elan-init.sh https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh && sh /tmp/elan-init.sh -y --default-toolchain none && echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - uses: actions/cache/restore@v4
+        with:
+          path: |
+            src/percolator-lean-a653dcf/.lake
+            companions/.lake
+          key: lapsed-none
+          restore-keys: lapsed-
+      - uses: actions/download-artifact@v4
+        with: { pattern: '*elf*', path: elfs, merge-multiple: true, run-id: '${{ env.ELF_RUN }}', github-token: '${{ github.token }}' }
+      - name: Compile Core, lean-svm and the controller
+        run: |
+          set -o pipefail; (cd "$PIN" && lake build $(sed -n 's/^build \([PE][^ ]*\) .*/\1/p' scripts/build-and-test.sh) lean-svm:lean-svm | tail -5)
+          cd companions; lake build Companions.PoolOrders | tail -5
+      - name: Proofs beside it
+        id: proofs
+        continue-on-error: true
+        working-directory: companions
+        run: |
+          set -o pipefail; mkdir -p /tmp/out; r=0; lake build Companions.PoolOrdersVerify Companions.PoolLockVerify > /tmp/out/proofs.log 2>&1 || r=1
+          grep -A25 "^error" /tmp/out/proofs.log | cut -c1-900 | head -150 || true; grep -E "PoolOrdersVerify|PoolLockVerify|Build completed" /tmp/out/proofs.log | grep -v "^warning\|deprecated" | cut -c1-200 | tail -5; exit $r
+      - uses: actions/cache/save@v4
+        if: always()
+        with: { path: "src/percolator-lean-a653dcf/.lake\ncompanions/.lake", key: "lapsed-${{ github.run_id }}" }
+      - name: The certified controller
+        working-directory: companions
+        run: |
+          set -o pipefail; PIN_DIR=$GITHUB_WORKSPACE/$PIN ./ci/certify-addon.sh RiskController 2>&1 | tail -12
+          for c in translation 'lower cert' 'opt cert' refinement; do grep -qE "^ *$c +: CERTIFIED" certified/certify.log || { echo "FAIL: $c not certified"; exit 1; }; done
+      - name: The new file, all scenes of the orders and the random model
+        working-directory: companions
+        run: |
+          P=$GITHUB_WORKSPACE/$PIN; S=$P/.lake/packages/lean-svm/.lake/build; export LEAN_PATH=$S/lib/lean:$P/.lake/build/lib/lean:.lake/build/lib/lean; mkdir -p build "$P/build" /tmp/out; cp ../elfs/*.so build/; cp ../elfs/*.so "$P/build/"
+          "$S/bin/lean-svm" build Companions.PoolOrders Companions.PoolOrders.entrypoint -o build/plain.so | tail -3; echo "without certificates, as the mutants are built: $(sha256sum < build/plain.so)"
+          cp certified/risk_controller.so build/risk_controller.so; sha256sum build/risk_controller.so; ls -l build/risk_controller.so
+          export VERBOSE=1 CORE_SO=$PWD/../elfs/percolator.so CORE_DIR=$PWD/../elfs OURS_DIR=$PWD/build RISK_SO=$PWD/build/risk_controller.so; r=0
+          for s in orders orders-fuzz orders-attack; do (e2e/rw/run.sh $s > /tmp/out/$s.log 2>&1; echo "exit $?" >> /tmp/out/$s.log) & done; wait
+          for s in orders orders-fuzz orders-attack; do echo "== $s"; grep -E '^FAIL|rror|isagree' /tmp/out/$s.log | cut -c1-500 | head -20; tail -4 /tmp/out/$s.log | cut -c1-600; tail -1 /tmp/out/$s.log | grep -q "exit 0" || r=1; done; grep -E 'AGAIN\.(free|over)' /tmp/out/orders.log | cut -c1-200; exit $r
+      - name: Mutants
+        if: ${{ success() && steps.proofs.outcome == 'success' }}
+        working-directory: companions
+        run: |
+          export PIN_TREE=$GITHUB_WORKSPACE/$PIN CORE_SO=$PWD/../elfs/percolator.so ELFS=$PWD/build JOBS=3
+          python3 -I e2e/rw/mutants.py /tmp/mut po_busy_ask sk_free_never sk_free_own sk_free_17 sk_free_clock sk_over_16 sk_over_15 pw_over pw_over_early pw_over_own_past pw_key_alone pw_money_alone pw_fill_alone pw_mark_alone pw_drop_alone pw_ended_clock 2>&1 | tee /tmp/out/mutants.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: after, path: "/tmp/out/*.log\ncompanions/build/risk_controller.so" }
+      - if: steps.proofs.outcome != 'success'
+        run: exit 1
