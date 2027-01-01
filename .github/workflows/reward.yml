@@ -11,6 +11,8 @@ permissions:
 concurrency:
   group: reward-${{ github.head_ref }}
   cancel-in-progress: true
+defaults:
+  run: { shell: bash } # named, it runs with pipefail: a check whose output goes through a pipe fails its step all the same
 env:
   LEAN_NUM_THREADS: 3
   # the eleven files of the pin, then Core and InsuranceModule of closed-dex on 0a696c46
@@ -25,8 +27,6 @@ jobs:
     if: startsWith(github.head_ref, 'rw/reward')
     runs-on: ubuntu-latest
     timeout-minutes: 120
-    outputs:
-      changed: ${{ steps.certify.outputs.changed }}
     steps:
       - uses: actions/checkout@v4
         with: { ref: "${{ github.event.pull_request.head.sha }}" }
@@ -38,7 +38,6 @@ jobs:
       - uses: actions/cache/save@v4
         with: { path: .lake, key: "rewardb-${{ github.run_id }}" }
       - name: Certify
-        id: certify
         run: |
           mkdir -p out; S=.lake/packages/lean-svm/.lake/build; export LEAN_PATH="$S/lib/lean:.lake/build/lib/lean"
           "$S/bin/lean-svm" build Percolator.TestCore Percolator.TestCore.entry -o out/test_core.so 2>&1 | tail -5
@@ -46,7 +45,6 @@ jobs:
           "$S/bin/lean-svm" build Percolator.InsuranceModule Percolator.InsuranceModule.entrypoint -o out/insurance_module.so --certify > /tmp/i.log 2>&1 & i=$!
           x=0; wait $r || x=1; wait $i || x=1; tail -n 25 /tmp/r.log; tail -n 25 /tmp/i.log
           cd out; ls -l; sha256sum *.so; test -s test_core.so; [ $x = 0 ]
-          now=$(sha256sum reward_module.so | cut -c1-64); [ "$now" = "$LIVE_REWARD" ] && echo changed=no >> "$GITHUB_OUTPUT" || echo changed=yes >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@v4
         with: { name: reward-elf, path: out }
   before:
@@ -71,12 +69,11 @@ jobs:
       - name: Rows
         working-directory: svm-runner
         run: |
-          cargo test --release --no-fail-fast --locked -- row_ core_reward_tests --nocapture --test-threads 1 2>&1 | tee /tmp/t.log | tail -80
+          cargo test --release --no-fail-fast --locked -- row_ core_reward_tests --nocapture --test-threads 1 2>&1 | tee /tmp/t.log | tail -80 && { echo "nothing fails on the files that devnet has"; exit 1; }
           grep -E '^test |^(owed|claim|open|asked|deposit|the next)' /tmp/t.log
           [ "$(grep -c '^    reward_rows_tests::row_\|^    insurance_tests::row_' /tmp/t.log)" -ge 5 ]
   suite:
     needs: build
-    if: needs.build.outputs.changed == 'yes'
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
@@ -93,7 +90,6 @@ jobs:
         run: set -o pipefail; r=0; cargo test --release --no-fail-fast --locked -- --test-threads 4 --nocapture 2>&1 | tee /tmp/t.log | tail -60 || r=$?; grep -E '^test |^(ok|FAIL) |^(owed|claim|open|asked|deposit|the next)' /tmp/t.log; grep -E '^test .*FAILED|^    .*::' /tmp/t.log || true; exit $r
   mutants:
     needs: build
-    if: needs.build.outputs.changed == 'yes'
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
@@ -142,3 +138,10 @@ jobs:
         with: { path: .lake, key: "rewardp-${{ github.run_id }}-${{ github.run_attempt }}" }
       - name: No sorry, standard axioms only
         run: lake env lean scripts/AxiomAudit.lean | tail -20
+      - name: The same check refuses an axiom that is planted
+        run: |
+          printf 'import Percolator\naxiom Percolator.planted : False\n' > Percolator/Planted.lean
+          lake env lean -o .lake/build/lib/lean/Percolator/Planted.olean Percolator/Planted.lean
+          sed 's/^import Percolator$/import Percolator\nimport Percolator.Planted/' scripts/AxiomAudit.lean > /tmp/Planted.lean
+          r=0; lake env lean /tmp/Planted.lean | tail -20 | tee /tmp/planted.log || r=$?; rm Percolator/Planted.lean .lake/build/lib/lean/Percolator/Planted.olean
+          echo "exit $r"; [ $r != 0 ] && grep -q 'rests on Percolator.planted' /tmp/planted.log
