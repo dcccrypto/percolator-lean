@@ -71,7 +71,16 @@ def work(m):
         if not l.startswith('{'): sys.stderr.write(l);continue
         j=json.loads(l)
         if j['kind']!='broken': continue
-        t=j['text'];n=name(t);thm=j['val'] is not None;M_=mend.Mender(ask,pool(),BUD,20000);t1=time.time()
+        t=j['text'];n=name(t);thm=j['val'] is not None
+        # only theorems are mended. A check, a command or a definition that fails is reported, never edited.
+        if not thm:
+            T=commands(truth.get(f,src));x=next((y for a,y in T if a==n and n),None);ok=False
+            if x is not None and x!=t: ok=ask(x,600000,True)['ok']
+            else: ask('section end',600000,True)
+            note(file=f,name=n or t[:60],what='definition, his text' if ok else 'command fails',thm=False,err=(j['errs'] or [{}])[0].get('m','')[:160])
+            if ok: edits.append((j['from'],j['to'],x))
+            continue
+        M_=mend.Mender(ask,pool(),BUD,20000);t1=time.time()
         how,ts=M_.go(t);err=j['errs'][0]['m'][:160] if j['errs'] else 'cut'
         if how:
             x=''.join(ts);ask(x,600000,True);paid=False

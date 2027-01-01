@@ -18,3 +18,9 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: part-Proofs, path: /tmp/Proofs.tar.zst, retention-days: 4, compression-level: 0 }
+      - run: |
+          git clone -q -b v4.36.0 --depth 1 https://github.com/leanprover-community/aesop /w/aesop && (cd /w/aesop && lake build 2>&1 | tail -2)
+          bash bin/run.sh $GITHUB_WORKSPACE/jobs/$(jq -r .dir jobs/rest.json)/0 30 3
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: out-0, path: /tmp/out, retention-days: 7 }
