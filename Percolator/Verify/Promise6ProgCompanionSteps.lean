@@ -247,6 +247,62 @@ theorem vault_op6_coreRely {w : TypedWorld} {pid : Pubkey} {c : Chain} {ms : Lis
     (hB : AgaveTxBounds c ms sg ix) (live : ExistingFunded c ms) :
     CoreRely w c (executeChainTxnWithCpi c pid Percolator.PercolatorVault.handleCancelWithdrawVault ms sg ix hCpi) :=
   coreRely_of_foot vault_op6_foot (by decide) hNe hSys hSpl hB live
+
+/-! ## 5b. `PercolatorVault` Op 10 (`handleReleaseEarlyRequest`) -/
+theorem vault_op10_foot : HandlerFoot 64 Percolator.PercolatorVault.handleReleaseEarlyRequest := by
+  intro input accs ixLen s t hv hr h
+  unfold Percolator.PercolatorVault.handleReleaseEarlyRequest LeanSVM.Verify.Query.Update2.run
+    Percolator.PercolatorVault.releaseAction at h
+  obtain ⟨⟨vault, receipt, ix, progId⟩, s2, hParse, hBody0⟩ := (bind_ok_iff ..).mp h
+  have ⟨hS2, h2, e0, e1, eIx, ePid, nd0, nd1⟩ := hv.parseStrict2_ok hParse
+  subst e0 e1 eIx ePid
+  rw [hS2] at hBody0
+  obtain ⟨_, s3, hLen, hBody1⟩ := (bind_ok_iff ..).mp hBody0
+  have hS3 : s3 = s := PureM.require _ _ s _ s3 hLen
+  rw [hS3] at hBody1
+  obtain ⟨a, s4, hRead, hBody2⟩ := (bind_ok_iff ..).mp hBody1
+  have hReadProps : s4 = s ∧
+      readPubkey s (AccountView.ownerPtr (accPtr input accs 0)) = readPubkey s (afterAccsPtr input accs + 8 + ixLen) ∧
+      s.readU64 (accPtr input accs 0 + ABI.accDataLenOffset) = Percolator.PercolatorVault.PvOff.size ∧
+      readPubkey s (AccountView.ownerPtr (accPtr input accs 1)) = readPubkey s (afterAccsPtr input accs + 8 + ixLen) ∧
+      s.readU64 (accPtr input accs 1 + ABI.accDataLenOffset) = Percolator.PercolatorVault.PvRecOff.size := by
+    dsimp only at hRead
+    unfold Percolator.PercolatorVault.releaseQuery at hRead
+    simp only [query_run_bind, query_run_pure, LeanSVM.Verify.Query.check, LeanSVM.Verify.Query.writable,
+      LeanSVM.Verify.Query.same, LeanSVM.Verify.Query.size,
+      LeanSVM.Verify.Query.tag, LeanSVM.Verify.Query.word, LeanSVM.Verify.Query.specialize,
+      Percolator.PercolatorVault.checkPvVault] at hRead
+    svm_symexec hRead
+    exact ⟨hpost, by assumption, by assumption, by assumption, by assumption⟩
+  obtain ⟨rfl, hOwn0, hSz0, hOwn1, hSz1⟩ := hReadProps
+  refine own2_of_act (j1 := 0) (j2 := 1) (k := 40)
+    (sz1 := Percolator.PercolatorVault.PvOff.size.toNat)
+    (sz2 := Percolator.PercolatorVault.PvRecOff.size.toNat)
+    (by omega) nd0 hOwn0 (hSz0 ▸ Nat.le_refl _)
+    (by omega) nd1 hOwn1 (hSz1 ▸ Nat.le_refl _) (by omega) hBody2 ?_
+  dsimp only
+  refine (ActFrame.bind (k₁ := 40) (k₂ := 0) pvClockSlot_act fun slot =>
+    ActFrame.bind (k₁ := 0) (k₂ := 0) scalar_act fun b =>
+      writes_emit_act (writes_emit_act event_emit_act fun f hf x hx => ?_) fun f hf x hx => ?_).start
+      (k₂ := 40) (by decide)
+  · simp only [LeanSVM.Writes.put, LeanSVM.Writes.nil, List.mem_cons, List.not_mem_nil, or_false] at hf
+    subst hf
+    exact Or.inr (off_rec (by
+      simp only
+      decide) hx)
+  · simp only [LeanSVM.Writes.put, LeanSVM.Writes.nil, List.mem_cons, List.not_mem_nil, or_false] at hf
+    subst hf
+    exact Or.inl (off_rec (by
+      simp only
+      decide) hx)
+
+/-- `PercolatorVault` Op 10 (`ReleaseEarlyRequest`) satisfies `CoreRely` unconditionally. -/
+theorem vault_op10_coreRely {w : TypedWorld} {pid : Pubkey} {c : Chain} {ms : List TxAccMeta}
+    {sg : List Pubkey} {ix : ByteArray} {hCpi : VerifyCpiHandler}
+    (hNe : pid ≠ w.progId) (hSys : pid ≠ Pubkey.zero) (hSpl : pid ≠ splTokenProgId)
+    (hB : AgaveTxBounds c ms sg ix) (live : ExistingFunded c ms) :
+    CoreRely w c (executeChainTxnWithCpi c pid Percolator.PercolatorVault.handleReleaseEarlyRequest ms sg ix hCpi) :=
+  coreRely_of_foot vault_op10_foot (by decide) hNe hSys hSpl hB live
 theorem reward_op0_foot : HandlerFoot 256 Percolator.RewardModule.handleInitReward := by
   intro input accs ixLen s t hv hr h
   rw [Percolator.RewardModule.handleInitReward_eq] at h
