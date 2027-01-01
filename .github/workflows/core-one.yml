@@ -1,0 +1,120 @@
+# Tests one commit of rw/core-one (TESTED). This file is only on ci/core-one, so that rw/core-one holds the change alone.
+name: core-one
+on: { push: { branches: ['ci/core-one'] } }
+permissions: { contents: read, statuses: write }
+concurrency: { group: core-one, cancel-in-progress: false }
+env:
+  TESTED: ea9f1b8470f4226609ea38cd321477457acd10e9
+  BASE: 01a93dd3c529a0e342ade84b0f5f1d5e8ed68d4f
+defaults: { run: { shell: bash } }
+jobs:
+  programs:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    env: { LEAN_NUM_THREADS: 3 }
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: "${{ env.TESTED }}", fetch-depth: 2, persist-credentials: false }
+      - name: The commit, its parent and the program files it changes
+        run: |
+          [ "$(git rev-parse HEAD)" = "$TESTED" ]; git log --oneline -2
+          git fetch -q --depth 1 https://github.com/aeyakovenko/percolator-lean "$BASE"
+          git diff --name-only "$BASE" HEAD -- Percolator/*/Impl Percolator/Records.lean | tee /tmp/impl
+          printf '%s\n' Percolator/Core/Impl/InitDex.lean Percolator/Core/Impl/NewPortfolio.lean Percolator/Records.lean | diff - /tmp/impl
+          [ -z "$(git ls-tree HEAD .github)" ]
+      - run: sudo fallocate -l 20G /mnt/sw && sudo chmod 600 /mnt/sw && sudo mkswap /mnt/sw && sudo swapon /mnt/sw
+      - run: curl -sSfL --retry 8 --retry-all-errors -o /tmp/e.sh https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh && sh /tmp/e.sh -y --default-toolchain none && echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - uses: actions/cache/restore@v4
+        with: { path: .lake, key: one-prog-none, restore-keys: one-prog- }
+      - name: His light checks
+        run: |
+          for s in check_orphans check_lines check_docs ops_table; do python3 -B scripts/$s.py; done
+          python3 -B scripts/check_certified_artifacts.py --no-build-dir
+      # His scripts/build-and-test.sh in three steps: without the proofs (the other job), then the hashes, then the suite.
+      - name: Build and certify the 11 programs
+        env: { CERTIFY_JOBS: 2 }
+        run: |
+          sed -e 's/^lake build Percolator Percolator.Core.Program/lake build Percolator.Core.Program/' -e '/AxiomAudit.lean$/d' \
+            -e '/^python3 .*--check-build-dir build$/d' -e '/^cargo test /d' scripts/build-and-test.sh > /tmp/bt.sh
+          diff scripts/build-and-test.sh /tmp/bt.sh || true
+          [ "$(diff scripts/build-and-test.sh /tmp/bt.sh | grep -c '^<')" = 4 ]
+          bash /tmp/bt.sh > /tmp/bt.log 2>&1 || { grep -nE 'error|ERROR' -A20 /tmp/bt.log | head -200; tail -40 /tmp/bt.log; exit 1; }
+          grep -E '^\[certify\]|SHA|===' /tmp/bt.log
+          ls -l build/*.so; sha256sum build/*.so | tee build/SHA256
+      - uses: actions/cache/save@v4
+        if: always()
+        with: { path: .lake, key: "one-prog-${{ github.run_id }}-${{ github.run_attempt }}" }
+      - uses: actions/upload-artifact@v4
+        with: { name: core-one-elf, path: build }
+      - name: Suite
+        run: |
+          r=0; cargo test --manifest-path svm-runner/Cargo.toml --release --no-fail-fast --locked > /tmp/t.log 2>&1 || r=$?
+          grep -E '^test .*FAILED|panicked at' /tmp/t.log || true
+          grep -E '^test closed_dex_tests::' /tmp/t.log || tail -60 /tmp/t.log
+          grep '^test result' /tmp/t.log
+          [ "$(grep -cE '^test closed_dex_tests::.* ok$' /tmp/t.log)" = 16 ]
+          exit $r
+      - name: Sizes and hashes as in programs.json
+        if: always()
+        run: python3 -B scripts/check_certified_artifacts.py --check-build-dir build
+  changed:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    env: { LEAN_NUM_THREADS: 3 }
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: "${{ env.TESTED }}", fetch-depth: 1, persist-credentials: false }
+      - run: '[ "$(git rev-parse HEAD)" = "$TESTED" ]'
+      - run: sudo fallocate -l 20G /mnt/sw && sudo chmod 600 /mnt/sw && sudo mkswap /mnt/sw && sudo swapon /mnt/sw
+      - run: curl -sSfL --retry 8 --retry-all-errors -o /tmp/e.sh https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh && sh /tmp/e.sh -y --default-toolchain none && echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - uses: actions/cache/restore@v4
+        with: { path: .lake, key: one-proof-none, restore-keys: one-proof- }
+      - name: The modules that the change touches
+        run: |
+          M=$(git diff-tree --no-commit-id --name-only -r HEAD 2>/dev/null | grep '^Percolator/.*\.lean$' | sed 's/\.lean$//; s|/|.|g')
+          [ -n "$M" ] || M="Percolator.Core.Proofs.ClosedDex Percolator.Core.Proofs.GrowthRows Percolator.Core.Proofs.InitDex Percolator.Core.Proofs.StoryBegin Percolator.Core.Proofs.BankruptcyBufferRows Percolator.Core.Proofs.LentRows Percolator.Core.Proofs.ExactSteps"
+          echo $M
+          timeout 330m lake build $M > /tmp/b.log 2>&1 || { grep -nE '^error|error:' -A25 /tmp/b.log | head -500; tail -15 /tmp/b.log; exit 1; }
+          tail -3 /tmp/b.log
+      - uses: actions/cache/save@v4
+        if: always()
+        with: { path: .lake, key: "one-proof-${{ github.run_id }}-${{ github.run_attempt }}-a" }
+  proofs:
+    needs: changed
+    runs-on: ubuntu-latest
+    timeout-minutes: 358
+    env: { LEAN_NUM_THREADS: 3 }
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: "${{ env.TESTED }}", fetch-depth: 1, persist-credentials: false }
+      - run: '[ "$(git rev-parse HEAD)" = "$TESTED" ]'
+      - run: sudo fallocate -l 20G /mnt/sw && sudo chmod 600 /mnt/sw && sudo mkswap /mnt/sw && sudo swapon /mnt/sw
+      - run: curl -sSfL --retry 8 --retry-all-errors -o /tmp/e.sh https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh && sh /tmp/e.sh -y --default-toolchain none && echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - uses: actions/cache/restore@v4
+        with: { path: .lake, key: one-proof-none, restore-keys: one-proof- }
+      - name: Every module
+        run: |
+          timeout 325m lake build Percolator > /tmp/b.log 2>&1 || { grep -nE '^error|error:' -A25 /tmp/b.log | head -500; tail -15 /tmp/b.log; exit 1; }
+          tail -3 /tmp/b.log; ! grep -n "declaration uses 'sorry'" /tmp/b.log
+      - uses: actions/cache/save@v4
+        if: always()
+        with: { path: .lake, key: "one-proof-${{ github.run_id }}-${{ github.run_attempt }}-b" }
+      - name: His axiom audit
+        run: lake env lean -DwarningAsError=true scripts/AxiomAudit.lean
+      - name: The audit refuses an added axiom
+        run: |
+          printf '\naxiom selfTestAxiom : False\ntheorem selfTestTheorem : False := selfTestAxiom\n' >> Percolator.lean
+          lake build Percolator 2>&1 | tail -3
+          r=0; lake env lean scripts/AxiomAudit.lean > /tmp/selftest.log 2>&1 || r=$?
+          tail -3 /tmp/selftest.log
+          [ "$r" != 0 ] && grep -q 'rests on selfTestAxiom' /tmp/selftest.log
+  verdict:
+    needs: [programs, changed, proofs]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - env: { GH_TOKEN: "${{ github.token }}", OK: "${{ needs.programs.result == 'success' && needs.proofs.result == 'success' }}" }
+        run: |
+          s=failure; [ "$OK" = true ] && s=success
+          gh api "repos/$GITHUB_REPOSITORY/statuses/$TESTED" -f state="$s" -f context=core-one -f description="Programs, suite, all proofs, axiom audit" -f target_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          [ "$s" = success ]
