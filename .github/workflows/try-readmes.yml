@@ -14,7 +14,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { what: site, node: '22', pnpm: '9' }
+          - { what: keeper, node: '25.6.1', pnpm: '10' }
+          - { what: robots, node: '25.6.1', pnpm: '10' }
     steps:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
