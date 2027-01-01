@@ -85,4 +85,4 @@ jobs:
         run: tar -C .lake -I 'zstd -3 -T0' -cf /tmp/lake.tar.zst . && ls -l /tmp/lake.tar.zst
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: lake-${{ matrix.n }}, path: /tmp/lake.tar.zst, retention-days: 3, compression-level: 0 }
+        with: { name: "lake-${{ matrix.n }}", path: /tmp/lake.tar.zst, retention-days: 3, compression-level: 0 }
