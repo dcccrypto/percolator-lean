@@ -1,0 +1,37 @@
+# Throwaway: runs the build commands of the new README, word for word, on a clean runner. Never merge.
+name: try-readme
+on:
+  push:
+    branches: ['try/readme-commands']
+permissions:
+  contents: read
+jobs:
+  readme:
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: A machine with plenty of memory, and elan
+        run: |
+          sudo fallocate -l 20G /mnt/sw && sudo chmod 600 /mnt/sw && sudo mkswap /mnt/sw && sudo swapon /mnt/sw; free -g
+          curl -sSfL --retry 8 --retry-all-errors -o /tmp/elan-init.sh https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh && sh /tmp/elan-init.sh -y --default-toolchain none && echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - name: Build the engine and check its proofs
+        run: |
+          set -ex
+          git clone -b rw/launch https://github.com/dcccrypto/percolator-lean && cd percolator-lean
+          git clone https://github.com/dcccrypto/percolator-lean src/percolator-lean-a653dcf
+          git -C src/percolator-lean-a653dcf checkout "$(sed -n 's/^  CORE_REV: //p' .github/workflows/companions.yml)"
+          cd src/percolator-lean-a653dcf
+          time lake build Percolator.Core.Proofs.Program
+      - name: Rebuild one deployed add-on and compare it
+        run: |
+          set -ex
+          cd percolator-lean/src/percolator-lean-a653dcf
+          lake build Percolator.Core.Program lean-svm:lean-svm
+          cd ../../companions
+          PIN_DIR="$PWD/../src/percolator-lean-a653dcf" ./ci/certify-addon.sh Launcher
+          cat certified/launcher.so.sha256
+          grep ' launcher.so$' ci/rw-elfs.sha256
+          diff <(cat certified/launcher.so.sha256) <(grep ' launcher.so$' ci/rw-elfs.sha256)
