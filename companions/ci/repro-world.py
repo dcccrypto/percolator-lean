@@ -24,3 +24,12 @@ a = "b = tot >= 2000n ? (f * 1600n) / 10_000n : 0n"
 assert s.count(a) == 2
 s = s.replace(a, "b = tot >= 2000n && !(process.env.KEEP === \"1\" && status === 2) ? (f * 1600n) / 10_000n : 0n")
 open(p, "w").write(s)
+# after the end of a config that keeps nobody closes the market: the two older rows that close it expect a refusal
+p = "e2e/litesvm/exits.ts"; s = open(p).read()
+sub('if (buffer === 0n) { W.must(W.closeMarketIx(M, l.creator.publicKey)); hit("the market closes"); }',
+    'if (buffer === 0n) { if (process.env.KEEP !== "1") W.must(W.closeMarketIx(M, l.creator.publicKey)); else if (W.send(W.closeMarketIx(M, l.creator.publicKey), []).ok) fail("a market that keeps was closed"); hit("the market closes"); }')
+open(p, "w").write(s)
+p = "e2e/litesvm/bufferend.ts"; s = open(p).read()
+sub('W.must(W.closeMarketIx(M, p.l.creator.publicKey)); check("BE1.and-the-market-closes", W.get(M) === null);',
+    'if (process.env.KEEP === "1") check("BE1.and-the-market-stays", !W.send(W.closeMarketIx(M, p.l.creator.publicKey), []).ok && W.get(M) !== null); else { W.must(W.closeMarketIx(M, p.l.creator.publicKey)); check("BE1.and-the-market-closes", W.get(M) === null); }')
+open(p, "w").write(s)
