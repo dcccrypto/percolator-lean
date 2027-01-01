@@ -89,6 +89,11 @@ impl Reward {
         self.send(1)
     }
 
+    /// The same where the Core is another program.
+    pub(crate) fn open_of_another_core(&mut self) -> Sent {
+        self.send(1)
+    }
+
     pub(crate) fn send(&mut self, op: u8) -> Sent {
         self.send_ix(self.ix(op))
     }
