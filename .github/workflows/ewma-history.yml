@@ -1,0 +1,39 @@
+# Builds the EWMA oracle history page and its proof. Only on ci/ewma-history-0101.
+name: ewma-history
+on: { push: { branches: ['ci/ewma-history-0101'] } }
+permissions: { contents: read, actions: read }
+concurrency: { group: ewma-history-0101, cancel-in-progress: true }
+env:
+  LEAN_NUM_THREADS: 4
+  # A run whose build this one starts from, to save the dependency.
+  FROM_RUN: "53098064547"
+  FROM_NAME: lake-oracles
+defaults: { run: { shell: bash } }
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 1, persist-credentials: false }
+      - run: sudo fallocate -l 20G /mnt/sw && sudo chmod 600 /mnt/sw && sudo mkswap /mnt/sw && sudo swapon /mnt/sw
+      - run: curl -sSfL --retry 8 --retry-all-errors -o /tmp/e.sh https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh && sh /tmp/e.sh -y --default-toolchain none && echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - name: An earlier build, if it is still there
+        continue-on-error: true
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          gh run download "$FROM_RUN" -R "$GITHUB_REPOSITORY" -n "$FROM_NAME" -D /tmp/prev
+          ls -l /tmp/prev; mkdir -p .lake; tar -C .lake -I zstd -xf /tmp/prev/*.tar.zst; rm -r /tmp/prev; ls .lake
+      - name: Build
+        run: |
+          r=0; timeout 300m lake build Percolator.Oracles.Proofs.EwmaPriceFromTheOracle > /tmp/b.log 2>&1 || r=$?
+          grep -nE 'error|declaration uses|depends on axioms' -A25 /tmp/b.log | head -700 || true
+          tail -5 /tmp/b.log; exit $r
+      - name: The light checks
+        if: always()
+        run: for s in check_orphans check_lines check_docs; do python3 -B scripts/$s.py || exit 1; done
+      - if: always()
+        run: tar -C .lake -I 'zstd -3 -T0' -cf /tmp/lake.tar.zst . && ls -l /tmp/lake.tar.zst
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: lake, path: /tmp/lake.tar.zst, retention-days: 3, compression-level: 0 }

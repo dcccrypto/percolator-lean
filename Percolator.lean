@@ -208,6 +208,7 @@ import Percolator.BufferPools.Abi.BufferPools
 import Percolator.Oracles.Abi.EwmaOracle
 import Percolator.Oracles.Proofs.EwmaCrankReal
 import Percolator.Oracles.Proofs.EwmaHistory
+import Percolator.Oracles.Proofs.EwmaPriceFromTheOracle
 import Percolator.Oracles.Proofs.AdapterCrank
 import Percolator.Oracles.Proofs.AdapterCrankPromises
 import Percolator.Oracles.Proofs.AdapterCrankReal
