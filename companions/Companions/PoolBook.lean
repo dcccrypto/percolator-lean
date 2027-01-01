@@ -248,6 +248,22 @@ def heldLong (w : UInt64) : Bool := w >>> 63 == 1
   let fade ← fadeOf (← freshEquity mData lpData mid) (now - last)
   return bookNext (← loadU64 cData CfgOff.bookLossAt) fade v lost
 
+/-! ### EXPERIMENT (match-exp-0101), not for a release: room that grows with the other side
+    A side may be worth the room of today plus what the other side is worth, and at most `LEND_TIMES` times the room. When a close leaves the pool with more than the room
+    (and more than it held before), what is above is written down here and called back from the other side, by ops 21 and 16. It stands in the word of the LevGuard floor,
+    which a pool with a book never reads; bit 62 says that this program wrote it. -/
+def LEND_TIMES : UInt64 := 2
+def LEND_CALL  : UInt64 := 1 -- 0: nothing is called back (to measure what that costs)
+def LENT_SEEN  : UInt64 := 0x4000000000000000
+
+/-- The contracts that are to be called back. -/
+@[noinline] def lentNow (cData mData lpData mid : UInt64) : SolanaM UInt64 := do
+  let w ← loadU64 cData CfgOff.nFloorAtoms
+  if w < LENT_SEEN then return 0
+  let has ← poolHas mData lpData mid
+  let m := w - LENT_SEEN
+  return (if m < has then m else has)
+
 end Companions.RiskController
 
 namespace Companions.PoolOrders
@@ -347,6 +363,7 @@ def POOL_SHARE : UInt64 := 2
   if (← wasCut cData mData lpData mid) == 1 then return 1
   if (← poolHas mData lpData mid) == 0 then return 0
   if (← longWord lpData mid) == up then return 0
+  if (← lentNow cData mData lpData mid) != 0 then return 1
   pastStop mData lpData mid (← bookAt cData mData lpData mid now)
 
 end Companions.PoolOrders

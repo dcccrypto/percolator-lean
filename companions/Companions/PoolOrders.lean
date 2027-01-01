@@ -572,10 +572,31 @@ def handleSeatWithdraw (input : Ptr) : SolanaM Unit := do
   tradeQty mData sim
   quoteExit sim
 
+/-- EXPERIMENT: after a fill. A close that made the pool's position larger than the room, and larger than it was: what is above is to be called back. A fill that made it
+    smaller took so much of it away. -/
+@[noinline] def noteLent (cData mData lpData sim : Ptr) : SolanaM Unit := do
+  if LEND_CALL == 0 then return ()
+  if (← hasBook cData mData) == 0 then return ()
+  let w ← loadU64 cData CfgOff.nFloorAtoms
+  let old ← overOr0 w LENT_SEEN
+  let same := (← loadU8 sim Sim.lbL).toUInt64 == (← loadU64 sim Sim.laL)
+  let held ← loadU64 sim Sim.lbM
+  let was := if same then held else 0
+  let has ← loadU64 sim Sim.laM
+  if has <= was then
+    storeU64 cData CfgOff.nFloorAtoms (LENT_SEEN + (← overOr0 old (was - has)))
+  else
+    if (← loadU64 sim Sim.opening) != 0 then return ()
+    let eq ← freshEquity mData lpData (← loadU64 sim Sim.mid)
+    let room ← sideMost cData mData eq (← loadU64 mData MktOff.markPrice)
+    let due ← overOr0 has (if was < room then room else was)
+    storeU64 cData CfgOff.nFloorAtoms (LENT_SEEN + (if old < due then due else old))
+
 /-- After the fill: the pool's rules, the ceiling, the record. -/
 @[noinline] def fillPost (cData mData lpData tData rData sim : Ptr) (now : UInt64) : SolanaM Unit := do
   postFillGate cData mData lpData tData sim
   bookHolds cData mData lpData
+  noteLent cData mData lpData sim
   let c ← freshEquity mData lpData (← loadU64 sim Sim.mid)
   ratchetTouch cData (← liveTarget cData mData c now) now
   storeU8  rData RecOff.isLong (← loadU8 sim Sim.recL)
@@ -1250,6 +1271,25 @@ def handleAskClose (input : Ptr) : SolanaM Unit := do
   if (← stillForced s now) == 1 then return 0
   return 1
 
+/-- 1 for a pool at its stop (`pastStop`), with `loss` in its book. Not in a wind-down: no price moves there. -/
+@[noinline] def lostTooMuch (cData mData lpData : Ptr) (mid loss : UInt64) : SolanaM UInt64 := do
+  if (← loadU8 mData MktOff.status) != STATUS_ACTIVE then return 0
+  if (← hasBook cData mData) == 0 then return 0
+  pastStop mData lpData mid loss
+
+/-- EXPERIMENT: how many contracts are called back now, 0 if none are or if the pool is at its stop (then all that it holds goes, as before). -/
+@[noinline] def callsBack (cData mData lpData mid now : UInt64) : SolanaM UInt64 := do
+  let lent ← lentNow cData mData lpData mid
+  if lent == 0 then return 0
+  if (← lostTooMuch cData mData lpData mid (← bookAt cData mData lpData mid now)) == 1 then return 0
+  return lent
+
+/-- EXPERIMENT: who is called back gets the spread back: `px` moved by it in favour of the seat, which sells (`long`) or buys. -/
+@[noinline] def backPx (cData : Ptr) (px lent : UInt64) (long : Bool) : SolanaM UInt64 := do
+  if lent == 0 then return px
+  let d ← mulDiv64 px (← loadU64 cData CfgOff.spreadBps) BPS_DEN
+  return (if long then px + d else px - d)
+
 /-- Op 16 `SettleClose` `[rcfg(W), percProg, dex, mkt(W), lp(W), rcPda, pfl(W), seat(W), rec(W), relayCfg, price]` (anybody). It fills the wish at the worse of
     mark and price (`forcedNear`), without a fee, or ends it: there is no position any more, the worst price is missed, or the pool would have to take over contracts
     at a price that Core refuses. Ending it is free. A seat without a wish is left out without an error. Refresh as for FastFill. Data `[16]`, or `[16, 1]`: of a close by the pool only the pool's part. -/
@@ -1290,7 +1330,10 @@ def handleSettleClose (input : Ptr) : SolanaM Unit := do
   storeU64 t 24 rData
   let long ← legLong tData mid
   let have_ ← sideWorth mData long (← legRawMag tData mid)
-  let part ← askNow s t mid
+  let whole ← askNow s t mid
+  let forced ← loadU8 s SeatOff.state
+  let lent ← if forced == FORCED then callsBack cData mData lpData mid now else pure 0
+  let part ← if lent == 0 then pure whole else lowerOf whole lent
   let want ← if (← partOnly s ix.ptr ix.len price now) == 1 then pure part else withOwn s t q now part have_
   if want == 0 then endFill s 3 0 0 have_
   else
@@ -1298,7 +1341,8 @@ def handleSettleClose (input : Ptr) : SolanaM Unit := do
     let sim ← stackAlloc 256
     let _ ← fillPre cData mData lpData tData rData sim want flags now
     let qty ← loadU64 sim Sim.qty
-    let px ← forcedNear s mData tData (baseU (← loadU64 mData MktOff.markPrice) (← loadU64 q 0) (← loadU64 q 8) (!long)) qty (!long)
+    let px0 ← forcedNear s mData tData (baseU (← loadU64 mData MktOff.markPrice) (← loadU64 q 0) (← loadU64 q 8) (!long)) qty (!long)
+    let px ← backPx cData px0 lent long
     let ours ← poolSide mData tData lpData mid
     if (← wishFits s px (!long)) == 0 then endAsk s 3 px qty
     else
@@ -1340,12 +1384,6 @@ def handleDropClose (input : Ptr) : SolanaM Unit := do
     endAsk s 4 0 0
 
 /-! ### A pool that loses too much closes the winners -/
-
-/-- 1 for a pool at its stop (`pastStop`), with `loss` in its book. Not in a wind-down: no price moves there. -/
-@[noinline] def lostTooMuch (cData mData lpData : Ptr) (mid loss : UInt64) : SolanaM UInt64 := do
-  if (← loadU8 mData MktOff.status) != STATUS_ACTIVE then return 0
-  if (← hasBook cData mData) == 0 then return 0
-  pastStop mData lpData mid loss
 
 /-- The seat is the pool's to close from now on, at the price of now (`askPrice`). An own wish that can still be filled stays, with its size, its worst price and
     its own slot (`forceBeside`), and still waits for a price made `PUSH_DELAY` slots after that: with the slot of the pool's close a stranger could put it off
@@ -1396,7 +1434,7 @@ def handleCloseWinner (input : Ptr) : SolanaM Unit := do
   let rec  ← AccountView.nextCursor pfl
   checkSeatAccounts rcfg pfl seat rec progId
   let s := AccountView.dataPtr seat
-  if (← lostTooMuch cData mData lpData mid (← bookAt cData mData lpData mid now)) == 0 then return ()
+  if ((← lostTooMuch cData mData lpData mid (← bookAt cData mData lpData mid now)) ||| (← lentNow cData mData lpData mid)) == 0 then return ()
   if (← poolSide mData (AccountView.dataPtr pfl) lpData mid) == 0 then return ()
   if (← clampRec (AccountView.dataPtr rec) (AccountView.dataPtr pfl) mid) == 0 then return ()
   if (← stillForced s now) == 1 then return ()

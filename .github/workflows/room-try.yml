@@ -1,0 +1,82 @@
+# TEMPORARY, only on this branch, never merged: an experiment with the size rule of a pool. Files are built without certificates; nothing of it is deployed.
+name: room-try
+on:
+  push:
+    branches: ['rw/room-try']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: room-try
+  cancel-in-progress: true
+env:
+  ELF_RUN: '53087741216'
+  CORE_REV: 39e23e76ab5791ab434e624874b5980b65c0cad0
+  PIN: src/percolator-lean-a653dcf
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v4
+      - name: Core source
+        run: git init -q "$PIN"; git -C "$PIN" fetch -q --depth 1 https://github.com/dcccrypto/percolator-lean "$CORE_REV"; git -C "$PIN" checkout -q FETCH_HEAD
+      - name: More memory
+        run: sudo fallocate -l 20G /mnt/sw && sudo chmod 600 /mnt/sw && sudo mkswap /mnt/sw && sudo swapon /mnt/sw
+      - name: elan
+        run: curl -sSfL --retry 8 --retry-all-errors -o /tmp/elan-init.sh https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh && sh /tmp/elan-init.sh -y --default-toolchain none && echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - uses: actions/cache/restore@v4
+        with: { path: "src/percolator-lean-a653dcf/.lake\ncompanions/.lake", key: room-none, restore-keys: room- }
+      - name: Compile Core and lean-svm
+        run: set -o pipefail; cd "$PIN" && lake build $(sed -n 's/^build \([PE][^ ]*\) .*/\1/p' scripts/build-and-test.sh) lean-svm:lean-svm | tail -5
+      - name: Both files of the experiment, without certificates
+        working-directory: companions
+        run: |
+          set -o pipefail; P=$GITHUB_WORKSPACE/$PIN; S=$P/.lake/packages/lean-svm/.lake/build; export LEAN_PATH=$S/lib/lean:$P/.lake/build/lib/lean:.lake/build/lib/lean
+          one() { mkdir -p out/$1; lake build Companions.PoolOrders Companions.FeedRelay 2>&1 | grep -vE "^(info|ℹ|⚠|warning)" | tail -30
+            "$S/bin/lean-svm" build Companions.PoolOrders Companions.PoolOrders.entrypoint -o out/$1/risk_controller.so | tail -3; "$S/bin/lean-svm" build Companions.FeedRelay Companions.FeedRelay.entrypoint -o out/$1/feed_relay.so | tail -3; sha256sum out/$1/*.so; }
+          one back; sed -i 's/^def LEND_CALL  : UInt64 := 1/def LEND_CALL  : UInt64 := 0/' Companions/PoolBook.lean; grep -n "def LEND_CALL" Companions/PoolBook.lean; one net
+      - uses: actions/cache/save@v4
+        if: always()
+        with: { path: "src/percolator-lean-a653dcf/.lake\ncompanions/.lake", key: "room-${{ github.run_id }}" }
+      - uses: actions/upload-artifact@v4
+        with: { name: room-elfs, path: companions/out, if-no-files-found: error }
+  scenes:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix: { file: [today, net, back] }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+        working-directory: companions
+      - name: Core source
+        run: git init -q "$PIN"; git -C "$PIN" fetch -q --depth 1 https://github.com/dcccrypto/percolator-lean "$CORE_REV"; git -C "$PIN" checkout -q FETCH_HEAD
+      - uses: actions/download-artifact@v4
+        with: { pattern: '*elf*', path: elfs, merge-multiple: true, run-id: '${{ env.ELF_RUN }}', github-token: '${{ github.token }}' }
+      - uses: actions/download-artifact@v4
+        with: { name: room-elfs, path: room }
+      - name: The scenes, four side by side
+        working-directory: companions
+        env: { FILE: '${{ matrix.file }}' }
+        run: |
+          mkdir -p build log; cp ../elfs/*.so build/; [ "$FILE" = today ] || cp ../room/$FILE/*.so build/; cp build/risk_controller.so build/feed_relay.so ../elfs/; sha256sum build/risk_controller.so build/feed_relay.so
+          export CORE_SO=$PWD/../elfs/percolator.so CORE_DIR=$PWD/../elfs OURS_DIR=$PWD/build RISK_SO=$PWD/build/risk_controller.so
+          one() { local n=$1 s=$2; shift 2; if env "$@" timeout 5400 e2e/rw/run.sh $s > log/$n.log 2>&1; then echo "pass $n"; else echo "FAILED $n"; fi >> log/sum.txt; }; export -f one
+          printf '%s\n' 'push grow-room PART=push' 'week grow-room PART=week' 'rows grow-room PART=rows' 'sides orders-sides LATES=0,3' 'swing closed-swing LATES=3,0' 'crumbs closed-crumbs KEEP=50' 'turn closed-turn X=1' 'attack1 orders-attack SEED=1' 'attack2 orders-attack SEED=2' | xargs -P 4 -I{} bash -c 'one {}'
+          for f in log/*.log; do echo "::group::$f"; tail -45 $f | cut -c1-400; echo "::endgroup::"; done; cat log/sum.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: 'log-${{ matrix.file }}', path: companions/log }
+  attacker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - working-directory: companions/tools/room-model
+        run: |
+          python3 calibrate.py | tail -1; for w in 0.1 0.4 1 8; do PROCS=1 python3 fuzz.py 75 0,2 $w > w$w.txt 2>&1 & done; wait; cat w*.txt

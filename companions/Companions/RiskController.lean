@@ -1563,6 +1563,18 @@ def gated (opening unc : UInt64) : Bool := opening != 0 || unc != 0
   let laL ← legLong lpData mid
   storeU64 sim Sim.laL (if laL then 1 else 0)
 
+/-- EXPERIMENT: the most that a side may hold, when `n` is the room of today and the other side holds `other`. -/
+@[noinline] def lendTop (cData mData : Ptr) (n other : UInt64) : SolanaM UInt64 := do
+  if (← hasBook cData mData) == 0 then return n
+  let a := satAdd n other
+  let b := n * LEND_TIMES
+  return (if a < b then a else b)
+
+/-- EXPERIMENT: what the users hold on a side and the other side does not cover; for a pool without a book all of it. -/
+@[noinline] def netUsers (cData mData : Ptr) (users other : UInt64) : SolanaM UInt64 := do
+  if (← hasBook cData mData) == 0 then return users
+  return (if other < users then users - other else 0)
+
 /-- After the fill, 2 (opening part only): the age of the pool, the size limit, and whether the opening part made the LP's position
     larger (`crowd`). -/
 @[noinline] def pfgCap (cData mData sim : Ptr) : SolanaM Unit := do
@@ -1580,8 +1592,11 @@ def gated (opening unc : UInt64) : Bool := opening != 0 || unc != 0
   -- LevGuard: no opens before t0 + minAge
   SolanaM.require (satAdd (← loadU64 cData CfgOff.t0Slot) (← loadU64 cData CfgOff.minAgeSlots) <= now) RErr.tooYoung
   let n ← nEff cData n0 mark now
-  let users ← usersSide mData taL laL laM
-  SolanaM.require (n > 0 && users <= n) RErr.capacityFull
+  let gross ← usersSide mData taL laL laM
+  let other ← usersSide mData (!taL) laL laM
+  let top ← lendTop cData mData n other
+  SolanaM.require (n > 0 && gross <= top) RErr.capacityFull
+  let users ← netUsers cData mData gross other
   let taM ← sideEff mData taL taR
   -- crowd: the LP's position after the taker's reducing part, against the one after the whole fill
   let tReduce := tbM != 0 && taL == tbL && taM <= tbM
@@ -1639,7 +1654,8 @@ def gated (opening unc : UInt64) : Bool := opening != 0 || unc != 0
   let unc ← loadU64 sim Sim.unc
   let active := (← loadU8 mData MktOff.status) == STATUS_ACTIVE
   let wa ← wLive mData laL laM rcL' rcS'
-  SolanaM.require (wGateOk wb wa n0 active (unc > 0)) RErr.lpCapacity
+  let top ← lendTop cData mData n0 n0
+  SolanaM.require (wGateOk wb wa top active (unc > 0)) RErr.lpCapacity
   SolanaM.require (← lpCovers cData mData lpData mid laL laM rcL' rcS') RErr.lpLock
   log64 EVT_FILL wa n0 rcL' rcS'
 
@@ -1805,7 +1821,8 @@ def ticketCap (t : UInt64) : UInt64 := (t &&& TICKET_USD) * 1_000_000
   let nPool ← nEff cData n0 mark now
   let nPre := if most < nPool then most else nPool
   let usersPre ← usersSide mData buys lbL lbM
-  let usersEst ← checkedAdd64 usersPre opening
+  let usersAll ← checkedAdd64 usersPre opening
+  let usersEst ← netUsers cData mData usersAll (← usersSide mData (!buys) lbL lbM)
   let uf ← utilFee usersEst nPre (← loadU64 cData CfgOff.kinkBps) (← loadU64 cData CfgOff.utilMaxBps)
   if uf == 0 then return 0
   mulDiv64Ceil uf opening qty
