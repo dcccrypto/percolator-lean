@@ -56,6 +56,18 @@ def firstError (st : Command.State) : IO String := do
       return (s.take 300).toString
   return ""
 
+/-- The errors of a run, in the order of the text: byte offsets after `base`, and the words. -/
+def errorsOf (st : Command.State) (text : String) (base : Nat) : IO Json := do
+  let fm := text.toFileMap
+  let mut xs : Array (Nat × Json) := #[]
+  for m in st.messages.toList do
+    if m.severity == .error then
+      let a := (fm.ofPosition m.pos).byteIdx - base
+      let b := (fm.ofPosition (m.endPos.getD m.pos)).byteIdx - base
+      let s ← m.data.toString
+      xs := xs.push (a, Json.mkObj [("a", a), ("b", b), ("m", ((s.take 700).toString : String))])
+  return Json.arr ((xs.qsort (fun x y => x.1 < y.1)).toList.take 6 |>.map (·.2)).toArray
+
 /-- New constants of `new`, and whether one of them names the stub or `sorryAx` by itself. -/
 def cheats (old new : Environment) : Bool := Id.run do
   let mut bad := false
@@ -163,7 +175,39 @@ unsafe def main (args : List String) : IO UInt32 := do
         let base := #[(⟨"orig", orig⟩ : Cand)]
         let cands := base ++ (if job.cands.any (fun (c : Cand) => c.id == "oracle") then oracle ths defs else #[]) ++
           job.cands.filter (fun (c : Cand) => c.id != "oracle")
-        for c in cands do
+        if job.cands.any (fun (c : Cand) => c.id == "ask") then
+          let out ← IO.getStdout; let inp ← IO.getStdin
+          out.putStrLn (Json.mkObj [("ask", idLine)]).compress; out.flush
+          repeat
+            let l ← inp.getLine
+            let .ok j := Json.parse l | break
+            let .ok v := j.getObjValAs? String "text" | break
+            let lim := (j.getObjValAs? Nat "ms").toOption.getD ms
+            let text := pre ++ v
+            let (cs, bad) := parse st text
+            let base := pre.utf8ByteSize
+            if bad then
+              -- where the parser stopped
+              let sc := st.scopes.head!
+              let ic := Parser.mkInputContext text "<cand>"
+              let (_, pend, _) := Parser.parseCommand ic
+                { env := st.env, options := sc.opts, currNamespace := sc.currNamespace, openDecls := sc.openDecls } {} {}
+              out.putStrLn (Json.mkObj [("ok", false), ("ms", 0), ("parse", true),
+                ("errs", Json.arr #[Json.mkObj [("a", pend.pos.byteIdx - base), ("b", pend.pos.byteIdx - base), ("m", "parse")]])]).compress
+              out.flush; continue
+            let (st', cut, t) ← run st text cs lim
+            let errs ← errorsOf st' text base
+            let mut ok := !cut && !st'.messages.hasErrors
+            if ok then
+              let sc := st.scopes.head!
+              let name := sc.currNamespace ++ ident[0].getId
+              match [name, mkPrivateName st'.env name, ident[0].getId].find? (st'.env.contains ·) with
+              | none => ok := false
+              | some n =>
+                let ax ← axiomsOf st' n
+                if cheats st.env st'.env || ax.any (!okAxioms.contains ·) then ok := false
+            out.putStrLn (Json.mkObj [("ok", ok), ("ms", t), ("cut", cut), ("errs", errs)]).compress; out.flush
+        else for c in cands do
           if seen.contains s!"{idLine}/{c.id}" then continue
           say [("line", idLine), ("id", c.id), ("start", true)]
           let text := if c.id == "orig" then pre ++ c.text else pre ++ ":= " ++ c.text

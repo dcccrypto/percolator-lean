@@ -1,0 +1,20 @@
+name: rest
+on:
+  push:
+    branches: [ci/batch-0101]
+    paths: ['jobs/rest.json']
+permissions: { contents: read, actions: read }
+jobs:
+  rest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+      - run: echo "FROM=$(jq -r .from jobs/rest.json)" >> $GITHUB_ENV
+      - uses: actions/download-artifact@v4
+        with: { pattern: 'part-*', path: parts, run-id: '${{ env.FROM }}', github-token: '${{ github.token }}' }
+      - run: bash bin/setup.sh
+      - run: bash bin/build.sh Proofs Percolator/Proofs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: part-Proofs, path: /tmp/Proofs.tar.zst, retention-days: 4, compression-level: 0 }

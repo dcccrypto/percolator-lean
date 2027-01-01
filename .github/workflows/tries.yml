@@ -7,26 +7,31 @@ permissions: { contents: read, actions: read }
 jobs:
   plan:
     runs-on: ubuntu-latest
-    outputs: { shards: '${{ steps.p.outputs.shards }}', from: '${{ steps.p.outputs.from }}', dir: '${{ steps.p.outputs.dir }}', secs: '${{ steps.p.outputs.secs }}', parts: '${{ steps.p.outputs.parts }}' }
+    outputs: { p: '${{ steps.p.outputs.p }}', shards: '${{ steps.p.outputs.shards }}' }
     steps:
       - uses: actions/checkout@v4
       - id: p
-        run: for k in shards from dir secs parts; do echo "$k=$(jq -c -r .$k jobs/go.json)" >> $GITHUB_OUTPUT; done
+        run: echo "p=$(jq -c . jobs/go.json)" >> $GITHUB_OUTPUT; echo "shards=$(jq -c .shards jobs/go.json)" >> $GITHUB_OUTPUT
   try:
     needs: plan
     strategy:
       fail-fast: false
-      max-parallel: 8
+      max-parallel: 10
       matrix: { shard: '${{ fromJson(needs.plan.outputs.shards) }}' }
     runs-on: ubuntu-latest
     timeout-minutes: 340
+    env: { BUDGET: '${{ fromJson(needs.plan.outputs.p).budget }}' }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
-        with: { pattern: '${{ needs.plan.outputs.parts }}', path: parts, run-id: '${{ needs.plan.outputs.from }}', github-token: '${{ github.token }}' }
+        with: { pattern: '${{ fromJson(needs.plan.outputs.p).parts }}', path: parts, run-id: '${{ fromJson(needs.plan.outputs.p).from }}', github-token: '${{ github.token }}' }
       - run: bash bin/setup.sh
-      - run: git clone -q -b v4.36.0 --depth 1 https://github.com/leanprover-community/aesop /w/aesop && cd /w/aesop && lake build 2>&1 | tail -2
-      - run: bash bin/run.sh $GITHUB_WORKSPACE/jobs/${{ needs.plan.outputs.dir }}/${{ matrix.shard }} ${{ needs.plan.outputs.secs }} 3
+      - if: fromJson(needs.plan.outputs.p).kind == 'tries'
+        run: |
+          git clone -q -b v4.36.0 --depth 1 https://github.com/leanprover-community/aesop /w/aesop && (cd /w/aesop && lake build 2>&1 | tail -2)
+          bash bin/run.sh $GITHUB_WORKSPACE/jobs/${{ fromJson(needs.plan.outputs.p).dir }}/${{ matrix.shard }} ${{ fromJson(needs.plan.outputs.p).secs }} 3
+      - if: fromJson(needs.plan.outputs.p).kind == 'mend'
+        run: bash bin/runmend.sh $GITHUB_WORKSPACE/jobs/${{ fromJson(needs.plan.outputs.p).dir }}/${{ matrix.shard }} 3
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: 'out-${{ matrix.shard }}', path: /tmp/out, retention-days: 7 }

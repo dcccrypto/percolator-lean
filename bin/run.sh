@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # run.sh JOBSDIR SECONDS PROCS: replay every jobs file of this shard, a few at a time, and try again after a crash
 set -uo pipefail
-J=$1; S=$2; P=$3; B=$GITHUB_WORKSPACE/bed; O=/tmp/out; mkdir -p $O; cd /w/src
+mkdir -p /tmp/jobs; tar -C /tmp/jobs -xzf "$1.tgz"; J=/tmp/jobs; S=$2; P=$3; B=$GITHUB_WORKSPACE/bed; O=/tmp/out; mkdir -p $O; cd /w/src
 export BED_IMPORTS=${BED_IMPORTS:-BedStub,Std.Tactic.BVDecide,Lean.LibrarySuggestions.Default,Aesop}
 export LEAN_NUM_THREADS=2 S B O
 export LEAN_PATH="$(lake env printenv LEAN_PATH):$B:/w/aesop/.lake/build/lib/lean:/w/aesop/.lake/packages/batteries/.lake/build/lib/lean"
