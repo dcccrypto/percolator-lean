@@ -1,0 +1,48 @@
+# TEMPORARY, only on this branch, never merged: the scene "marked" of the order servers, with and without the line of this branch.
+name: lapsed-servers
+on:
+  push:
+    branches: ['rw/lapsed-servers']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: lapsed-servers
+  cancel-in-progress: true
+jobs:
+  marked:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+        working-directory: companions
+      - name: Core source
+        run: P=src/percolator-lean-a653dcf; git init -q "$P"; git -C "$P" fetch -q --depth 1 https://github.com/dcccrypto/percolator-lean 39e23e76ab5791ab434e624874b5980b65c0cad0; git -C "$P" checkout -q FETCH_HEAD
+      - uses: actions/download-artifact@v4
+        with: { pattern: '*elf*', path: elfs, merge-multiple: true, run-id: '52934165589', github-token: '${{ github.token }}' }
+      - uses: actions/download-artifact@v4
+        with: { name: after, path: new, run-id: '53063674485', github-token: '${{ github.token }}' }
+      - uses: actions/download-artifact@v4
+        with: { pattern: 'elf-RiskController', path: old, merge-multiple: true, run-id: '53018930822', github-token: '${{ github.token }}' }
+      - name: The scenes with this branch, with each line taken out, with the servers of before, and on the program of before
+        working-directory: companions
+        run: |
+          mkdir -p build; cp ../elfs/*.so build/; N=$(find ../new -name risk_controller.so | head -1); O=$(find ../old -name risk_controller.so | head -1); grep "  risk_controller.so$" ci/rw-elfs.sha256 | sed "s#  .*#  $N#" | sha256sum -c -; echo "e6019585dfe8bebf503255c0538084e2513e2ce438ebb69eb550b40e09c23d4c  $O" | sha256sum -c -
+          NEW=edge-plain,edge-over,taken-plain,taken-over,mark-read-late; cp orders-server/server.ts /tmp/server.ts
+          one() { cp "$2" build/risk_controller.so; (cd build; sha256sum risk_controller.so; cd ..; sha256sum orders-server/server.ts e2e/rw/orders-servers.ts) > /tmp/$1.log; VERBOSE=1 ONLY=$3 FAST=0 CORE_SO=$PWD/../elfs/percolator.so CORE_DIR=$PWD/../elfs OURS_DIR=$PWD/build RISK_SO=$PWD/build/risk_controller.so e2e/rw/run.sh orders-servers >> /tmp/$1.log 2>&1 || true; cp /tmp/server.ts orders-server/server.ts; echo "== $1"; grep -E 'risk_controller|SRV\.(marked|edge|taken|as-free|mark-read)|^FAIL|crash|^SCENE|rror' /tmp/$1.log | cut -c1-420 | head -60; }
+          out() { grep -qF "$1" orders-server/server.ts; python3 -I -c "import sys; p='orders-server/server.ts'; s=open(p).read(); assert s.count(sys.argv[1])==1; open(p,'w').write(s.replace(sys.argv[1],''))" "$1"; }
+          one with "$N" marked,refresh,front-run,ask-back,money,$NEW
+          one before "$O" marked
+          out ' && !ord.markOver(x, slot)'; one without "$N" marked
+          git fetch -q --depth 1 origin 57fa45c0ac8c0b4d5c4b6383e104cf68402d37bf; git show FETCH_HEAD:companions/orders-server/server.ts > orders-server/server.ts; one r1 "$N" marked,$NEW
+          python3 -I -c "p='orders-server/server.ts'; s=open(p).read(); a='y.asked && !over) return true;'; assert s.count(a)==1; open(p,'w').write(s.replace(a,'y.asked) return true;'))"; one busy "$N" $NEW
+          git diff --stat; bad=0; grep -qE '^ok.*SRV\.edge-over-three' /tmp/with.log && ! grep -qE '^FAIL|crash' /tmp/with.log || { echo "with: not all green"; bad=1; }
+          only() { [ "$(grep -cE '^FAIL' /tmp/$1.log)" = 1 ] && grep -qE "^FAIL.*$2" /tmp/$1.log || { echo "$1: not exactly the row $2 red"; bad=1; }; }
+          only before SRV.marked-over-opens; only without SRV.marked-over-opens; only r1 SRV.edge-over-three-then-room; only busy SRV.mark-read-late-may-open
+          exit $bad
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: servers, path: "/tmp/with.log\n/tmp/without.log\n/tmp/before.log\n/tmp/r1.log\n/tmp/busy.log" }
