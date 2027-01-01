@@ -119,7 +119,7 @@ def OracleAmmQuoteContent (c : Chain) (ctxData feedData lpData : ByteArray) (mSl
     fillQ = (if isReducing && rawFill > ammInv then ammInv else rawFill) ∧
     (mode ≠ 1 → markLo ≤ execP.toNat ∧ execP.toNat ≤ markHi) ∧
     if isReducing = true then
-      (mode = 1 ∨ mode = 4) ∧ (mode = 1 ∨ (isRamping &&& 2) = 0) ∧
+      (mode = 1 ∨ mode = 4) ∧ (mode = 1 ∨ (isRamping &&& 3) = 0) ∧
       0 < fillQ ∧ fillQ.toNat = min rawFill.toNat ammInv.toNat ∧ fillQ ≤ ammInv
     else
       (c0.exitRequestSlot ≠ 0 → c.slot < c0.exitUnlockSlot) ∧

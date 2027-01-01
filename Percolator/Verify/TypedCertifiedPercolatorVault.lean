@@ -14,11 +14,12 @@ def rows : OpcodeRows :=
     (2, handleDepositVault), (3, handleWithdrawVault),
     (4, handleVaultTakeoverLiquidate), (5, handleRequestWithdrawVault),
     (6, handleCancelWithdrawVault), (7, handleRequestVaultAmmExit),
-    (8, handleCancelVaultAmmExit), (9, handleSettleMaturedWithdrawVault)]
+    (8, handleCancelVaultAmmExit), (9, handleSettleMaturedWithdrawVault),
+    (10, handleReleaseEarlyRequest)]
 checked_dispatch dispatch_eq_of_opcode for PercolatorVault.dispatch with rows else PErr.invalidInstruction
   cursor_replay certified_percolatorVault_full_cursor_replay_chain_commit
     at expectedElfSize expectedSha256Hex
-  reject_from 10 as certified_percolatorVault_unknown_opcode_rejects
+  reject_from 11 as certified_percolatorVault_unknown_opcode_rejects
 variable (art : CheckedArtifact expectedElfSize expectedSha256Hex) {lowerPriv : Input → Ptr → Prop}
   {x : Input} {s post : SvmState} (obs : CheckedCursorRuntimeObligations art PercolatorVault.dispatch lowerPriv x s)
 

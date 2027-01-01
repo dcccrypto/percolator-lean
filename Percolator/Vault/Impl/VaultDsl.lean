@@ -423,6 +423,76 @@ structure CancelPlan where
     .put PvRecOff.startSlot slot .nil
   event := fun a slot b => ⟨EVT_PV_CANCEL_WITHDRAW, a.oldPend, b.newPend, slot, 0⟩
 
+/-! ### Op 10 `ReleaseEarlyRequest` -/
+
+inductive ReleasePos where
+  | vault | receipt
+
+structure ReleaseRead where
+  pending : UInt64
+  total : UInt64
+  lastDeposit : UInt64
+  lockup : UInt64
+  unlock : UInt64
+  epoch : UInt64
+  armed : UInt64
+  stamp : UInt64
+
+open ReleasePos LeanSVM.Verify.Query in
+@[inline] def releaseQuery : LeanSVM.Verify.Query ReleasePos 1 ReleaseRead := do
+  check (!(← same (.account vault) (.account receipt))) PErr.aliasedAccounts
+  check (← writable vault) Err.invalidAccountData
+  check (← writable receipt) Err.invalidAccountData
+  specialize (do
+    check (← same (.owner vault) .program) Err.illegalOwner
+    check ((← size vault) == PvOff.size) Err.invalidAccountData
+    check ((← tag vault PvOff.magic) == MAGIC_PVAULT) PErr.invalidMagic)
+    (fun p => checkPvVault (p.slot vault) p.pid) rfl
+  check (← same (.owner receipt) .program) Err.illegalOwner
+  check ((← size receipt) == PvRecOff.size) Err.invalidAccountData
+  check ((← tag receipt PvRecOff.magic) == MAGIC_PVREC) PErr.invalidMagic
+  check (← same (.field receipt PvRecOff.vault) (.account vault)) VErr.vaultMismatch
+  let pending ← word receipt PvRecOff.pendingWithdrawShares
+  let total ← word vault PvOff.totalShares
+  let lastDeposit ← word receipt PvRecOff.lastDepositSlot
+  let lockup ← word vault PvOff.lockupSlots
+  let unlock ← word receipt PvRecOff.withdrawUnlockSlot
+  let epoch ← word vault PvOff.ammExitEpoch
+  let armed ← word vault PvOff.armedPendingShares
+  let word0 ← word receipt PvRecOff.magic
+  return ⟨pending, total, lastDeposit, lockup, unlock, epoch, armed, pvStampOf word0⟩
+
+structure ReleasePlan where
+  newArmed : UInt64
+
+/-- Shares that are left once every other request of the snapshot is paid. -/
+@[inline] def releaseRest (total armed pending : UInt64) : UInt64 :=
+  let others := if armed >= pending then armed - pending else 0
+  if total >= others then total - others else 0
+
+/-- A request queued before the arm, of at most a quarter of `releaseRest`, that cannot be paid yet. Anything payable
+    is settled by Op 9; anything larger keeps its place in the snapshot. -/
+@[inline] def releaseCompute (a : ReleaseRead) (slot : UInt64) :
+    LeanSVM.Verify.Query.Scalar ReleasePlan :=
+  (LeanSVM.Verify.Query.Scalar.require (a.stamp < a.epoch && 0 < a.pending)
+    VErr.withdrawNotRequested).bind fun _ =>
+  (LeanSVM.Verify.Query.Scalar.require (a.pending <= releaseRest a.total a.armed a.pending / 4)
+    VErr.capExceeded).bind fun _ =>
+  (LeanSVM.Verify.Query.Scalar.add a.lastDeposit a.lockup).bind fun lockEnd =>
+  (LeanSVM.Verify.Query.Scalar.require (slot < lockEnd || slot < a.unlock)
+    VErr.withdrawAlreadyPending).bind fun _ =>
+    Pure.pure ⟨pvArmedAfter a.epoch a.stamp a.armed a.pending⟩
+
+@[inline] def releaseAction :
+    LeanSVM.Verify.Query.Update2 ReleasePos 1 ReleaseRead ReleasePlan where
+  first := .vault
+  second := .receipt
+  read := releaseQuery
+  compute := releaseCompute
+  fields₁ := fun _ _ b => .put PvOff.armedPendingShares b.newArmed .nil
+  fields₂ := fun a _ _ => .put PvRecOff.magic (pvStampWord a.epoch) .nil
+  event := fun a slot b => ⟨EVT_PV_RELEASE_REQUEST, a.pending, b.newArmed, slot, 0⟩
+
 /-! ### Op 7 / Op 8 vault AMM exit guards -/
 
 inductive AmmExitPos where

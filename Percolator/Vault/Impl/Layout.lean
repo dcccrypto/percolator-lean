@@ -24,6 +24,7 @@ def MAX_PV_LOCKUP        : UInt64 := 216_000    -- ~24h at 400ms/slot
 def MAX_PV_WITHDRAW_DELAY : UInt64 := 1_512_000 -- ~7d at 400ms/slot (queued-withdrawal cooldown cap)
 def EVT_PV_REQ_WITHDRAW    : UInt64 := 65
 def EVT_PV_CANCEL_WITHDRAW : UInt64 := 66
+def EVT_PV_RELEASE_REQUEST : UInt64 := 69
 
 namespace VErr
   def lockupActive      : UInt64 := 501

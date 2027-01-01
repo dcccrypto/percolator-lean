@@ -1689,6 +1689,22 @@ def handleSettleMaturedWithdrawVault (input : Ptr) : SolanaM Unit := do
 
   pvRequireExitGate (AccountView.dataPtr vaultPfl) payout
 
+/-- Op 10 (`ReleaseEarlyRequest`): permissionless. Takes one queued request out of the snapshot Op 8 waits for, if it
+    was queued before the current arm, is still inside its lockup or its withdrawal delay, and is at most a quarter of
+    the shares left once the rest of the snapshot is paid. The request stays queued with the same shares, unlock slot
+    and payout cap; its receipt gets the current `ammExitEpoch`, as if it had been made after the arm, so the next Op 7
+    counts it again.
+    A request that is due is refused (`withdrawAlreadyPending`): Op 3 or Op 9 pays it.
+    Why a quarter: the AMM opens up to 10% margin use (Issue #59) and an exit may leave 20%, so at the prices of those
+    trades three quarters of the equity still carry them.
+    Accounts (2): `0. vault (W)`, `1. receipt (W)`. Ix data (`>= 1` B): `[10]`. -/
+def handleReleaseEarlyRequest (input : Ptr) : SolanaM Unit := do
+  let (vault, receipt, ix, progId) ← parseStrict2 input PErr.aliasedAccounts
+  let slot (i : ReleasePos) := match i with
+    | .vault => vault
+    | .receipt => receipt
+  releaseAction.run getClockSlot (LeanSVM.Verify.Query.Cursor.fixed slot ix progId)
+
 def dispatch (input : Ptr) : SolanaM Unit := do
   let (_, _, ix, _) ← parseIxOnly input
   SolanaM.require (ix.len >= 1) Err.invalidInstructionData
@@ -1703,6 +1719,7 @@ def dispatch (input : Ptr) : SolanaM Unit := do
   else if op == 7 then handleRequestVaultAmmExit input
   else if op == 8 then handleCancelVaultAmmExit input
   else if op == 9 then handleSettleMaturedWithdrawVault input
+  else if op == 10 then handleReleaseEarlyRequest input
   else SolanaM.fail PErr.invalidInstruction
 
 def entrypoint (input : Ptr) (s : SvmState) : UInt64 × SvmState :=
