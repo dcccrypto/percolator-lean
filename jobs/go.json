@@ -1,1 +1,1 @@
-{"kind":"replay","shards":["ten0","ten1","ten2","ten3","ten4","ten5","ten6","ten7","ten8","ten9"],"from":"53190571420","dir":"-","parts":"part-*","roots":"","budget":"60","secs":"30"}
+{"kind":"replay","shards":["ten0","ten1","ten2","ten3","ten4","ten5","ten6","ten7","ten8","ten9"],"from":"53190571420","dir":"-","parts":"part-*","roots":"","budget":"120","secs":"30","n":2}

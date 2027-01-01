@@ -68,5 +68,75 @@
    "maxFeedAge >= 1 && maxFeedAge <= MAX_ORACLE_STALENESS",
    "maxFeedAge <= MAX_ORACLE_STALENESS && maxFeedAge >= 1"
   ]
+ },
+ {
+  "file": "Percolator/BufferPools/Impl/Request.lean",
+  "swap": [
+   "check (← same (Receipt.q.owner receipt) (.account owner)) PErr.ownerMismatch",
+   "check (← same (.account mkt) (Pool.q.market pool)) IErr.mktMismatch"
+  ]
+ },
+ {
+  "file": "Percolator/Reward/Impl/StartEpoch.lean",
+  "swap": [
+   "check (← same (.account quoteVault) (.field config Rec.Reward.quoteVaultOff)) RErr.vaultMismatch",
+   "check (LeanSVM.Verify.DslArith.pubkeyEq4 (← readKey token) splTokenProgId) PErr.invalidTokenProg"
+  ]
+ },
+ {
+  "file": "Percolator/Core/Impl/Keys.lean",
+  "swap": [
+   "Query.check (keyDiff k splTokenProgId != 0) Err.invalidArgument",
+   "Query.check (keyDiff k splToken2022ProgId != 0) Err.invalidArgument"
+  ]
+ },
+ {
+  "file": "Percolator/Core/Impl/Trade.lean",
+  "swap": [
+   "Query.check (← Query.same (.field 1 Rec.Portfolio.ownerOff) (.account 3)) Err.illegalOwner",
+   "Query.check (← Query.same (.field 2 Rec.Portfolio.ownerOff) (.account 4)) Err.illegalOwner"
+  ]
+ },
+ {
+  "file": "Percolator/Oracle/Impl/AdapterCrank.lean",
+  "swap": [
+   "Query.check (← Query.same (.account 3) (.field 0 Rec.Adapter.percProgOff)) OErr.progMismatch",
+   "Query.check (← Query.same (.account 1) (.field 0 Rec.Adapter.marketOff)) PErr.marketMismatch"
+  ]
+ },
+ {
+  "file": "Percolator/Oracle/Impl/EwmaInit.lean",
+  "swap": [
+   "Query.check (!(← Query.same (.account core) .program)) PErr.invalidParams",
+   "Query.check ((← Percolator.Rec.Market.q.status mkt) == STATUS_ACTIVE) PErr.invalidStatus"
+  ]
+ },
+ {
+  "file": "Percolator/Core/Impl/PotPayout.lean",
+  "swap": [
+   "Query.check (← myKey) PErr.unauthorized",
+   "Query.check (!(← keyIsNobody)) PErr.unauthorized"
+  ]
+ },
+ {
+  "file": "Percolator/Core/Impl/TradeWithMatcher.lean",
+  "swap": [
+   "Query.check (!((w0 ||| w1 ||| w2 ||| w3) == 0)) Err.invalidArgument",
+   "Query.check (← Query.same (.field 3 Rec.Portfolio.matcherCtxOff) (.account 5)) Err.invalidArgument"
+  ]
+ },
+ {
+  "file": "Percolator/Core/Impl/Claim.lean",
+  "swap": [
+   "check (← same (Rec.Portfolio.q.dex pfl) (Rec.Market.q.dex mkt)) PErr.dexMismatch",
+   "check ((← Rec.Leg.qAt.active pfl base) != 0) PErr.nonzeroState"
+  ]
+ },
+ {
+  "file": "Percolator/Core/Impl/Resolve.lean",
+  "swap": [
+   "check ((← ixLen) == 1) Err.invalidInstructionData",
+   "check ((← Rec.Market.q.status mkt) == STATUS_WINDDOWN) PErr.invalidStatus"
+  ]
  }
 ]

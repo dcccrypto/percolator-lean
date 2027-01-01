@@ -78,6 +78,44 @@ class Mender:
                     n=len(a)
                     if n and L[k:k+n]==a and (not w or L[max(0,k-1):k]==l[-1:] or L[k+n:k+n+1]==r[:1]): yield sub(k,n,bb)
                     if not n and w and (L[max(0,k-1):k]==l[-1:] and L[k:k+1]==r[:1]): yield sub(k,0,bb)
+        # 1b two neighbours have changed places: in a tuple or pattern of this step or of the one that bound its names, in a list, in an `and`
+        if 'mismatch' in msg or 'nsolved' in msg or 'pattern' in msg or 'failed' in msg:
+            nm={x.split('.')[0] for x in L[ka:ib+12] if re.match(r'[^\W\d]',x)};c=[]
+            for k in range(min(len(L)-1,ib+60),-1,-1):
+                if L[k]!='⟨': continue
+                j=match(L,k)
+                if not j: continue
+                cs=[k]+commas(L,k,j)+[j]
+                if len(cs)<3: continue
+                for q in range(len(cs)-2):
+                    x,y=L[cs[q]+1:cs[q+1]],L[cs[q+1]+1:cs[q+2]]
+                    if x==y or not x or not y or len(x)+len(y)>60: continue
+                    hot=bool(nm&({w.split('.')[0] for w in x+y}));binds=any(w in('obtain','rintro','rcases','fun') for w in L[max(0,k-3):k])
+                    inside=k<=ib and j>=ia
+                    c.append((not(inside or(hot and binds)),not hot,abs(k-ia),q,cs[q],cs[q+1],cs[q+2]))
+            c.sort()
+            mk=lambda c0,c1,c2:ts[:R[c0]+1]+ts[R[c1]+1:R[c2]]+[',',' ']+[w for w in ts[R[c0]+1:R[c1]]]+ts[R[c2]:]
+            for _,_,_,_,c0,c1,c2 in c[:70]: yield mk(c0,c1,c2)
+            # a swap where the names are bound together with one where they are used
+            b_=[x for x in c if x[4]<ka][:6];u_=[x for x in c if x[4]>=ka][:6]
+            for x in b_:
+                for y in u_:
+                    if x[6]<y[4]: yield ts[:R[x[4]]+1]+ts[R[x[5]]+1:R[x[6]]]+[',',' ']+ts[R[x[4]]+1:R[x[5]]]+ts[R[x[6]]:R[y[4]]+1]+ts[R[y[5]]+1:R[y[6]]]+[',',' ']+ts[R[y[4]]+1:R[y[5]]]+ts[R[y[6]]:]
+            # names of `fun`, `intro` and of case lines
+            for k in range(min(len(L)-2,ib+6),max(0,ka-60),-1):
+                if re.match(r"^[a-z_][\w']*$",L[k]) and re.match(r"^[a-z_][\w']*$",L[k+1]) and L[k]!=L[k+1] and k and (L[k-1] in('fun','intro','rintro') or L[k-1][0].isalpha()) and {L[k],L[k+1]}&nm: yield sub(k,2,[L[k+1],L[k]])
+            # the same facts in another order: left to the automation
+            for k in range(max(0,ka),min(len(L),ib+2)):
+                if L[k]=='Iff.rfl':
+                    for w in('(by simp only [and_comm, and_left_comm, and_assoc])','(by constructor <;> (intro h; simp_all))','(by grind)','(by constructor <;> (intro h; grind))'): yield ts[:R[k]]+tk(w)+ts[R[k]+1:]
+            m=re.search(r"The argument\n\s+([\s\S]*?)\nhas type",msg)
+            if m:
+                w=[x for x in tk(m.group(1)) if not x.isspace()]
+                for k in range(max(0,ka-2),min(len(L),ib+20)):
+                    if w and len(w)<30 and L[k:k+len(w)]==w:
+                        e=''.join(ts[R[k]:R[k+len(w)-1]+1])
+                        for v in(f'⟨({e}).2, ({e}).1⟩',f'(by have := {e}; simp_all)',f'(by have := {e}; grind)',f'(by have := {e}; simpa [and_comm, and_left_comm, and_assoc, Bool.or_comm, Bool.and_comm] using this)'): yield ts[:R[k]]+tk(v)+ts[R[k+len(w)-1]+1:]
+                        break
         # 2 an unknown name: the closest known one
         m=re.search(r"[Uu]nknown (?:identifier|constant) `([^`]+)`",msg)
         if m:
