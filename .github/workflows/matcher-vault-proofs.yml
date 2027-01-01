@@ -18,12 +18,13 @@ jobs:
       - run: |
           sudo fallocate -l 24G /mnt/sw && sudo chmod 600 /mnt/sw && sudo mkswap /mnt/sw && sudo swapon /mnt/sw
           curl -sSfL --retry 8 --retry-all-errors -o /tmp/e.sh https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh && sh /tmp/e.sh -y --default-toolchain none && echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
-      - name: The build of the run before
-        if: env.FROM_RUN != ''
+      - name: The build of a run before
         env: { GH_TOKEN: "${{ github.token }}" }
         run: |
-          gh run download "$FROM_RUN" -R "$GITHUB_REPOSITORY" -n lake-${{ matrix.g }} -D /tmp/prev
-          mkdir -p .lake; tar -C .lake -I zstd -xf /tmp/prev/lake.tar.zst; rm -r /tmp/prev
+          mkdir -p .lake /tmp/prev; old=lake-vault-eq; case ${{ matrix.g }} in p1|p5) old=lake-matcher;; esac
+          { [ -n "$FROM_RUN" ] && gh run download "$FROM_RUN" -R "$GITHUB_REPOSITORY" -n lake-${{ matrix.g }} -D /tmp/prev; } ||
+            gh run download 53154043932 -R "$GITHUB_REPOSITORY" -n $old -D /tmp/prev || exit 0
+          tar -C .lake -I zstd -xf /tmp/prev/lake.tar.zst; rm -r /tmp/prev
       - name: ${{ matrix.g }}
         timeout-minutes: 325
         run: |
