@@ -1417,7 +1417,7 @@ Deriving all those checks from the original accounts and proving ledger commit r
 [`PromiseCertifiedForward`](Percolator/Verify/PromiseCertifiedForward.lean).**
 [`routes_dispatch_ok`](Percolator/Verify/PromiseCertifiedForward.lean#L93) shows that a success of any handler the
 target routes to ([`Routes`](Percolator/Verify/PromiseCertifiedForward.lean#L53)) is a success of the target's
-`dispatch`. The routes are Core's 21 `LiveOp`s, the 60 companion opcode rows of
+`dispatch`. The routes are Core's 21 `LiveOp`s, the 61 companion opcode rows of
 [`table`](Percolator/Verify/PromiseCertifiedForward.lean#L39) and `EvilMatcher.handleEvil`: 80 opcode routes over 11
 dispatching programs. [`companion_table`](Percolator/Verify/PromiseCertifiedForward.lean#L61)
 checks unique opcodes and definitional equality to each companion dispatcher.
