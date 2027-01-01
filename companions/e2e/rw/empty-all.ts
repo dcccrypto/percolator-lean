@@ -128,20 +128,43 @@ section("locked", () => {
   if (!c.dead().ok) throw new Error("op 14"); c.drain(rng(8)); ok("locked.the-end-of-the-price-frees-it", c.vault() <= U, c.say(c.left())); books(c, "locked");
 });
 
-// 8. fees that arrive after the last staker asked to leave. The buffer's part of them belongs to nobody, unless somebody has shares that are not asked for
+// 8. fees that arrive after a staker has asked to leave. A request fixes the most that it pays only while the market runs or winds down (docs/buffer-exits.md):
+// in a resolved market everybody gets their shares' part. Every amount here is to the atom. "early", "late", "one stays": the market is resolved before anybody takes.
+// "running": both take before the market ends, and what came in after their requests stays for ever. "again": the same, but they cancel and ask again first.
+// "unpaid": resolved, and they take before Distribute: the fees that wait are not theirs yet
+/** the payouts and what is left, if the stakes of these shares leave in this order from `cash`, each at most its `most` */
+const leave = (cash: bigint, total: bigint, shares: bigint[], order: number[], most?: bigint[]) => { const pays: bigint[] = []; for (const i of order) { let p = (shares[i] * cash) / total; if (most && most[i] < p) p = most[i]; pays[i] = p; cash -= p; total -= shares[i]; } return { pays, left: cash }; };
 section("lastfees", () => {
-  const run = (how: "early" | "late" | "again" | "one stays") => { const c = new Case({ stakes: [U, 100n * U], pool: 100_000n * U }), W = c.W; c.lateStakes = how === "late"; for (const n of ["a", "b", "c", "d"]) c.sit(n, 3_000n * U); if (how !== "late") c.stakers.forEach((_, i) => { if (how !== "one stays" || i > 0) c.staker(i); });
-    for (let i = 0; i < 6; i++) for (const n of ["a", "b", "c", "d"]) { c.trade(n, 50n * U); W.wait(2); c.trade(n, -50n * U, true); } const fees = c.M().rewardAccrued ?? 0n; if (!c.dead().ok) throw new Error("op 14"); c.distribute();
-    if (how === "one stays") { c.drain(rng(9), ["stake 0"]); } if (how === "again") { c.drain(rng(9), ["stake 0", "stake 1"]); if (c.M().status !== 2) throw new Error("not resolved"); c.stakers.forEach((_, i) => c.askAgain(i)); } c.drain(rng(9)); return { c, fees, left: c.left().get("market: buffer") ?? 0n }; };
-  for (const how of ["early", "late", "again", "one stays"] as const) { const r = run(how); books(r.c, `lastfees.${how}`); const share = (r.fees * 16n) / 100n, why = `fees ${usd(r.fees)}, ${usd(r.left)} stays; ${r.c.say(new Map([...r.c.paid].filter(([k]) => k.startsWith("stake"))))}`;
-    if (how === "early") stuck("lastfees.early", r.left, r.left >= share && r.left <= share + 2_000n, why); else ok(`lastfees.${how}.only-the-part-of-the-locked-shares-stays`, r.left <= 1_000n + share / 500n, why); }
+  for (const how of ["early", "late", "one stays", "again", "running", "unpaid"] as const) {
+    const c = new Case({ stakes: [U, 100n * U], pool: 100_000n * U }), W = c.W, id = `lastfees.${how}`, sh: bigint[] = c.stakers.map((x) => x.shares()), total = sh[0] + sh[1] + 1_000n, order = [1, 0];
+    c.lateStakes = how === "late"; for (const n of ["a", "b", "c", "d"]) c.sit(n, 3_000n * U);
+    const act = (i: number) => { if (!c.staker(i)) throw new Error(`stake ${i}: ${[...c.refusals.keys()].join("; ")}`); };
+    const at = c.M().buffer; if (how !== "late") for (const i of order) if (how !== "one stays" || i > 0) act(i);
+    for (let i = 0; i < 6; i++) for (const n of ["a", "b", "c", "d"]) { c.trade(n, 50n * U); W.wait(2); c.trade(n, -50n * U, true); }
+    const fees: bigint = c.M().rewardAccrued ?? 0n, part = (fees * 16n) / 100n, end = () => { if (!c.dead().ok) throw new Error("op 14"); for (let i = 0; i < 4; i++) for (const [n, f] of c.anybody()) if (n.startsWith("flatten") || n === "resolve") f(); if (c.M().status !== 2) throw new Error("not resolved"); };
+    const runs = how === "running" || how === "again";
+    if (!runs) end(); if (how !== "unpaid") c.distribute();
+    const cash: bigint = c.M().buffer;
+    if (how === "again") for (const i of order) { if (!c.askAgain(i)) throw new Error("cancel"); act(i); }
+    if (how === "late") for (const i of order) act(i);
+    if (how === "late" || how === "again") W.wait(1600);
+    if (how === "running") W.wait(1600);
+    for (const i of order) { if (how === "one stays" && i === 0) { act(0); W.wait(1600); } act(i); }
+    const status = c.M().status, want = leave(cash, total, sh, order, how === "running" ? sh.map((x) => (x * at) / total) : undefined), paid = [0, 1].map((i) => c.paid.get(`stake ${i}`) ?? 0n);
+    if (how === "unpaid") c.distribute(); if (runs) end(); c.drain(rng(9)); books(c, id);
+    const left = c.left().get("market: buffer") ?? 0n, why = `fees ${usd(fees)}, buffer's part ${usd(part)}; stake 0 ${usd(paid[0])}, stake 1 ${usd(paid[1])}; ${usd(left)} stays`;
+    ok(`${id}.each-stake-gets-exactly-this`, paid[0] === want.pays[0] && paid[1] === want.pays[1] && status === (runs ? 0 : 2) && cash === at + (how === "unpaid" ? 0n : part), `${why}; want ${want.pays.map(usd).join(" and ")}, cash ${usd(cash)}, status ${status}`);
+    stuck(id, left, left === want.left, why);
+  }
 });
 
-// 8b. fees that are earned already but wait in the market when the only staker asks to leave: with and without a Distribute in front of the request
+// 8b. fees that are earned already but wait in the market when the only staker asks to leave: the limit of a request counts them, so a Distribute in front of the request changes nothing
 section("askfirst", () => {
-  const got = [false, true].map((first) => { const c = new Case({ stakes: [100n * U], pool: 100_000n * U }), W = c.W; for (const n of ["a", "b", "c", "d"]) c.sit(n, 3_000n * U); for (let i = 0; i < 6; i++) for (const n of ["a", "b", "c", "d"]) { c.trade(n, 50n * U); W.wait(2); c.trade(n, -50n * U, true); }
-    if (first) c.distribute(); c.staker(0); W.wait(1600); if (!first) c.distribute(); const st = c.M().status; c.staker(0); return { st, pays: c.paid.get("stake 0") ?? 0n, left: c.M().buffer }; });
-  ok("askfirst.the-payout-belongs-in-front-of-the-request", got[1].pays - got[0].pays > 38n * U && got[0].st === 0, `a running market, $240 of fees wait: asked alone the staker of $100 gets ${usd(got[0].pays)} and ${usd(got[0].left)} stays with nobody; with Distribute in front ${usd(got[1].pays)} and ${usd(got[1].left)}`);
+  const got = [false, true].map((first) => { const c = new Case({ stakes: [100n * U], pool: 100_000n * U }), W = c.W, sh: bigint = c.stakers[0].shares(); for (const n of ["a", "b", "c", "d"]) c.sit(n, 3_000n * U); for (let i = 0; i < 6; i++) for (const n of ["a", "b", "c", "d"]) { c.trade(n, 50n * U); W.wait(2); c.trade(n, -50n * U, true); }
+    const fees: bigint = c.M().rewardAccrued ?? 0n; if (first) c.distribute(); c.staker(0); W.wait(1600); if (!first) c.distribute(); const st = c.M().status; c.staker(0); return { st, fees, want: leave(100n * U + (fees * 16n) / 100n, sh + 1_000n, [sh], [0]), pays: c.paid.get("stake 0") ?? 0n, left: c.M().buffer as bigint }; });
+  const why = `a running market, ${usd(got[0].fees)} of fees wait: asked alone the staker of $100 gets ${usd(got[0].pays)}, with Distribute in front ${usd(got[1].pays)}; ${usd(got[0].left)} and ${usd(got[1].left)} stay`;
+  ok("askfirst.asking-before-the-payout-loses-nothing", got.every((x) => x.st === 0 && x.pays === x.want.pays[0]), why);
+  stuck("askfirst", got[0].left, got.every((x) => x.left === x.want.left), why);
 });
 
 // 8c. a debt that is there but not booked yet, and a staker whose wait is over: who is first, the staker's withdrawal or the close of the broke seat?
