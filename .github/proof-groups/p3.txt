@@ -1,0 +1,3 @@
+Percolator.Insurance.Proofs.InsuranceCpiNVCore
+Percolator.Reward.Proofs.RewardCross
+Percolator.Vault.Proofs.ReopenWorks
