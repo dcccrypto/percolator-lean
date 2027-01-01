@@ -381,8 +381,9 @@ fn a_small_early_request_does_not_hold_the_amm() {
 
     v.reopen().expect("Op 8");
     v.crank(200);
-    v.trade(0, USD).expect("the AMM opens again");
-    v.trade(1, USD).unwrap();
+    // $46 are left in the vault, so 0.2 SOL is within the 10 % the AMM may use.
+    v.trade(0, USD / 5).expect("the AMM opens again");
+    v.trade(1, USD / 5).unwrap();
     refused(v.settle(&bob), 501, "the lockup still counts");
     v.crank(400);
     refused(v.settle(&bob), 514, "the delay still counts");
@@ -435,10 +436,10 @@ fn a_released_request_is_counted_by_the_next_stop() {
 #[test]
 fn a_quarter_of_what_is_left_is_the_limit() {
     let quarter = |all: u64, alice: u64| (all - alice) / 4;
-    let (mut v, _, _, bob) = stopped_with(290 * USD, |all, alice| quarter(all, alice) + 1);
+    let (mut v, _, _, bob) = stopped_with(200 * USD, |all, alice| quarter(all, alice) + 1);
     refused(v.release(bob.rec), 502, "one share more");
 
-    let (mut v, alice, _, bob) = stopped_with(290 * USD, quarter);
+    let (mut v, alice, _, bob) = stopped_with(200 * USD, quarter);
     v.release(bob.rec).expect("exactly a quarter");
     v.trade(1, 5 * USD).unwrap();
     v.settle(&alice).unwrap();
