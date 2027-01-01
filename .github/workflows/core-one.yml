@@ -4,7 +4,7 @@ on: { push: { branches: ['ci/core-one'] } }
 permissions: { contents: read, statuses: write }
 concurrency: { group: core-one, cancel-in-progress: false }
 env:
-  TESTED: ea9f1b8470f4226609ea38cd321477457acd10e9
+  TESTED: c78c0aaa9cc2e30ce34351a41a9199a137ca0c1a
   BASE: 01a93dd3c529a0e342ade84b0f5f1d5e8ed68d4f
   LEAN_NUM_THREADS: 3
 defaults: { run: { shell: bash } }
@@ -116,6 +116,9 @@ jobs:
           esac
           timeout 330m lake build $M > /tmp/b.log 2>&1 || { grep -nE '^error|error:' -A25 /tmp/b.log | head -500; tail -15 /tmp/b.log; exit 1; }
           tail -3 /tmp/b.log; ! grep -n "declaration uses 'sorry'" /tmp/b.log
+      - uses: actions/cache/save@v4
+        if: failure()
+        with: { path: .lake, key: "one-proof-${{ matrix.part }}-${{ github.run_id }}-${{ github.run_attempt }}" }
       - run: tar -C .lake -I 'zstd -3 -T0' -cf /tmp/lake.tar.zst .
       - uses: actions/upload-artifact@v4
         with: { name: "lake-${{ matrix.part }}", path: /tmp/lake.tar.zst, retention-days: 1, compression-level: 0 }
