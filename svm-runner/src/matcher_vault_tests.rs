@@ -329,8 +329,22 @@ impl Vault {
 
     /// Op 10, sent by somebody else.
     fn release(&mut self, rec: Address) -> Result<u64, String> {
-        let ix = Instruction { program_id: self.pv, accounts: vec![AccountMeta::new(self.vault, false), AccountMeta::new(rec, false)], data: vec![10] };
-        self.w.send(&[ix], &[])
+        self.release_as(AccountMeta::new(self.vault, false), AccountMeta::new(rec, false))
+    }
+
+    fn release_as(&mut self, vault: AccountMeta, rec: AccountMeta) -> Result<u64, String> {
+        self.w.send(&[Instruction { program_id: self.pv, accounts: vec![vault, rec], data: vec![10] }], &[])
+    }
+
+    /// Op 10 on a changed copy of one account, which is put back afterwards.
+    fn release_with(&mut self, rec: Address, changed: Address, change: impl Fn(&mut Account)) -> Result<u64, String> {
+        let kept = [self.vault, rec].map(|a| (a, self.w.e.svm.get_account(&a).unwrap()));
+        let mut acc = self.w.e.svm.get_account(&changed).unwrap();
+        change(&mut acc);
+        self.w.e.svm.set_account(changed, acc).unwrap();
+        let r = self.release(rec);
+        for (a, acc) in kept { self.w.e.svm.set_account(a, acc).unwrap(); }
+        r
     }
 
     fn armed(&self) -> u64 { read_u64(&self.w.e.svm, &self.vault, PV_ARMED_PENDING_SHARES) }
@@ -467,4 +481,41 @@ fn a_released_request_can_be_cancelled_by_its_owner() {
     v.w.e.svm.expire_blockhash();
     v.w.send(&[cancel], &[&bob.kp]).expect("Op 6");
     assert_eq!((v.armed(), read_u64(&v.w.e.svm, &v.vault, PV_TOTAL_PENDING_SHARES)), (shares, shares), "only Alice's request is left");
+}
+
+#[test]
+fn op_10_checks_both_accounts() {
+    let (mut v, _, _, bob) = stopped();
+    let (vault, rec, other) = (v.vault, bob.rec, v.w.amm_prog);
+    let says = |r: Result<u64, String>, want: &str, what: &str| {
+        let err = r.expect_err(what);
+        assert!(err.contains(&format!("InstructionError(0, {want})")), "{what}: {err}");
+    };
+    says(v.release_as(AccountMeta::new_readonly(vault, false), AccountMeta::new(rec, false)), "InvalidAccountData", "a read-only vault");
+    says(v.release_as(AccountMeta::new(vault, false), AccountMeta::new_readonly(rec, false)), "InvalidAccountData", "a read-only receipt");
+    says(v.release(vault), "Custom(109)", "the vault twice");
+    for (acc, name) in [(vault, "vault"), (rec, "receipt")] {
+        says(v.release_with(rec, acc, |a| a.owner = other), "IllegalOwner", &format!("{name}: another program's"));
+        says(v.release_with(rec, acc, |a| a.data.extend([0; 8])), "InvalidAccountData", &format!("{name}: size"));
+        says(v.release_with(rec, acc, |a| a.data[0] ^= 1), "Custom(100)", &format!("{name}: magic"));
+    }
+    v.release(rec).expect("the same accounts unchanged");
+}
+
+#[test]
+fn op_10_takes_a_request_until_the_slot_it_is_due() {
+    let (mut v, _, _, bob) = stopped();
+    let (now, lockup) = (v.w.e.slot, read_u64(&v.w.e.svm, &v.vault, PV_LOCKUP_SLOTS));
+    // The lockup ends at `lock`, the delay at `unlock`: Op 10 works until the later of the two.
+    let at = |lock: u64, unlock: u64| move |a: &mut Account| {
+        a.data[PVR_LAST_DEPOSIT_SLOT..][..8].copy_from_slice(&(lock - lockup).to_le_bytes());
+        a.data[PVR_WITHDRAW_UNLOCK_SLOT..][..8].copy_from_slice(&unlock.to_le_bytes());
+    };
+    v.release_with(bob.rec, bob.rec, at(now, now + 1)).expect("one slot of the delay is left");
+    v.release_with(bob.rec, bob.rec, at(now + 1, now)).expect("one slot of the lockup is left");
+    refused(v.release_with(bob.rec, bob.rec, at(now, now)), 515, "both are over");
+    let mut due = v.w.e.svm.get_account(&bob.rec).unwrap();
+    at(now, now)(&mut due);
+    v.w.e.svm.set_account(bob.rec, due).unwrap();
+    v.settle(&bob).expect("Op 9 pays it in that slot");
 }
