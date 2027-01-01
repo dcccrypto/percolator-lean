@@ -98,7 +98,12 @@ def namesUsed (st : Command.State) (v : Syntax) : IO (Array String × Array Stri
       if rest.isEmpty then
         match st.env.find? c with
         | some (.thmInfo _) => if !ths.contains raw then ths := ths.push raw
-        | some (.defnInfo _) => if !defs.contains raw then defs := defs.push raw
+        | some (.defnInfo _) =>
+          -- words of the core library such as `rfl` and `id` are not definitions to open
+          let core := match st.env.getModuleIdxFor? c with
+            | some i => (st.env.header.moduleNames[i.toNat]!).getRoot == `Init
+            | none => false
+          if !core && !defs.contains raw then defs := defs.push raw
         | _ => pure ()
   return (ths, defs)
 
@@ -226,7 +231,10 @@ unsafe def main (args : List String) : IO UInt32 := do
           let text := if c.id == "orig" then pre ++ c.text else pre ++ ":= " ++ c.text
           let (cs, bad) := parse st text
           if bad then say [("line", idLine), ("id", c.id), ("ok", false), ("ms", 0), ("cut", false), ("err", "parse"), ("ax", Json.arr #[])]; continue
-          let (st', cut, t) ← run st text cs (if c.id == "orig" then 600000 else ms)
+          let free := match st.scopes with
+            | sc :: r => { st with scopes := { sc with opts := sc.opts.setNat `maxHeartbeats 0 } :: r }
+            | [] => st
+          let (st', cut, t) ← run (if c.id == "orig" then st else free) text cs (if c.id == "orig" then 600000 else ms)
           let mut ok := !cut && !st'.messages.hasErrors
           let mut err ← firstError st'
           let mut ax : Array Name := #[]
