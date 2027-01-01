@@ -737,84 +737,54 @@ theorem checkBufPool_ok {pool mkt : AccountView} {cData mData : Ptr} {s t : SvmS
   subst e1'; subst es2
   exact ⟨et, by simpa using e, h2⟩
 
-instance (a b : AccountView) (p q : Ptr) : SvmPeel.PureOp (marketThere a b p q) := by
-  unfold marketThere
-  refine ⟨?_⟩
-  repeat first
-    | exact PureM.pure _
-    | (refine PureM.bind SvmPeel.PureOp.pureM fun _ => ?_; try dsimp only)
-    | split
-
-/-- THEOREM LV20 `checkEnded_ok`: either the market is there (`marketThere`), it has ended, nothing is left to split and account 11 is its
-    buffer pool (LV14), or it is gone, no shares are named and `checkGonePool` (LV21) took account 11. -/
-theorem checkEnded_ok {pool mkt percProg splitPda : AccountView} {cData rData : Ptr} {shares : UInt64} {s t : SvmState}
-    (h : checkEnded pool mkt percProg splitPda cData rData shares s = .ok () t) :
-    ∃ there, marketThere mkt percProg cData rData s = .ok there s ∧
-      ((there = 1 ∧ t = s ∧ s.readU8 (AccountView.dataPtr mkt + MktOff.status) = STATUS_RESOLVED ∧
-          s.readU64 (AccountView.dataPtr mkt + MktOff.rewardAccrued) = 0 ∧
-          readPubkey s (AccountView.keyPtr pool) = readPubkey s (AccountView.dataPtr mkt + MktOff.bufferAuth) ∧
-          bufOurs pool mkt cData (AccountView.dataPtr mkt) s = .ok 1 s) ∨
-        (there ≠ 1 ∧ shares = 0 ∧ checkGonePool pool cData rData s = .ok () t)) := by
+/-- THEOREM LV20 `checkEnded_ok`: the market is of the record's number, names the split address, has ended, has nothing left to split,
+    and account 11 is its buffer pool (LV14). -/
+theorem checkEnded_ok {pool mkt percProg splitPda : AccountView} {cData rData : Ptr} {s t : SvmState}
+    (h : checkEnded pool mkt percProg splitPda cData rData s = .ok () t) :
+    t = s ∧ s.readU64 (AccountView.dataPtr mkt + MktOff.marketId) = s.readU64 (rData + RecOff.marketId) ∧
+    readPubkey s (AccountView.dataPtr mkt + MktOff.rewardRecipient) = readPubkey s (AccountView.keyPtr splitPda) ∧
+    s.readU8 (AccountView.dataPtr mkt + MktOff.status) = STATUS_RESOLVED ∧
+    s.readU64 (AccountView.dataPtr mkt + MktOff.rewardAccrued) = 0 ∧
+    readPubkey s (AccountView.keyPtr pool) = readPubkey s (AccountView.dataPtr mkt + MktOff.bufferAuth) ∧
+    bufOurs pool mkt cData (AccountView.dataPtr mkt) s = .ok 1 s := by
   unfold checkEnded at h
-  obtain ⟨there, s1, h1, h⟩ := (bind_ok_iff _ _ _ _ _).mp h
-  have es : s1 = s := (inferInstance : SvmPeel.PureOp (marketThere mkt percProg cData rData)).pureM _ _ _ h1
-  rw [es] at h1 h
-  refine ⟨there, h1, ?_⟩
-  rcases ite_run h with ⟨z, h⟩ | ⟨z, h⟩
-  · try dsimp only at h
-    obtain ⟨⟨⟩, s2, h2, h⟩ := (bind_ok_iff _ _ _ _ _).mp h
-    unfold requireKeyEq at h2
-    replace h2 := SvmPeel.bind_pubkeyEq_ok h2
-    obtain ⟨-, e2⟩ := (require_ok_iff _ _ _ _ _).mp h2
-    rw [e2] at h
-    replace h := SvmPeel.bind_loadU8_ok h
-    obtain ⟨st, h⟩ := SvmPeel.bind_require_ok h
-    obtain ⟨⟨⟩, s3, h3, h⟩ := (bind_ok_iff _ _ _ _ _).mp h
-    obtain ⟨e3, hkey, hours⟩ := checkBufPool_ok h3
-    rw [e3] at h
-    replace h := SvmPeel.bind_loadU64_ok h
-    obtain ⟨acc, et⟩ := (require_ok_iff _ _ _ _ _).mp h
-    exact .inl ⟨by simpa using z, et, by simpa using st, by simpa using acc, hkey, hours⟩
-  · obtain ⟨z0, h⟩ := SvmPeel.bind_require_ok h
-    exact .inr ⟨by simpa using z, by simpa using z0, h⟩
-
-/-- THEOREM LV21 `checkGonePool_ok`: the pool taken once the market is gone is our InsuranceModule's buffer pool of the record's market and
-    number, for our Core, dex and coin, and `verifyBufPoolPda` took its address for the config's two waits. -/
-theorem checkGonePool_ok {pool : AccountView} {cData rData : Ptr} {s t : SvmState} (h : checkGonePool pool cData rData s = .ok () t) :
-    readPubkey s (AccountView.ownerPtr pool) = readPubkey s (cData + CfgOff.insModuleProg) ∧
-    s.readU32 (AccountView.dataPtr pool + PoolOff.magic) = MAGIC_POOL ∧ s.readU8 (AccountView.dataPtr pool + PoolOff.poolKind) = 1 ∧
-    readPubkey s (AccountView.dataPtr pool + PoolOff.market) = readPubkey s (rData + RecOff.market) ∧
-    s.readU64 (AccountView.dataPtr pool + PoolOff.marketId) = s.readU64 (rData + RecOff.marketId) ∧
-    readPubkey s (AccountView.dataPtr pool + PoolOff.percProg) = readPubkey s (cData + CfgOff.percProg) ∧
-    readPubkey s (AccountView.dataPtr pool + PoolOff.dex) = readPubkey s (cData + CfgOff.dex) ∧
-    readPubkey s (AccountView.dataPtr pool + PoolOff.mint) = readPubkey s (cData + CfgOff.quoteMint) ∧
-    verifyBufPoolPda (rData + RecOff.market) (s.readU64 (cData + CfgOff.bufCooldown)) (s.readU64 (cData + CfgOff.bufDelay))
-      (s.readU8 (AccountView.dataPtr pool + PoolOff.bump)) (cData + CfgOff.insModuleProg) (AccountView.keyPtr pool) s = .ok () t := by
-  unfold checkGonePool at h
-  replace h := SvmPeel.bind_pubkeyEq_ok h
-  obtain ⟨h1, h⟩ := SvmPeel.bind_require_ok h
-  replace h := SvmPeel.bind_dataLen_ok h
-  obtain ⟨-, h⟩ := SvmPeel.bind_require_ok h
+  obtain ⟨⟨⟩, s1, h1, h⟩ := (bind_ok_iff _ _ _ _ _).mp h
+  have es : s1 = s := (inferInstance : SvmPeel.PureOp (checkCoreMarket mkt percProg)).pureM _ _ _ h1
+  rw [es] at h
   try dsimp only at h
-  replace h := SvmPeel.bind_loadU32_ok h
-  obtain ⟨h2, h⟩ := SvmPeel.bind_require_ok h
-  replace h := SvmPeel.bind_loadU8_ok h
-  obtain ⟨h3, h⟩ := SvmPeel.bind_require_ok h
-  replace h := SvmPeel.bind_pubkeyEq_ok h
-  obtain ⟨h4, h⟩ := SvmPeel.bind_require_ok h
   replace h := SvmPeel.bind_loadU64_ok (SvmPeel.bind_loadU64_ok h)
-  obtain ⟨h5, h⟩ := SvmPeel.bind_require_ok h
-  replace h := SvmPeel.bind_pubkeyEq_ok h
-  obtain ⟨h6, h⟩ := SvmPeel.bind_require_ok h
-  replace h := SvmPeel.bind_pubkeyEq_ok h
-  obtain ⟨h7, h⟩ := SvmPeel.bind_require_ok h
-  replace h := SvmPeel.bind_pubkeyEq_ok h
-  obtain ⟨h8, h⟩ := SvmPeel.bind_require_ok h
-  replace h := SvmPeel.bind_loadU64_ok h
-  replace h := SvmPeel.bind_loadU64_ok h
+  obtain ⟨mid, h⟩ := SvmPeel.bind_require_ok h
+  obtain ⟨⟨⟩, s2, h2, h⟩ := (bind_ok_iff _ _ _ _ _).mp h
+  unfold requireKeyEq at h2
+  replace h2 := SvmPeel.bind_pubkeyEq_ok h2
+  obtain ⟨ek, e2⟩ := (require_ok_iff _ _ _ _ _).mp h2
+  rw [e2] at h
   replace h := SvmPeel.bind_loadU8_ok h
-  exact ⟨by simpa using h1, by simpa using h2, by simpa using h3, by simpa using h4, by simpa using h5, by simpa using h6,
-    by simpa using h7, by simpa using h8, h⟩
+  obtain ⟨st, h⟩ := SvmPeel.bind_require_ok h
+  obtain ⟨⟨⟩, s3, h3, h⟩ := (bind_ok_iff _ _ _ _ _).mp h
+  obtain ⟨e3, hkey, hours⟩ := checkBufPool_ok h3
+  rw [e3] at h
+  replace h := SvmPeel.bind_loadU64_ok h
+  obtain ⟨acc, et⟩ := (require_ok_iff _ _ _ _ _).mp h
+  exact ⟨et, by simpa using mid, by simpa using ek, by simpa using st, by simpa using acc, hkey, hours⟩
+
+/-- THEOREM LV21 `checkRentTo_ok`: what `LaunchMarket` takes as the new market's `rentTo` is the creator, and in a config that keeps the
+    Clock sysvar and nothing else. -/
+theorem checkRentTo_ok {mData : Ptr} {creator : AccountView} {keeps : UInt8} {s t : SvmState}
+    (h : checkRentTo mData creator keeps s = .ok () t) :
+    t = s ∧ ((keeps = 0 ∧ readPubkey s (mData + MktOff.rentTo) = readPubkey s (AccountView.keyPtr creator)) ∨
+      (keeps ≠ 0 ∧ s.readU64 (mData + MktOff.rentTo) = CLOCK_W0 ∧ s.readU64 (mData + (MktOff.rentTo + 8)) = CLOCK_W1 ∧
+        s.readU64 (mData + (MktOff.rentTo + 16)) = CLOCK_W2 ∧ s.readU64 (mData + (MktOff.rentTo + 24)) = CLOCK_W3)) := by
+  unfold checkRentTo at h
+  rcases ite_run h with ⟨z, h⟩ | ⟨z, h⟩
+  · unfold requireKeyEq at h
+    replace h := SvmPeel.bind_pubkeyEq_ok h
+    obtain ⟨e, et⟩ := (require_ok_iff _ _ _ _ _).mp h
+    exact ⟨et, .inl ⟨by simpa using z, by simpa using e⟩⟩
+  · replace h := SvmPeel.bind_loadU64_ok (SvmPeel.bind_loadU64_ok (SvmPeel.bind_loadU64_ok (SvmPeel.bind_loadU64_ok h)))
+    obtain ⟨e, et⟩ := (require_ok_iff _ _ _ _ _).mp h
+    simp only [Bool.and_eq_true, beq_iff_eq] at e
+    exact ⟨et, .inr ⟨by simpa using z, e.1.1.1, e.1.1.2, e.1.2, e.2⟩⟩
 
 /-- What `Leave` does after the pool's call: the shares that are gone are read off the pool, their part of what is kept goes to `dest`, and the
     rest stays counted. The text of `handleLeave`. -/
@@ -830,7 +800,7 @@ def afterExit (tokProg splitPda dest keptTok pool mrec : AccountView) (held tota
   log64 EVT_LEAVE amt burned (held - amt) 0
 
 set_option maxHeartbeats 2000000 in
-/-- THEOREM LV15 `leave_pays_its_part`: every run of `Leave` that succeeds. `checkEnded` (LV20) took the market and the pool (`v`). Then the
+/-- THEOREM LV15 `leave_pays_its_part`: every run of `Leave` that succeeds. `checkEnded` (LV20) passed (`v`). Then the
     only steps are the pool's call, `Forfeit` for `shares = 0` and `Withdraw` otherwise (`u`), and `afterExit` with `held`, what the record
     counts, and the pool's shares from before the call. -/
 theorem leave_pays_its_part {input : Ptr} {s t : SvmState} (h : handleLeave input s = .ok () t) :
@@ -839,7 +809,7 @@ theorem leave_pays_its_part {input : Ptr} {s t : SvmState} (h : handleLeave inpu
       (Next s (Input.firstAccount input) mrec ∧ Next s mrec percProg ∧ Next s percProg dex ∧ Next s dex mkt ∧ Next s mkt splitPda ∧ Next s splitPda mint ∧ Next s mint dexVault ∧
         Next s dexVault tokProg ∧ Next s tokProg imProg ∧ Next s imProg pool ∧ Next s pool receipt ∧ Next s receipt owner ∧ Next s owner dest ∧ Next s dest keptTok) ∧
       ∃ held total v u, held = s.readU64 (AccountView.dataPtr mrec + RecOff.kept) ∧
-        checkEnded pool mkt percProg splitPda (AccountView.dataPtr (Input.firstAccount input)) (AccountView.dataPtr mrec) (s.readU64 (ix.ptr + 1)) s = .ok () v ∧
+        checkEnded pool mkt percProg splitPda (AccountView.dataPtr (Input.firstAccount input)) (AccountView.dataPtr mrec) s = .ok () v ∧
         total = v.readU64 (AccountView.dataPtr pool + PoolOff.totalShares) ∧
         ((s.readU64 (ix.ptr + 1) = 0 ∧ cpiPoolForfeit imProg pool receipt owner mkt v = .ok () u) ∨
           (s.readU64 (ix.ptr + 1) ≠ 0 ∧ cpiPoolWithdraw imProg pool receipt owner dex mkt dest mint dexVault tokProg percProg

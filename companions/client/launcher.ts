@@ -117,7 +117,8 @@ export interface LaunchParams {
   maxOi: bigint; maxStaleness: bigint; minMm: bigint; fundingCfg?: bigint; insuranceAuth?: PublicKey; bufferAuth?: PublicKey;
 }
 
-/** Op 1. `market` is a fresh Core account (MARKET_SIZE) and signs; its rent goes back to `creator` when it closes (`rentTo`). */
+/** Op 1. `market` is a fresh Core account (MARKET_SIZE) and signs; its rent goes back to `creator` when it closes (`rentTo`). In a config with
+ *  `keepsAtEnd` the market is never closed: its `rentTo` is the Clock sysvar, and its rent (about 0.004 SOL) stays. */
 export function launchMarket(lp: PublicKey, a: {
   cfg: PublicKey; record: PublicKey; creator: PublicKey; percolator: PublicKey; dex: PublicKey; market: PublicKey;
   mint: PublicKey; oracleAuth: PublicKey; splitPda: PublicKey; bump: number; bufBump: number; params: LaunchParams;
@@ -171,7 +172,7 @@ export function distribute(lp: PublicKey, a: {
 }
 /** Op 10, after the end of a market: give up `shares` of the buffer pool, at least `least` out of the buffer, and get in the same call the part of
  *  `record.kept` that those shares are of the pool: `leavePart`. `shares` 0: all of them, when they are worth nothing in the buffer (the pool's
- *  `Forfeit`), and the only way once the market account is gone. Send `distribute` (with `keep`) in front when the market's `rewardAccrued` is above
+ *  `Forfeit`). Send `distribute` (with `keep`) in front when the market's `rewardAccrued` is above
  *  0: `leave` refuses otherwise. `dest`: a token account of the owner. `keptAt`: `record.keptAt`; while `record.kept` is 0, the `bufTok` of the
  *  `distribute` in front. */
 export function leave(lp: PublicKey, a: {

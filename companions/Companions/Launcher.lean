@@ -179,7 +179,6 @@ namespace PoolOff
   abbrev dex      : UInt64 := InsuranceModule.Rec.Pool.dexOff
   abbrev mint     : UInt64 := InsuranceModule.Rec.Pool.quoteMintOff
   abbrev totalShares : UInt64 := InsuranceModule.Rec.Pool.totalSharesOff
-  abbrev bump     : UInt64 := InsuranceModule.Rec.Pool.bumpOff
 end PoolOff
 
 def MAGIC_POOL   : UInt32 := InsuranceModule.Rec.Pool.marker
@@ -1577,9 +1576,25 @@ def checkTokProg (tokProg : AccountView) : SolanaM Unit := do
   SolanaM.require ((← loadU64 k 0) == SPL_TOK_W0 && (← loadU64 k 8) == SPL_TOK_W1 &&
     (← loadU64 k 16) == SPL_TOK_W2 && (← loadU64 k 24) == SPL_TOK_W3) PErr.invalidTokenProg
 
-/-- Core Op 2. The rent of the market goes back to the creator (`rentTo`). -/
+/-- The Clock sysvar. No instruction can write a sysvar, and Core op 26 pays a closed market's rent to the market's `rentTo`. So a market
+    that names it there is never closed, and its key makes no second market. -/
+def CLOCK_W0 : UInt64 := 0xC974C71817D5A706
+def CLOCK_W1 : UInt64 := 0xB65E1D6998635628
+def CLOCK_W2 : UInt64 := 0x5C6D4B9BA3B85E8B
+def CLOCK_W3 : UInt64 := 0x00000000215B5573
+
+/-- What the new market holds as `rentTo`: the creator, and the Clock sysvar in a config that keeps (`keeps` is not 0). What is kept is
+    paid by a receipt's shares, which only the buffer pool burns, and the pool reads the market at the record's key. -/
+@[noinline] def checkRentTo (mData : Ptr) (creator : AccountView) (keeps : UInt8) : SolanaM Unit := do
+  if keeps == 0 then
+    requireKeyEq (mData + MktOff.rentTo) (AccountView.keyPtr creator) LErr.birthMismatch
+  else
+    SolanaM.require ((← loadU64 mData MktOff.rentTo) == CLOCK_W0 && (← loadU64 mData (MktOff.rentTo + 8)) == CLOCK_W1 &&
+      (← loadU64 mData (MktOff.rentTo + 16)) == CLOCK_W2 && (← loadU64 mData (MktOff.rentTo + 24)) == CLOCK_W3) LErr.birthMismatch
+
+/-- Core Op 2. The rent of the market goes back to the creator (`rentTo`). In a config that keeps there is no close (`checkRentTo`). -/
 @[noinline] def cpiCreateMarket (percProg dex mkt mint oracleAuth splitPda creator : AccountView)
-    (ixPtr : Ptr) : SolanaM Unit := do
+    (ixPtr : Ptr) (keeps : UInt8) : SolanaM Unit := do
   let buf ← stackAlloc 544
   let metas := buf + 40
   let infos := buf + 104
@@ -1599,6 +1614,11 @@ def checkTokProg (tokProg : AccountView) : SolanaM Unit := do
   pubkeyCopy (data + 113) (ixPtr + LaunchIx.insuranceAuth)
   pubkeyCopy (data + 145) (ixPtr + LaunchIx.bufferAuth)
   pubkeyCopy (data + 177) (AccountView.keyPtr creator)
+  if keeps != 0 then
+    storeU64 data 177 CLOCK_W0
+    storeU64 data 185 CLOCK_W1
+    storeU64 data 193 CLOCK_W2
+    storeU64 data 201 CLOCK_W3
   writeMeta metas        dex        1 0
   writeMeta (metas + 16) mkt        1 1
   writeMeta (metas + 32) mint       0 0
@@ -1840,7 +1860,8 @@ def handleLaunchMarket (input : Ptr) : SolanaM Unit := do
     verifyCanonicalPda2 FeedRelay.TAG_FRLY (ix.ptr + LaunchIx.oracleCfg) oBump
       (cData + CfgOff.feedRelayProg) (AccountView.keyPtr oracleAuth) LErr.badAdapter
 
-  cpiCreateMarket percProg dex mkt mint oracleAuth splitPda creator ix.ptr
+  let keeps ← loadU8 cData CfgOff.keepsAtEnd
+  cpiCreateMarket percProg dex mkt mint oracleAuth splitPda creator ix.ptr keeps
 
   checkCoreMarket mkt percProg
   let mData := AccountView.dataPtr mkt
@@ -1850,7 +1871,7 @@ def handleLaunchMarket (input : Ptr) : SolanaM Unit := do
   SolanaM.require ((← loadU64 mData MktOff.tradeFeeBps) == tradeFeeBps) LErr.birthMismatch
   requireKeyEq (mData + MktOff.bufferAuth) (ix.ptr + LaunchIx.bufferAuth) LErr.birthMismatch
   SolanaM.require (← keyIsZero (mData + MktOff.insuranceAuth)) LErr.birthMismatch
-  requireKeyEq (mData + MktOff.rentTo) (AccountView.keyPtr creator) LErr.birthMismatch
+  checkRentTo mData creator keeps
   let marketId ← loadU64 mData MktOff.marketId
 
   let protocolBps ← loadU64 cData CfgOff.protocolBps
@@ -2127,45 +2148,16 @@ def handleDistribute (input : Ptr) : SolanaM Unit := do
   requireKeyEq (AccountView.keyPtr pool) (mData + MktOff.bufferAuth) LErr.badBufferAuth
   SolanaM.require ((← bufOurs pool mkt cData mData) == 1) LErr.badBufferAuth
 
-/-- 1 while the record's market is there. Anybody closes an ended market that holds nothing, and its key can be used again, which makes a
-    market of another number or on another dex. -/
-@[noinline] def marketThere (mkt percProg : AccountView) (cData rData : Ptr) : SolanaM UInt64 := do
-  if !(← pubkeyEq (AccountView.ownerPtr mkt) (AccountView.keyPtr percProg)) then return 0
-  if (← AccountView.dataLen mkt) != MktOff.size then return 0
+/-- What `Leave` asks of the market and the pool: the record's market has ended, account 11 is its buffer pool, and nothing is left to
+    split. The market of a config that keeps is never closed (`checkRentTo`), so it is there for as long as something is kept. -/
+@[noinline] def checkEnded (pool mkt percProg splitPda : AccountView) (cData rData : Ptr) : SolanaM Unit := do
+  checkCoreMarket mkt percProg
   let mData := AccountView.dataPtr mkt
-  if (← loadU32 mData MktOff.magic) != MAGIC_MARKET then return 0
-  if !(← pubkeyEq (mData + MktOff.dex) (cData + CfgOff.dex)) then return 0
-  if (← loadU64 mData MktOff.marketId) != (← loadU64 rData RecOff.marketId) then return 0
-  return 1
-
-/-- The pool `Leave` takes once the market is gone: the buffer pool of the record's market, of our InsuranceModule, our Core, dex and coin,
-    at the address that `LaunchMarket` named, the one of the config's two waits. A pool with other waits is another address. -/
-@[noinline] def checkGonePool (pool : AccountView) (cData rData : Ptr) : SolanaM Unit := do
-  SolanaM.require (← pubkeyEq (AccountView.ownerPtr pool) (cData + CfgOff.insModuleProg)) LErr.badBufferAuth
-  SolanaM.require ((← AccountView.dataLen pool) == PoolOff.size) LErr.badBufferAuth
-  let pData := AccountView.dataPtr pool
-  SolanaM.require ((← loadU32 pData PoolOff.magic) == MAGIC_POOL) LErr.badBufferAuth
-  SolanaM.require ((← loadU8 pData PoolOff.poolKind) == 1) LErr.badBufferAuth
-  SolanaM.require (← pubkeyEq (pData + PoolOff.market) (rData + RecOff.market)) LErr.badBufferAuth
-  SolanaM.require ((← loadU64 pData PoolOff.marketId) == (← loadU64 rData RecOff.marketId)) LErr.badBufferAuth
-  SolanaM.require (← pubkeyEq (pData + PoolOff.percProg) (cData + CfgOff.percProg)) LErr.badBufferAuth
-  SolanaM.require (← pubkeyEq (pData + PoolOff.dex) (cData + CfgOff.dex)) LErr.badBufferAuth
-  SolanaM.require (← pubkeyEq (pData + PoolOff.mint) (cData + CfgOff.quoteMint)) LErr.badBufferAuth
-  verifyBufPoolPda (rData + RecOff.market) (← loadU64 cData CfgOff.bufCooldown) (← loadU64 cData CfgOff.bufDelay)
-    (← loadU8 pData PoolOff.bump) (cData + CfgOff.insModuleProg) (AccountView.keyPtr pool)
-
-/-- What `Leave` asks of the market and the pool. While the market is there it must have ended, the pool must be its buffer pool and nothing
-    may be left to split. Once it is gone, only shares that are worth nothing in the buffer are given up. -/
-@[noinline] def checkEnded (pool mkt percProg splitPda : AccountView) (cData rData : Ptr) (shares : UInt64) : SolanaM Unit := do
-  if (← marketThere mkt percProg cData rData) == 1 then
-    let mData := AccountView.dataPtr mkt
-    requireKeyEq (mData + MktOff.rewardRecipient) (AccountView.keyPtr splitPda) LErr.badSplitPda
-    SolanaM.require ((← loadU8 mData MktOff.status) == STATUS_RESOLVED) LErr.notEnded
-    checkBufPool pool mkt cData mData
-    SolanaM.require ((← loadU64 mData MktOff.rewardAccrued) == 0) LErr.payFirst
-  else
-    SolanaM.require (shares == 0) LErr.mktMismatch
-    checkGonePool pool cData rData
+  SolanaM.require ((← loadU64 mData MktOff.marketId) == (← loadU64 rData RecOff.marketId)) LErr.mktMismatch
+  requireKeyEq (mData + MktOff.rewardRecipient) (AccountView.keyPtr splitPda) LErr.badSplitPda
+  SolanaM.require ((← loadU8 mData MktOff.status) == STATUS_RESOLVED) LErr.notEnded
+  checkBufPool pool mkt cData mData
+  SolanaM.require ((← loadU64 mData MktOff.rewardAccrued) == 0) LErr.payFirst
 
 /-- The part of the counted fees that `burned` of `total` shares get, rounded down. -/
 @[noinline] def leaveAmt (kept burned total : UInt64) : SolanaM UInt64 := do
@@ -2180,8 +2172,7 @@ def handleDistribute (input : Ptr) : SolanaM Unit := do
 /-- Op 10 (`Leave`), after the end of a market: a staker gives up shares of its buffer pool and gets, in the same call, their part of `kept`.
     Accounts: `cfg, record (W), core, dex, market (W), splitPda, mint, vault (W), token, poolProgram, pool (W), receipt (W), owner (S),
     dest (W), keptAt (W)`. Ix data: `[10, shares:u64, least:u64]`; `shares` 0 gives up shares that are worth nothing in the buffer. The pool
-    program checks the receipt, the owner and the shares. Refused while the market has fees that `Distribute` has not split. The market may
-    be gone (`checkEnded`): then `shares` is 0. -/
+    program checks the receipt, the owner and the shares. Refused while the market has fees that `Distribute` has not split. -/
 def handleLeave (input : Ptr) : SolanaM Unit := do
   let (n, cfg, ix, progId) ← parseIxOnly input
   SolanaM.require (n >= 15 && ix.len == 17) Err.invalidInstructionData
@@ -2219,7 +2210,7 @@ def handleLeave (input : Ptr) : SolanaM Unit := do
   let held ← loadU64 rData RecOff.kept
   let shares ← loadU64 ix.ptr 1
   let least ← loadU64 ix.ptr 9
-  checkEnded pool mkt percProg splitPda cData rData shares
+  checkEnded pool mkt percProg splitPda cData rData
   let total ← loadU64 (AccountView.dataPtr pool) PoolOff.totalShares
   if shares == 0 then
     cpiPoolForfeit imProg pool receipt owner mkt
