@@ -2,7 +2,7 @@
 name: closed-dex
 on:
   push:
-    branches: ['rw/closed-dex', 'rw/core-bufferfix']
+    branches: ['rw/closed-dex-try']
 permissions:
   contents: read
   actions: read
