@@ -244,7 +244,7 @@ fn row_g_the_rate_goes_down_on_all_the_fees() {
 #[test]
 fn row_h_a_market_without_fees() {
     let mut r = Reward::new();
-    let mut traders = r.goes_on(U);
+    let traders = r.goes_on(U);
     r.says(0);
     let (mut bids, mut trades) = (0, 0);
     for _ in 0..10 {
@@ -254,8 +254,7 @@ fn row_h_a_market_without_fees() {
         r.receipt = create_prog_acc_kp(&mut r.w.svm, &r.program, BID_SIZE);
         r.put(r.quote, 64, r.held() + 1_000);
         if r.send(1).is_err() {
-            r.w.trade(r.mkt, &traders[0], &traders[1], 10_000).unwrap();
-            traders.reverse();
+            r.w.trade(r.mkt, &traders[0], &traders[1], 2_500).unwrap(); // a fee of 1,000: it opens, closing is free
             trades += 1;
             r.open().unwrap();
         }
