@@ -1,0 +1,52 @@
+# Scenes around the end of a market, on configs that keep and configs that do not. Prints; the logs are read by hand.
+name: repro-launcher-end
+on:
+  push:
+    branches: ['ci/end-pays-mutants']
+env:
+  CORE_REV: 39e23e76ab5791ab434e624874b5980b65c0cad0
+  PIN: src/percolator-lean-a653dcf
+  ELF_RUN: '53126600289'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  scenes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - name: Core source
+        run: |
+          git init -q "$PIN"; git -C "$PIN" fetch -q --depth 1 https://github.com/dcccrypto/percolator-lean "$CORE_REV"
+          git -C "$PIN" checkout -q FETCH_HEAD
+      - uses: actions/download-artifact@v4
+        with: { name: core-elfs, path: src/percolator-lean-a653dcf/build, run-id: '53126600289', github-token: '${{ github.token }}' }
+      - uses: actions/download-artifact@v4
+        with: { pattern: 'elf-*', path: companions/build, merge-multiple: true, run-id: '53126600289', github-token: '${{ github.token }}' }
+      - uses: actions/download-artifact@v4
+        with: { name: his-elfs, path: his-elfs, run-id: '53126600289', github-token: '${{ github.token }}' }
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+        working-directory: companions
+      - name: Scenes
+        working-directory: companions
+        run: |
+          python3 ci/repro-world.py; mkdir -p out
+          head() { echo "commit $GITHUB_SHA"; sha256sum build/launcher.so "e2e/litesvm/$1.ts" e2e/litesvm/launcherworld.ts; }
+          for k in 0 1; do for s in vcheckA vcheckB; do
+            { head $s; VKEEP=$k node_modules/.bin/tsx e2e/litesvm/$s.ts 2>&1; } > out/$s-keep$k-ourcore.log || true
+            { head $s; sha256sum ../his-elfs/*.so; VKEEP=$k PIN_CORE=1 CORE_DIR=$GITHUB_WORKSPACE/his-elfs node_modules/.bin/tsx e2e/litesvm/$s.ts 2>&1; } > out/$s-keep$k-hiscore.log || true
+          done; done
+          for s in bufferend exits buffer-model; do
+            { head $s; KEEP=1 node_modules/.bin/tsx e2e/litesvm/$s.ts 2>&1; } > out/$s-keep1.log || true
+            echo "== $s"; grep -E "^FAIL" out/$s-keep1.log | cut -c1-300 | head -30; tail -3 out/$s-keep1.log | cut -c1-300
+          done
+          for f in out/vcheck*.log; do echo "== $f"; cut -c1-220 $f; done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: scenes
+          path: companions/out
