@@ -241,7 +241,7 @@ it.skipIf(!ON)("a market with a closing date, from its launch to after the date"
     const page = async (label: string) => { h.who = who(carol); h.balance = usdc(carol); await show(<BufferBlock ctx={c} wallet={carol.publicKey} market={market} balance={usdc(carol)} open explain />); shows(label); };
     const before = usdc(carol); await page("13 carol");
     await type("buffer-amount", "50"); shows("13 carol, 50 typed"); await press("buffer-add-submit"); await settle(40); shows("13 after the press"); say(`13 stake: carol's wallet ${before} -> ${usdc(carol)}`);
-    await page("13 carol again"); if (await press("buffer-ask")) { await type("buffer-out-amount", "50"); await press("buffer-out-submit"); await settle(40); shows("13 asked"); }
+    await page("13 carol again"); if (await press("buffer-ask")) { await press("buffer-out-max"); await press("buffer-out-submit"); await settle(40); shows("13 asked"); }
     for (let i = 0; i < 5_500; i += 500) { w.warp(500n); post(); }
     await page("13 carol, after the wait"); await press("buffer-take"); await settle(40); shows("13 taken"); say(`13 stake taken back: carol's wallet ${before} -> ${usdc(carol)}`);
   });
