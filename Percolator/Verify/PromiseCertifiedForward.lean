@@ -94,9 +94,9 @@ theorem routes_dispatch_ok {t : CertifiedTarget} {input : Ptr} {s post : SvmStat
     (hR : Routes t input s h) (hRun : h input s = .ok () post) : dispatchOf t input s = .ok () post :=
   dispatch_iff_routes.mpr ⟨h, hR, hRun⟩
 
-/-- The 60 companion opcode rows plus Core's 21 cover all successful byte-routed dispatches. -/
+/-- The 61 companion opcode rows plus Core's 21 cover all successful byte-routed dispatches. -/
 theorem table_row_count :
-    (CertifiedTarget.all.map fun t => (table t).length) = [0, 10, 7, 5, 11, 9, 2, 4, 3, 3, 6, 0] := rfl
+    (CertifiedTarget.all.map fun t => (table t).length) = [0, 11, 7, 5, 11, 9, 2, 4, 3, 3, 6, 0] := rfl
 
 /-! ## 2. Handler success implies the certified ELF halts with the same post-state -/
 
