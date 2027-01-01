@@ -379,15 +379,6 @@ async function byTrader(id: string, code: number, sig: string): Promise<boolean>
     if (n > 2) return false; await sleep(1100);
   }
 }
-/** Was the seat closed by the pool when it refused an opening with 1042? Only what the chain shows counts: the pool's mark, or another position, while the number of the order is unused or a fill of ours has used it. All that the owner can do uses a number */
-async function poolCloses(id: string): Promise<boolean> {
-  const j = jobs.get(id)!, m = j.m!, s = j.s!;
-  for (let n = 0; n < 4; n++) {
-    if (n) await sleep(1100); const sure = await seatAgain(m, s, mayRead), x = acc.get(s.o.seat.toBase58()); if (!x || x.gone) continue; const y = ord.seatFields(rc, x.a); if (!y.portfolio.equals(s.portfolio)) return false;
-    if (y.seq > s.o.seq) { if (await filledBy(id)) return true; continue; } if (y.forced) return true; const g = folio(s.portfolio); if (sure && j.had && g && moneyIn(g).held !== moneyIn(j.had).held) return true;
-  }
-  return false;
-}
 /** The last slot of an order has passed: whoever waits hears yes or no now, within `LAST_MS`, however slow the node is and however many fills were sent. The news of its fill may be missing, so all its transactions are asked for at once */
 const LAST_MS = 1200, UNKNOWN = new No("over", "its last slot has passed, and the chain has not said yet what became of it: look at the position");
 /** the seat, read after the last slot of this order, has not used its number */
@@ -422,8 +413,7 @@ function refusedFill(id: string, code: number, sig: string, own?: boolean) {
 }
 /** what the chain says about a fill that we know: its own log line, or the program's refusal */
 function landed(sig: string, err: any, logs: string[], /** in a confirmed block */ sure = false) {
-  const id = bySig.get(sig), j = id ? jobs.get(id) : undefined; if (!id || !j || (err && j.fell.has(sig))) return; /* (a refusal comes over both lines, and is judged once) */ if (!err && j.filled) { if (sure) final(id, j, sig, logs); return; } if (err) { j.m?.answers.fell(pubOf(id), bs58.decode(sig)); if (j.opens && j.s && j.m) { const b = budgetOf(j.m), seat = j.s.o.seat.toBase58(), code = Number(err?.InstructionError?.[1]?.Custom ?? -1), own = ownRefusal(code, !!j.filled); b?.refused(seat, now(), id, own); if (b) keepBudgets();
-    if (b && own && code === ord.OERR.busy) poolCloses(id).then((yes) => { if (yes) b.spare(seat); }).catch((e) => log("seat:", e.message)); /* counted until it is known whose it was, and for good when nobody can tell */ } j.fell.add(sig); } j.told = true; const num = Number(err?.InstructionError?.[1]?.Custom ?? -1);
+  const id = bySig.get(sig), j = id ? jobs.get(id) : undefined; if (!id || !j || (err && j.fell.has(sig))) return; /* (a refusal comes over both lines, and is judged once) */ if (!err && j.filled) { if (sure) final(id, j, sig, logs); return; } if (err) { j.m?.answers.fell(pubOf(id), bs58.decode(sig)); if (j.opens && j.s && j.m) { const b = budgetOf(j.m); b?.refused(j.s.o.seat.toBase58(), now(), id, ownRefusal(Number(err?.InstructionError?.[1]?.Custom ?? -1), !!j.filled)); if (b) keepBudgets(); } j.fell.add(sig); } j.told = true; const num = Number(err?.InstructionError?.[1]?.Custom ?? -1);
   if (j.over || (err && j.hush)) /* (its first refusal is told and judged once, however many tries were on their way) */ { if (err && j.lost && !j.filled && j.s) judge(id, j, num, sig); if (!j.over && !mayLand(j)) { j.over = true; say(id, { t: "failed", ...j.hush }); } return; } ends.push({ at: now(), ok: !err }); const f = j.fills.get(sig); if (!err) { led(j, f?.a, false); for (const a of j.slow) if (a !== f?.a) led(j, a, true); } // (no fill to it: this server led, and the other one was faster to send)
   if (err) {
     const code = num, s = j.s; log("refused:", id, code, j.flags ?? ""); if (LEADERS_DOING.has(code) && (code !== ord.OERR.full || (!!f && f.cap < j.m!.cap)) && (code !== ord.OERR.expired || (s && slot < s.o.lastSlot && f?.b === me && (j.room ?? 0n) < 5n))) led(j, f?.a, true);

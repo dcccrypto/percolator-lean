@@ -390,10 +390,6 @@ await run("expired", async () => { // (aw2-blind-1225-06) fills that come after 
     const s = await sits(); let was = 0n, did = false; const m = make(s, { qty: 200_000n, worst: 106n * U, lastSlot: W.slot + 40n }); front = { seat: b58(s.seat), on: b58(s.pfl), n: 0, f: (b) => { did = by21(s) && W.settleAsk(s).ok && W.size(p, s) === 0n; W.data(s.pfl).copy(b); was = b.readBigUInt64LE(104); b.writeBigUInt64LE(10_000n, 104); setTimeout(() => wake(s), 3); } }; give([0, 2], m); const code = await failed_(m); front = null; await sleep(4500);
     W.patch(s.pfl, (b: Buffer) => { b.writeBigUInt64LE(was, 104); }); wake(s); await sleep(500); const r = await roomy(s); check("SRV.closed-in-front-may-open", did && MONEY_.includes(code) && r.ms >= 0, `${did} ${code}; ${r.ms} ms ${r.no}`); await calm();
   });
-  await run("budget-marked", async () => { // a market with a budget
-    const s = await sits({ refusedADay: 1000 }), codes: any[] = []; for (let i = 0; i < 4; i++) { const m = make(s, { qty: 200_000n, worst: 106n * U + BigInt(i), lastSlot: W.slot + 40n }); front = { seat: b58(s.seat), n: 0, f: (b) => { by21(s); W.data(s.seat).copy(b); } }; give([0, 2], m); codes.push(await failed_(m)); front = null; await sleep(4500); await freed(s); }
-    const r = await roomy(s); check("SRV.budget-marked-may-open", codes.every((c) => c === ord.OERR.busy) && r.ms >= 0, `${codes}; ${r.ms} ms ${r.no}`);
-  });
   await run("budget-edge", async () => { // three at the edge, then the seat is shut for the day in a market with a budget; it closes
     const s = await sits({ refusedADay: 1000 }), took: any[] = []; for (let i = 0; i < 4; i++) { took.push(await edge(s, i, () => { by21(s); })); await freed(s); } await calm(); const r = await roomy(s, 2000), n = seqOf(s); check("SRV.budget-edge-three-then-shut", took.every((x, i) => x.cost === i < 3) && r.ms < 0 && r.no.length > 0 && r.no.every((x) => x.includes("24 hours")), `${took.map((x) => `${x.cost} ${x.code}`)}; ${r.ms} ms ${r.no}`);
     give([0, 2], make(s, { buys: false, reduceOnly: true, qty: ord.ALL, worst: 90n * U })); check("SRV.budget-edge-closes", (await filled(s, n)) >= 0 && W.size(p, s) === 0n);
