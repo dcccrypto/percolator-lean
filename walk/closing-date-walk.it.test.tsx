@@ -11,7 +11,7 @@ vi.mock("@/lib/engine/addons/seat/keys", async (o) => ({ ...(await o<object>()),
 vi.mock("@/lib/engine/addons/seat/servers", async (o) => ({ ...(await o<object>()), laneFor: () => h.lane }));
 import { useState } from "react";
 import { act, cleanup, fireEvent, render } from "@testing-library/react";
-import { SWRConfig } from "swr";
+import { SWRConfig, mutate } from "swr";
 import { Keypair, PublicKey, Transaction, type VersionedTransaction } from "@solana/web3.js";
 import { createAssociatedTokenAccountIdempotentInstruction, createTransferInstruction, getAssociatedTokenAddressSync } from "@solana/spl-token";
 import { getTransactionDecoder } from "@solana/kit";
@@ -57,7 +57,7 @@ const shows = (label: string) => {
   say(`${label} BUTTONS: ${[...document.querySelectorAll("button")].map((b) => `[${b.getAttribute("data-testid") ?? ""} "${one(b.textContent)}"${(b as HTMLButtonElement).disabled ? " OFF" : ""}]`).join(" ")}`);
 };
 const settle = async (min = 12) => { let last = "", same = 0; for (let i = 0; i < 240; i++) { await act(async () => { await sleep(25); }); const t = document.body.textContent ?? ""; if (t === last) { if (++same >= min && !/Reading/.test(t)) break; } else same = 0; last = t; } };
-const show = async (node: Any) => { cleanup(); __forgetTypedForTest(); invalidateReads(); render(<SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0 }}>{node}</SWRConfig>); await settle(20); };
+const show = async (node: Any) => { cleanup(); __forgetTypedForTest(); invalidateReads(); await mutate(() => true, undefined, { revalidate: false }); render(<SWRConfig value={{ dedupingInterval: 0 }}>{node}</SWRConfig>); await settle(20); };
 const btn = (prefix: string) => document.querySelector(`button[data-testid^="${prefix}"]`) as HTMLButtonElement | null;
 const press = async (prefix: string) => { const b = btn(prefix); if (!b) { say(`press ${prefix}: there is no such button`); return false; } if (b.disabled) { say(`press ${prefix}: the button is off`); return false; } say(`press ${prefix} ("${one(b.textContent)}")`); await act(async () => { fireEvent.click(b); }); await settle(40); return true; };
 const type = async (testid: string, value: string) => { const el = document.querySelector(`input[data-testid^="${testid}"], [data-testid^="${testid}"] input`) as HTMLInputElement | null; if (!el) { say(`type ${testid}: there is no such box`); return false; } if (el.disabled || el.readOnly) { say(`type ${testid}: the box is off`); return false; } await act(async () => { fireEvent.input(el, { target: { value } }); }); await settle(); say(`typed ${value} into ${el.getAttribute("data-testid")}: the box now reads "${(document.querySelector(`[data-testid="${el.getAttribute("data-testid")}"]`) as HTMLInputElement | null)?.value}"`); return true; };
@@ -156,7 +156,9 @@ it.skipIf(!ON)("a market with a closing date, from its launch to after the date"
     const r = desk.fill({ order: bytes.toString("base64"), sig: Buffer.from(nacl.sign.detached(bytes, key.secretKey)).toString("base64"), key: key.publicKey.toBase58(), portfolio: v.portfolio.toBase58() }); invalidateReads(); say(`order: ${r.ok ? "filled" : `refused ${r.code}`}`);
   };
   await step("2 before the notice: two traders are in, the creator's page", async () => {
-    await enters(alice, 200n * U, 2n * U, true); await enters(bob, 100n * U, U, false); await books("2");
+    await enters(alice, 200n * U, (3n * U) / 2n, true); await enters(bob, 100n * U, U / 2n, false); await books("2");
+    // the price then moves in the first trader's favour, so that a close pays a gain out of the vault
+    desk.price = (PRICE * 108n) / 100n; for (let i = 0; i < 200 && w.market(market).markPrice !== desk.price; i++) { w.warp(60n); post(); } say(`price is now ${desk.price}, mark ${w.market(market).markPrice}`); await books("2 after the move");
     await creatorPage("2 creator");
   });
   await step("3 the creator gives notice on their page", async () => {
