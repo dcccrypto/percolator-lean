@@ -327,7 +327,7 @@ export function lpWithdrawLocked(rcfg: Buffer, mktStatus: number): boolean {
 }
 
 /** The creator's lock of a pool on a user's market (docs/creator-lock.md): nothing leaves by LpWithdraw before `end` (chain time, s; null: no notice given yet). From `end` on nobody opens, and
- *  anybody may close any seat with `closeUnder`. null: a pool without a lock (an older one, or one on a public feed). It stands where another pool has its report key. */
+ *  anybody may close any seat with `closeUnder`: while the mark is within 1 % of the source, and from a day later on however far. null: a pool without a lock (an older one, or one on a public feed). It stands where another pool has its report key. */
 export function lockOf(cfg: Uint8Array): { end: bigint | null } | null {
   const b = Buffer.from(cfg); if (b.length !== RC_CFG_SIZE || !(b[6] & LOCK_BIT) || b.readBigUInt64LE(216) !== LOCK_MARK[0] || b.readBigUInt64LE(224) !== LOCK_MARK[1]) return null;
   const end = b.readBigUInt64LE(200); return { end: end === 0xffffffffffffffffn ? null : end };
