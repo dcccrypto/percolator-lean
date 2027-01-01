@@ -148,6 +148,10 @@ await run("old-price", async () => { // the line of the market says `maxAgeMs`: 
 await run("marked", async () => { // while the pool closes a seat its owner can close it; nothing else (AL-56)
   const s = await seat(); await sleep(500); let n = seqOf(s); give([0, 2], make(s)); check("SRV.marked-has-a-position", (await filled(s, n)) >= 0); W.patch(s.seat, (b: Buffer) => { b[6] = 2; b.writeBigUInt64LE(W.slot, 128); }); await sleep(500); n = seqOf(s);
   give([0, 2], make(s)); check("SRV.marked-opens-nothing", (await filled(s, n, 1500)) < 0); await sleep(3000); give([0, 2], make(s, { buys: false, reduceOnly: true, qty: ord.ALL })); const ms = await filled(s, n); check("SRV.marked-closes", ms >= 0 && W.size(p, s) === 0n && !W.seatOf(s).asked, `after ${ms} ms`);
+  // its 150 slots are over: an opening is filled again, and not while a wish of the owner beside it still has time (made five slots ago)
+  for (const [name, wish] of [["over", false], ["over-and-a-wish", true]] as [string, boolean][]) { const s = await seat(); await sleep(500); let n = seqOf(s); give([0, 2], make(s)); check(`SRV.marked-${name}-has-a-position`, (await filled(s, n)) >= 0); await sleep(600);
+    W.patch(s.seat, (b: Buffer) => { b[6] = 2; b[7] = wish ? 150 : 0; b.writeBigUInt64LE(wish ? U : 0n, 112); b.writeBigUInt64LE(W.slot - 155n, 128); }); news("account", [b58(s.seat)], acct); await sleep(500); n = seqOf(s); const was = W.size(p, s), m = make(s); give([0, 2], m); const ms = await filled(s, n, wish ? 1500 : 4000);
+    check(`SRV.marked-${name}-${wish ? "opens-nothing" : "opens"}`, wish ? ms < 0 && said.some((y) => y.x.job === m.id && y.x.code === "asked") : ms >= 0 && W.size(p, s) === was + 2n * U && !W.seatOf(s).asked, `after ${ms} ms, ${W.size(p, s)}: ${why(m.id)}`); }
 });
 await run("kept", async () => { // the trader writes to one honest server and to the hacked one
   evil = greedy; let worst = 0, open = 0; const N = 14; for (let i = 0; i < N; i++) { const s = await seat(); await sleep(500); const m = make(s, { buys: i % 2 === 0 }), n = seqOf(s); give([i % 4 < 2 ? 0 : 2, 1], m); if ((await filled(s, n)) < 0) open++; worst = Math.max(worst, alone(s, n)); }
