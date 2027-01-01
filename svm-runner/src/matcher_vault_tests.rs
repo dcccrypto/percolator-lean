@@ -609,5 +609,5 @@ fn nobody_who_asks_after_a_release_is_paid_before_it() {
     refused(v.settle(&large), 514, "his delay counts");
     v.settle(&alice).expect("Alice is paid");
     v.crank(1);
-    v.settle(&large).expect("then he is");
+    refused(v.settle(&large), 510, "one slot later his delay is over, and the open position holds him");
 }
