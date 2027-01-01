@@ -52,7 +52,7 @@ theorem small_unpaid (kind : PoolKind) : Small (unpaid kind) := by
 /-! ### Core's part -/
 
 def asked : List (Pubkey × Bool × Bool) :=
-  [(dex, true, false), (market, true, false), (saver, false, true), (poolTokens, true, false), (mint, false, false),
+  [(dex, false, false), (market, true, false), (saver, false, true), (poolTokens, true, false), (mint, false, false),
     (vault, true, false), (splTokenProgId, false, false)]
 def request (kind : PoolKind) : List UInt8 := (DepositArrives.goalOf kind).op :: u64ToLeBytes (amount kind)
 
@@ -92,7 +92,7 @@ noncomputable def real (kind : PoolKind) : Percolator.Core.Proofs.RealCall where
 /-! ### The deposit -/
 
 def depositMetas (kind : PoolKind) : List TxAccMeta :=
-  [⟨poolKey kind, true⟩, ⟨receiptKey kind, true⟩, ⟨saver, false⟩, ⟨dex, true⟩, ⟨market, true⟩, ⟨poolTokens, true⟩,
+  [⟨poolKey kind, true⟩, ⟨receiptKey kind, true⟩, ⟨saver, false⟩, ⟨dex, false⟩, ⟨market, true⟩, ⟨poolTokens, true⟩,
     ⟨mint, false⟩, ⟨vault, true⟩, ⟨splTokenProgId, false⟩, ⟨program, false⟩]
 def depositData (kind : PoolKind) : ByteArray := ⟨⟨1 :: (u64ToLeBytes (amount kind) ++ u64ToLeBytes 1)⟩⟩
 
@@ -137,7 +137,7 @@ theorem pay_allowed (kind : PoolKind) : (pay kind).Allowed := by
   all_goals
     intro fresh once
     exact ⟨⟨rfl, by decide +kernel, once, .head _, by decide +kernel, .inl fresh, by decide +kernel,
-      ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl⟩, by decide +kernel, by decide +kernel, by decide +kernel,
+      ⟨rfl, rfl, rfl, rfl, rfl⟩, rfl⟩, by decide +kernel, by decide +kernel, by decide +kernel,
       by decide +kernel, by decide +kernel, by decide +kernel⟩
 
 theorem turn_shared (kind : PoolKind) : Turns (unpaid kind) (shared kind)
@@ -200,32 +200,23 @@ theorem pool_new (kind : PoolKind) :
     cases kind
     all_goals exact accounts_eq rfl (by decide +kernel) (by decide +kernel) (by decide +kernel) (by decide +kernel)
 
-/-- The dex stays, and of the market only the data changes. -/
-theorem core_accounts (d : Audit.Deposit) (ok : d.ok) (deployed : d.CoreIsDeployed)
-    (dexSmall : d.dex.old.data.size ≤ 1024) :
-    d.committed.acctOrEmpty d.dex.key = d.dex.old ∧
+/-- The market keeps its owner and its lamports. -/
+theorem core_accounts (d : Audit.Deposit) (ok : d.ok) (deployed : d.CoreIsDeployed) :
     (d.committed.acctOrEmpty d.mkt.key).owner = d.mkt.old.owner ∧
     (d.committed.acctOrEmpty d.mkt.key).lamports = d.mkt.old.lamports := by
-  obtain ⟨c₀, after, run, holds⟩ := DepositArrives.coreRan d ok deployed
+  obtain ⟨c₀, after, run, same, holds⟩ := DepositArrives.coreRan d ok deployed
   have request : d.request = (DepositArrives.goalOf d.kind).op :: u64ToLeBytes (byteArrayReadU64 d.ix 1) := by
     unfold Audit.Deposit.request Audit.Deposit.kind
     split
     all_goals rfl
   rw [request] at run
-  obtain ⟨-, -, -, only, size, sized, -, -, -, still⟩ := DepositArrives.coreTakes d.kind run
-  obtain ⟨dexWas, dexNow⟩ := holds d.dex.key (.head _)
-  obtain ⟨marketWas, marketNow⟩ := holds d.mkt.key (.tail _ (.head _))
-  have now := dexNow (congrArg (·.data.size) still) (by
-    rw [← dexWas.2.2]
-    exact dexSmall)
-  have now' := marketNow size (by
+  obtain ⟨-, -, -, only, size, sized, -⟩ := DepositArrives.coreTakes d.kind run
+  have was := same d.mkt.key (.tail _ (.head _))
+  have now := holds d.mkt.key (.head _) size (by
     rw [sized]
     decide)
-  have same := shell d d.dex.key
-  rw [still] at now
-  rw [only] at now'
-  exact ⟨accounts_eq same.1 (now.1.trans dexWas.1.symm) (now.2.1.trans dexWas.2.1.symm) (now.2.2.trans dexWas.2.2.symm)
-    same.2, now'.1.trans marketWas.1.symm, now'.2.1.trans marketWas.2.1.symm⟩
+  rw [only] at now
+  exact ⟨now.1.trans was.1.symm, now.2.1.trans was.2.1.symm⟩
 
 end Percolator.Insurance.Proofs.ShareStory
 

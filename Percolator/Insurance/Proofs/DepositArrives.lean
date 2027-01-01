@@ -30,7 +30,7 @@ def goalOf : PoolKind → Goal
 theorem coreTakes (kind : PoolKind) {core dex market owner source mint vault token : Pubkey} {amount : UInt64}
     {c c' : Chain}
     (ran : CalleeRan core Percolator.Core.program ((goalOf kind).op :: u64ToLeBytes amount)
-      [(dex, true, false), (market, true, false), (owner, false, true), (source, true, false), (mint, false, false),
+      [(dex, false, false), (market, true, false), (owner, false, true), (source, true, false), (mint, false, false),
         (vault, true, false), (token, false, false)] c c') :
     Transferred c c' (Percolator.Rec.Dex.readBytes (c.acctOrEmpty dex).data).quoteMint source vault owner amount ∧
     mint = (Percolator.Rec.Dex.readBytes (c.acctOrEmpty dex).data).quoteMint ∧
@@ -44,7 +44,7 @@ theorem coreTakes (kind : PoolKind) {core dex market owner source mint vault tok
   obtain ⟨inner, linked, returns, signers, ix, post, policy, unlinked, data, -, bounds, run, rfl⟩ := ran
   obtain ⟨amountIs, long, byte⟩ := askedIs data
   let d : Percolator.Core.Audit.PayIn.Call (goalOf kind) :=
-    ⟨c, core, signers, ix, metasOf [(dex, true, false), (market, true, false), (owner, false, true),
+    ⟨c, core, signers, ix, metasOf [(dex, false, false), (market, true, false), (owner, false, true),
         (source, true, false), (mint, false, false), (vault, true, false), (token, false, false)],
       inner, linked, returns, (by decide : 7 ≤ 7), bounds, ⟨long, byte⟩, policy, unlinked⟩
   have entry : Percolator.Core.program ACC_MEM_LO d.start = .ok () post := run
@@ -101,13 +101,14 @@ theorem linkedRun (d : Audit.Deposit) (ok : d.ok) :
   exact ⟨d.start, post, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, d.policy, d.unlinked,
     (CheckedDispatch.exactly_ok (st := d.start) d.fits rfl run (by decide)).2, committed, calls.symm⟩
 
-/-- The accounts that Core may write to hold afterwards what one instruction of Core left there, and before it what they
-held before the deposit. -/
+/-- One instruction of Core ran on what the accounts held before the deposit. The accounts that it may write to (not the
+dex) hold afterwards what it left there. -/
 theorem coreRan (d : Audit.Deposit) (ok : d.ok) (deployed : d.CoreIsDeployed) :
     ∃ c₀ after, CalleeRan d.core.key Percolator.Core.program d.request d.asked c₀ after ∧
-      ∀ k ∈ [d.dex.key, d.mkt.key, d.src.key, d.vault.key], Same (d.c.acctOrEmpty k) (c₀.acctOrEmpty k) ∧
-        ((after.acctOrEmpty k).data.size = (c₀.acctOrEmpty k).data.size → (c₀.acctOrEmpty k).data.size ≤ 1024 →
-          Same (d.committed.acctOrEmpty k) (after.acctOrEmpty k)) := by
+      (∀ k ∈ [d.dex.key, d.mkt.key, d.src.key, d.vault.key], Same (d.c.acctOrEmpty k) (c₀.acctOrEmpty k)) ∧
+      ∀ k ∈ [d.mkt.key, d.src.key, d.vault.key],
+        (after.acctOrEmpty k).data.size = (c₀.acctOrEmpty k).data.size → (c₀.acctOrEmpty k).data.size ≤ 1024 →
+          Same (d.committed.acctOrEmpty k) (after.acctOrEmpty k) := by
   obtain ⟨may, _⟩ := did d ok
   obtain ⟨count, distinct, _, v, new, read, computed⟩ := ((allowed_iff d).mpr may).1
   obtain rfl : view d = v := ((reads_iff d v).mp read).2.2.2.2.2.2.2.2.2.2.2.2
@@ -118,9 +119,9 @@ theorem coreRan (d : Audit.Deposit) (ok : d.ok) (deployed : d.CoreIsDeployed) :
   dsimp only at all
   rw [data_eq] at all
   obtain ⟨c₁, c₀, after, wrote, same, run, holds⟩ := all.ran deployed
-  refine ⟨c₀, after, run, fun k member => ?_⟩
   have different (i j : Fin 10) (other : i ≠ j) : d.key i ≠ d.key j := d.apart_of_distinct count distinct other
-  have untouched : c₁.acctOrEmpty k = d.c.acctOrEmpty k := by
+  have untouched (k : Pubkey) (member : k ∈ [d.dex.key, d.mkt.key, d.src.key, d.vault.key]) :
+      c₁.acctOrEmpty k = d.c.acctOrEmpty k := by
     refine wrote.others _ fun written => ?_
     change k ∈ [d.key 0, d.key 1] at written
     simp only [List.mem_cons, List.not_mem_nil, or_false] at member written
@@ -128,29 +129,42 @@ theorem coreRan (d : Audit.Deposit) (ok : d.ok) (deployed : d.CoreIsDeployed) :
     all_goals
       rcases written with is | is
       all_goals exact different _ _ (by decide) is
+  have start (k : Pubkey) (member : k ∈ [d.dex.key, d.mkt.key, d.src.key, d.vault.key]) :
+      Same (c₀.acctOrEmpty k) (d.c.acctOrEmpty k) := by
+    have passed : ∃ w, (k, w, false) ∈ d.asked := by
+      simp only [List.mem_cons, List.not_mem_nil, or_false] at member
+      rcases member with rfl | rfl | rfl | rfl
+      · exact ⟨false, by simp [Audit.Deposit.asked]⟩
+      all_goals exact ⟨true, by simp [Audit.Deposit.asked]⟩
+    obtain ⟨_, listed⟩ := passed
+    have is := same_of (same _ listed)
+    rw [untouched k member] at is
+    exact is
+  refine ⟨c₀, after, run, fun k member =>
+    ⟨(start k member).1.symm, (start k member).2.1.symm, (start k member).2.2.symm⟩, fun k member unresized small => ?_⟩
+  have among : k ∈ [d.dex.key, d.mkt.key, d.src.key, d.vault.key] := .tail _ member
   have writable : (k, true, false) ∈ d.asked := by
     simp only [List.mem_cons, List.not_mem_nil, or_false] at member
-    rcases member with rfl | rfl | rfl | rfl
+    rcases member with rfl | rfl | rfl
     all_goals simp [Audit.Deposit.asked]
-  have start := same_of (same _ writable)
-  rw [untouched] at start
-  have size : (c₀.acctOrEmpty k).data.size = (d.c.acctOrEmpty k).data.size := congrArg ByteArray.size start.2.2
-  refine ⟨⟨start.1.symm, start.2.1.symm, start.2.2.symm⟩, fun unresized small => same_of (holds k false writable ?_ ?_)⟩
-  · rw [untouched, unresized, size]
-  · rw [untouched, ← size]
+  have size : (c₀.acctOrEmpty k).data.size = (d.c.acctOrEmpty k).data.size :=
+    congrArg ByteArray.size (start k among).2.2
+  refine same_of (holds k false writable ?_ ?_)
+  · rw [untouched k among, unresized, size]
+  · rw [untouched k among, ← size]
     exact Nat.le_trans small (by decide)
 
 /-- The market is still there afterwards, and still belongs to the same dex. -/
 theorem marketStays (d : Audit.Deposit) (ok : d.ok) (deployed : d.CoreIsDeployed) :
     MarketOf d.committed d.core.key d.dex.key d.mkt.key := by
-  obtain ⟨c₀, after, run, holds⟩ := coreRan d ok deployed
+  obtain ⟨c₀, after, run, same, holds⟩ := coreRan d ok deployed
   have request : d.request = (goalOf d.kind).op :: u64ToLeBytes (byteArrayReadU64 d.ix 1) := by
     unfold Audit.Deposit.request Audit.Deposit.kind
     split
     all_goals rfl
   rw [request] at run
   obtain ⟨-, -, -, -, size, sized, -, -, market, -⟩ := coreTakes d.kind run
-  have new := (holds d.mkt.key (.tail _ (.head _))).2 size (by
+  have new := holds d.mkt.key (.head _) size (by
     rw [sized]
     decide)
   refine ⟨?_, ?_, ?_, ?_⟩
@@ -169,7 +183,7 @@ theorem moneyArrives : Deposit.TheMoneyArrives := fun d ok deployed => by
   have mint : d.pool.before.quoteMint = d.mint.key := by
     obtain ⟨⟨_, _, _, _, _, _, ⟨_, _, _, mint, _⟩, _⟩, _⟩ := may
     exact mint
-  obtain ⟨c₀, after, run, holds⟩ := coreRan d ok deployed
+  obtain ⟨c₀, after, run, same, holds⟩ := coreRan d ok deployed
   have request : d.request = (goalOf d.kind).op :: u64ToLeBytes (byteArrayReadU64 d.ix 1) := by
     unfold Audit.Deposit.request Audit.Deposit.kind
     split
@@ -177,10 +191,11 @@ theorem moneyArrives : Deposit.TheMoneyArrives := fun d ok deployed => by
   rw [request] at run
   obtain ⟨paid, mintIs, vaultKey, only, size, sized, room, got, -⟩ := coreTakes d.kind run
   rw [← mintIs, ← mint] at paid
-  have dexIs := holds d.dex.key (.head _)
-  have mktIs := holds d.mkt.key (.tail _ (.head _))
-  have srcIs := holds d.src.key (.tail _ (.tail _ (.head _)))
-  have vaultIs := holds d.vault.key (.tail _ (.tail _ (.tail _ (.head _))))
+  have dexIs := same d.dex.key (.head _)
+  have mktIs := And.intro (same d.mkt.key (.tail _ (.head _))) (holds d.mkt.key (.head _))
+  have srcIs := And.intro (same d.src.key (.tail _ (.tail _ (.head _)))) (holds d.src.key (.tail _ (.head _)))
+  have vaultIs := And.intro (same d.vault.key (.tail _ (.tail _ (.tail _ (.head _)))))
+    (holds d.vault.key (.tail _ (.tail _ (.head _))))
   have long : (c₀.acctOrEmpty d.mkt.key).data.size ≤ 1024 := by
     rw [sized]
     decide
@@ -216,7 +231,7 @@ theorem moneyArrives : Deposit.TheMoneyArrives := fun d ok deployed => by
     rw [UInt64.toNat_add, amount, Nat.mod_eq_of_lt fits]
   refine ⟨?_, moved, ?_⟩
   · change d.vault.key = (Percolator.Rec.Dex.readBytes (d.c.acctOrEmpty d.dex.key).data).vaultPda
-    rw [vaultKey, dexIs.1.2.2]
+    rw [vaultKey, dexIs.2.2]
   rw [now, cash, show d.mkt.before = marketAt d.c d.mkt.key from rfl]
   revert took room
   generalize d.kind = kind

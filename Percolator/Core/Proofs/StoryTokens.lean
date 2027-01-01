@@ -129,7 +129,7 @@ theorem amount_reads (op : UInt8) (n : UInt64) : byteArrayReadU64 (amountData op
     | 0, _ | 1, _ | 2, _ | 3, _ | 4, _ | 5, _ | 6, _ | 7, _ => rfl
 
 def payMetas (goal who from_ : Pubkey) : List TxAccMeta :=
-  [⟨dex, true⟩, ⟨goal, true⟩, ⟨who, false⟩, ⟨from_, true⟩, ⟨mint, false⟩, ⟨vault, true⟩, ⟨splTokenProgId, false⟩]
+  [⟨dex, false⟩, ⟨goal, true⟩, ⟨who, false⟩, ⟨from_, true⟩, ⟨mint, false⟩, ⟨vault, true⟩, ⟨splTokenProgId, false⟩]
 
 /-- `who` pays `n` tokens from `from_` into `goal`. -/
 def payCall (small : Small w) (kind : Goal) (goal who from_ : Pubkey) (n : UInt64)

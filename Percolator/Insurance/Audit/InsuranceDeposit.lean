@@ -60,7 +60,7 @@ def WellFormed : Prop :=
   (IsRecord d.pool.old d.pid Pool.size Pool.marker ∧ d.pool.before.dex = d.dex.key ∧
     d.pool.before.market = d.mkt.key ∧ d.pool.before.quoteMint = d.mint.key ∧
     d.pool.before.percolatorProg = d.core.key ∧ d.core.key ≠ d.pid) ∧
-  (d.pool.writable ∧ d.receipt.writable ∧ d.dex.writable ∧ d.mkt.writable ∧ d.src.writable ∧ d.vault.writable) ∧
+  (d.pool.writable ∧ d.receipt.writable ∧ d.mkt.writable ∧ d.src.writable ∧ d.vault.writable) ∧
   d.token.key = poolTokenProg
 
 /-- The pool's market is there and active: not closed, and not replaced by a new one at the same address. For an
@@ -78,7 +78,7 @@ def Allowed : Prop :=
 
 /-- What Core is asked: the accounts (writable, signer) and the data. Only the owner signs. -/
 def asked : List (Pubkey × Bool × Bool) :=
-  [(d.dex.key, true, false), (d.mkt.key, true, false), (d.owner.key, false, true), (d.src.key, true, false),
+  [(d.dex.key, false, false), (d.mkt.key, true, false), (d.owner.key, false, true), (d.src.key, true, false),
    (d.mint.key, false, false), (d.vault.key, true, false), (d.token.key, false, false)]
 def request : List UInt8 :=
   (if d.pool.before.poolKind = 0 then 8 else 24) :: u64ToLeBytes (byteArrayReadU64 d.ix 1)

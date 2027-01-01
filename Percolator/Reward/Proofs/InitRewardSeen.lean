@@ -120,8 +120,6 @@ theorem ran (d : Call) (ok : d.ok) : ∃ a, Ran d a := by
 structure Checked (x : Query.Inputs (Fin 10)) (a : SetupRead) : Prop where
   usesDex : x.key Setup.dex = byteArrayReadPubkey (x.acct Setup.market).data Percolator.Rec.Market.dexOff.toNat
   quote : x.key Setup.quoteMint = byteArrayReadPubkey (x.acct Setup.dex).data Percolator.Rec.Dex.quoteMintOff.toNat
-  recipient : x.key Setup.authority =
-    byteArrayReadPubkey (x.acct Setup.market).data Percolator.Rec.Market.rewardRecipientOff.toNat
   vault : (Query.requireLamports Setup.quoteVault RErr.vaultMismatch : Query (Fin 10) 33 Unit).eval x = .ok () ∧
     byteArrayReadPubkey (x.acct Setup.quoteVault).data 0 = x.key Setup.quoteMint ∧
     byteArrayReadPubkey (x.acct Setup.quoteVault).data 32 = x.key Setup.authority ∧
@@ -166,8 +164,8 @@ theorem has_lamports {x : Query.Inputs (Fin 10)} {i : Fin 10} {err : UInt64}
 theorem checked {x : Query.Inputs (Fin 10)} {a : SetupRead} (hRead : setupRead.eval x = .ok a) : Checked x a := by
   dsl_unpack setupRead at hRead
   dsl_unpack emptyVault at hRead
-  obtain ⟨usesDex, quote, recipient, vault, escrow, quoteLive, targetLive, noFreeze, rfl⟩ := hRead
-  exact ⟨usesDex.symm ▸ rfl, quote.symm ▸ rfl, recipient.symm ▸ rfl, vault, escrow, quoteLive, targetLive, noFreeze,
+  obtain ⟨usesDex, quote, vault, escrow, quoteLive, targetLive, noFreeze, rfl⟩ := hRead
+  exact ⟨usesDex.symm ▸ rfl, quote.symm ▸ rfl, vault, escrow, quoteLive, targetLive, noFreeze,
     rfl⟩
 
 /-! ### The accounts of an attempt -/

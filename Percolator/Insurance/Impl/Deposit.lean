@@ -104,14 +104,14 @@ open Deposit in
   .unsigned (.field pool Pool.percolatorProgOff) core 544 72
     (fun a _ _ => .u8 a.op <| .u64 a.amount .nil)
     (fun _ _ _ =>
-      .cons dex true false <| .cons mkt true false <| .cons owner false true <|
+      .cons dex false false <| .cons mkt true false <| .cons owner false true <|
       .cons src true false <| .cons mint false false <| .cons vault true false <|
       .cons token false false .nil)
     IErr.progMismatch
 
 open Deposit in
 /-- Op 1 (`Deposit`): deposit `amount` quote tokens for at least `minShares` pool shares.
-    Accounts: `pool (W), receipt (W), owner (S), dex (W), mkt (W), src (W), mint, vault (W), token, core`.
+    Accounts: `pool (W), receipt (W), owner (S), dex, mkt (W), src (W), mint, vault (W), token, core`.
     Ix data: `[1, amount:u64, minShares:u64]`. An unused receipt also signs. More than ten accounts are refused. -/
 @[inline] def deposit (_ : UInt64) : Handler 2 (Fin Deposit.count) 17 DepositRead DepositPlan where
   targets := fun i => if i = 0 then pool else receipt
@@ -119,7 +119,6 @@ open Deposit in
     (pool, Pool.account { writable := true }),
     (receipt, { writable := true, owner := .program, minSize := Receipt.size }),
     (owner, { signer := true }),
-    (dex, { writable := true }),
     (mkt, { writable := true, owner := .account core, minSize := Percolator.Rec.Market.size,
             tag := some (0, Percolator.Rec.Market.marker), errTag := PErr.invalidMagic }),
     (src, { writable := true }),

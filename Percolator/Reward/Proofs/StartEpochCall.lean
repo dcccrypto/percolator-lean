@@ -17,6 +17,7 @@ variable (d : Call)
 def cfgData (c : Chain) : ByteArray := (c.acctOrEmpty d.config.key).data
 def epochData (c : Chain) : ByteArray := (c.acctOrEmpty d.epoch.key).data
 def marketData : ByteArray := (d.c.acctOrEmpty d.market.key).data
+def vaultData : ByteArray := (d.c.acctOrEmpty d.quoteVault.key).data
 
 /-- The data of a passed account is small enough for its length to fit a word. -/
 theorem small (i : Fin Percolator.Reward.Handlers.Start.count) :

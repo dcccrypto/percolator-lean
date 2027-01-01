@@ -1,0 +1,147 @@
+# The reward and insurance programs of this branch: certified builds, then the suite on them. `before` runs the rows of
+# reward_rows_tests.rs on the files that devnet has now.
+name: reward
+on:
+  pull_request:
+    branches: ['rw/closed-dex']
+    types: [opened, synchronize, reopened]
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: reward-${{ github.head_ref }}
+  cancel-in-progress: true
+defaults:
+  run: { shell: bash } # named, it runs with pipefail: a check whose output goes through a pipe fails its step all the same
+env:
+  LEAN_NUM_THREADS: 3
+  # the eleven files of the pin, then Core and InsuranceModule of closed-dex on 0a696c46
+  PIN_RUN: "51619253736"
+  LIVE_RUN: "52944195612"
+  # the test Core of this branch, from the build of 733c2d2b
+  TEST_CORE_RUN: "53018918598"
+  LIVE_REWARD: 93d033e7fd219c386f15534156644795fe4ffd83cf1fd1fdee65f585dfcc866c
+  LIVE_INSURANCE: 16eca38d2aa3af631403843891e19db3b5f96661ac42001b67f7ced58bd59898
+jobs:
+  build:
+    if: startsWith(github.head_ref, 'rw/reward')
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: "${{ github.event.pull_request.head.sha }}" }
+      - run: sudo fallocate -l 16G /mnt/sw && sudo chmod 600 /mnt/sw && sudo mkswap /mnt/sw && sudo swapon /mnt/sw
+      - run: curl -sSfL --retry 8 --retry-all-errors -o /tmp/e.sh https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh && sh /tmp/e.sh -y --default-toolchain none && echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - uses: actions/cache/restore@v4
+        with: { path: .lake, key: rewardb-none, restore-keys: "rewardb-\ncore457-\nclosedp-" }
+      - run: set -o pipefail; lake build Percolator.Reward.Impl.Module Percolator.InsuranceModule Percolator.TestCore lean-svm:lean-svm 2>&1 | grep -v 'Replayed\|Built' | tail -60
+      - uses: actions/cache/save@v4
+        with: { path: .lake, key: "rewardb-${{ github.run_id }}" }
+      - name: Certify
+        run: |
+          mkdir -p out; S=.lake/packages/lean-svm/.lake/build; export LEAN_PATH="$S/lib/lean:.lake/build/lib/lean"
+          "$S/bin/lean-svm" build Percolator.TestCore Percolator.TestCore.entry -o out/test_core.so 2>&1 | tail -5
+          "$S/bin/lean-svm" build Percolator.Reward.Impl.Module Percolator.Reward.Handlers.entrypoint -o out/reward_module.so --certify > /tmp/r.log 2>&1 & r=$!
+          "$S/bin/lean-svm" build Percolator.InsuranceModule Percolator.InsuranceModule.entrypoint -o out/insurance_module.so --certify > /tmp/i.log 2>&1 & i=$!
+          x=0; wait $r || x=1; wait $i || x=1; tail -n 25 /tmp/r.log; tail -n 25 /tmp/i.log
+          cd out; ls -l; sha256sum *.so; test -s test_core.so; [ $x = 0 ]
+      - uses: actions/upload-artifact@v4
+        with: { name: reward-elf, path: out }
+  before:
+    if: startsWith(github.head_ref, 'rw/reward')
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: rw/reward-rows-before }
+      - uses: actions/checkout@v4
+        with: { ref: "${{ github.event.pull_request.head.sha }}", path: head }
+      - name: The same rows
+        run: for f in reward_rows_tests insurance_tests; do cmp svm-runner/src/$f.rs head/svm-runner/src/$f.rs; done; git rev-parse HEAD
+      - uses: actions/cache@v4
+        with: { path: "~/.cargo/registry\nsvm-runner/target", key: "svmr-${{ hashFiles('svm-runner/Cargo.lock') }}" }
+      - name: The files that devnet has, and the test Core
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          for a in "$PIN_RUN core-elfs" "$LIVE_RUN closed-dex-elf"; do set -- $a; gh run download "$1" -n "$2" -R "$GITHUB_REPOSITORY" -D "/tmp/$2"; mkdir -p build; cp "/tmp/$2"/*.so build/; done
+          gh run download "$TEST_CORE_RUN" -n reward-elf -R "$GITHUB_REPOSITORY" -D /tmp/new && cp /tmp/new/test_core.so build/
+          echo "$LIVE_REWARD  build/reward_module.so" | sha256sum -c; echo "$LIVE_INSURANCE  build/insurance_module.so" | sha256sum -c
+      - name: Rows
+        working-directory: svm-runner
+        run: |
+          cargo test --release --no-fail-fast --locked -- row_ core_reward_tests --nocapture --test-threads 1 2>&1 | tee /tmp/t.log | tail -80 && { echo "nothing fails on the files that devnet has"; exit 1; }
+          grep -E '^test |^(owed|claim|open|asked|deposit|the next)' /tmp/t.log
+          [ "$(grep -c '^    reward_rows_tests::row_\|^    insurance_tests::row_' /tmp/t.log)" -ge 5 ]
+  suite:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: "${{ github.event.pull_request.head.sha }}" }
+      - uses: actions/cache@v4
+        with: { path: "~/.cargo/registry\nsvm-runner/target", key: "svmr-${{ hashFiles('svm-runner/Cargo.lock') }}" }
+      - env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          for a in "$PIN_RUN core-elfs" "$LIVE_RUN closed-dex-elf"; do set -- $a; gh run download "$1" -n "$2" -R "$GITHUB_REPOSITORY" -D "/tmp/$2"; mkdir -p build; cp "/tmp/$2"/*.so build/; done
+          gh run download "$GITHUB_RUN_ID" -n reward-elf -R "$GITHUB_REPOSITORY" -D /tmp/new && cp /tmp/new/*.so build/ && sha256sum build/*.so
+      - name: Suite
+        working-directory: svm-runner
+        run: set -o pipefail; r=0; cargo test --release --no-fail-fast --locked -- --test-threads 4 --nocapture 2>&1 | tee /tmp/t.log | tail -60 || r=$?; grep -E '^test |^(ok|FAIL) |^(owed|claim|open|asked|deposit|the next)' /tmp/t.log; grep -E '^test .*FAILED|^    .*::' /tmp/t.log || true; exit $r
+  mutants:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: "${{ github.event.pull_request.head.sha }}" }
+      - run: curl -sSfL --retry 8 --retry-all-errors -o /tmp/e.sh https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh && sh /tmp/e.sh -y --default-toolchain none && echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - uses: actions/cache/restore@v4
+        with: { path: .lake, key: "rewardb-${{ github.run_id }}", restore-keys: "rewardb-" }
+      - uses: actions/cache/restore@v4
+        with: { path: "~/.cargo/registry\nsvm-runner/target", key: "svmr-${{ hashFiles('svm-runner/Cargo.lock') }}" }
+      - env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          for a in "$PIN_RUN core-elfs" "$LIVE_RUN closed-dex-elf"; do set -- $a; gh run download "$1" -n "$2" -R "$GITHUB_REPOSITORY" -D "/tmp/$2"; mkdir -p build; cp "/tmp/$2"/*.so build/; done
+          gh run download "$GITHUB_RUN_ID" -n reward-elf -R "$GITHUB_REPOSITORY" -D /tmp/new && cp /tmp/new/*.so build/
+          sha256sum build/reward_module.so build/insurance_module.so svm-runner/src/{core_reward,reward_rows,insurance}_tests.rs scripts/reward_mutants.py | tee /tmp/mutants.log
+      - run: set -o pipefail; python3 -I scripts/reward_mutants.py all 2>&1 | tee -a /tmp/mutants.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: mutants-log, path: /tmp/mutants.log }
+  proofs:
+    if: startsWith(github.head_ref, 'rw/reward')
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    env: { LEAN_NUM_THREADS: 2 }
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: "${{ github.event.pull_request.head.sha }}" }
+      - run: python3 -I scripts/check_orphans.py && python3 -I scripts/ops_table.py
+      - run: sudo fallocate -l 20G /mnt/sw && sudo chmod 600 /mnt/sw && sudo mkswap /mnt/sw && sudo swapon /mnt/sw
+      - run: curl -sSfL --retry 8 --retry-all-errors -o /tmp/e.sh https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh && sh /tmp/e.sh -y --default-toolchain none && echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - uses: actions/cache/restore@v4
+        with: { path: .lake, key: rewardp-none, restore-keys: "rewardp-\nclosedp-" }
+      - name: The reward first
+        run: set -o pipefail; timeout 320m lake build $(git ls-files 'Percolator/Reward/*.lean' | sed 's#/#.#g; s#\.lean$##') 2>&1 | tee /tmp/reward.log | grep -v "^. \[.*Built\|Replayed" | tail -60
+      - name: Then the insurance
+        if: ${{ !cancelled() }}
+        run: set -o pipefail; timeout 320m lake build $(git ls-files 'Percolator/Insurance/*.lean' | sed 's#/#.#g; s#\.lean$##') 2>&1 | tee /tmp/insurance.log | grep -v "^. \[.*Built\|Replayed" | tail -60
+      - name: Every module
+        if: ${{ !cancelled() }}
+        run: set -o pipefail; timeout 320m lake build Percolator 2>&1 | tee /tmp/build.log | grep -v "^. \[.*Built\|Replayed" | tail -40
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: proofs-log, path: "/tmp/reward.log\n/tmp/insurance.log\n/tmp/build.log" }
+      - uses: actions/cache/save@v4
+        if: always()
+        with: { path: .lake, key: "rewardp-${{ github.run_id }}-${{ github.run_attempt }}" }
+      - name: No sorry, standard axioms only
+        run: lake env lean scripts/AxiomAudit.lean | tail -20
+      - name: The same check refuses an axiom that is planted
+        run: |
+          printf 'import Percolator\naxiom Percolator.planted : False\n' > Percolator/Planted.lean
+          lake env lean -o .lake/build/lib/lean/Percolator/Planted.olean Percolator/Planted.lean
+          sed 's/^import Percolator$/import Percolator\nimport Percolator.Planted/' scripts/AxiomAudit.lean > /tmp/Planted.lean
+          r=0; lake env lean /tmp/Planted.lean | tail -20 | tee /tmp/planted.log || r=$?; rm Percolator/Planted.lean .lake/build/lib/lean/Percolator/Planted.olean
+          echo "exit $r"; [ $r != 0 ] && grep -q 'rests on Percolator.planted' /tmp/planted.log

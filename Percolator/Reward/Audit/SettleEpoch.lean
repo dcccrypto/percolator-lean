@@ -10,12 +10,12 @@ import LeanSVM.Verify.DslPdaQueryCore
 
 Op 3 `SettleEpoch`: once an epoch is over, anyone can settle it. The bidders together get `Q * B / (B + V)` of the pot
 `Q` for their `B` tokens, where `V` is the epoch's reserve bid, and SPL Token burns the `B` tokens. The rest of the pot
-rolls over.
+stays in the quote vault, owed to nobody, and so is part of the next pot.
 
 Accounts, exactly these: config, epoch, reward authority, escrow, target mint, token program. Data: `[3]`.
 
 Nobody has to sign: anybody may settle an epoch that is over, so nobody can hold it back. An epoch without bids always
-settles, whatever its reserve bid: nobody is owed anything and the whole pot rolls over.
+settles, whatever its reserve bid: nobody is owed anything and the whole pot is free for the next epoch.
 
 Bids are taken up to slot `endSlot - 1`, and settling starts at slot `endSlot`: no slot allows both. The chain's clock
 never goes back, so nobody can bid into a settled epoch.
@@ -25,13 +25,14 @@ and a bid `b` with `Q * b < B + V` gets 0 when it is claimed.
 
 Settling needs the escrow to hold the `B` tokens. That the escrow always holds at least the bids of the open epoch is a
 sentence over all instructions of this program, not one about `SettleEpoch`; without it the epoch could never be settled
-and its pot would be stuck. Rounding of the claims leaves dust in `pendingClaims` and in the quote vault for good, so
-the vault holds at least what `cfg` records as open, not exactly that.
+and its pot would be stuck.
 
-Three sums must fit in 64 bits (`Allowed.room`). The bids and the reserve bid do: `SubmitBid` refuses a bid with which
-they would not. That the rollover plus the unpaid pot, and what is owed plus the bidders' share, also fit is no matter
-of one call: both are quote that the vault holds, on a chain that the money sentences of `Audit/History.lean` cover
-(`NeverStuck`).
+`pendingClaims` is what the bidders of settled epochs are owed and have not claimed: a settlement adds what it gives
+them, each claim subtracts what it pays. Rounding of the claims leaves dust in it for good.
+
+Two sums must fit in 64 bits (`Allowed.room`). The bids and the reserve bid do: `SubmitBid` refuses a bid with which
+they would not. That what is owed plus the bidders' share also fits is no matter of one call: both are quote that the
+vault holds, on a chain that the money sentences of `Audit/History.lean` cover (`NeverStuck`).
 
 There is one predicate `Allowed`: every successful call meets it (1), and a call that meets it succeeds if the
 instruction grants what the burn needs and the token accounts are ready (2). Then what the call does. When nothing was
@@ -84,9 +85,8 @@ structure Call.Allowed (d : Call) : Prop where
   mintLive : d.epoch.before.totalBids ≠ 0 → d.mint.old.lamports ≠ 0
   authority : LeanSVM.Verify.DslPdaQuery.pdaMatchesBytes [⟨⟨u32ToLeBytes TAG_REW_AUTH⟩⟩,
     ⟨⟨pubkeyToBytes d.config.key⟩⟩, ⟨⟨[d.config.before.pdaBump]⟩⟩] d.pid d.authority.key = true
-  /-- The bids and the reserve bid, the rollover and what is owed all stay within 64 bits. -/
+  /-- The bids with the reserve bid, and what is owed, stay within 64 bits. -/
   room : d.epoch.before.totalBids.toNat + d.epoch.before.virtBids.toNat < 2 ^ 64 ∧
-    d.config.before.rollover.toNat + (d.epoch.before.pot.toNat - d.paid) < 2 ^ 64 ∧
     d.config.before.pendingClaims.toNat + d.paid < 2 ^ 64
 
 /-- What a burn needs of the instruction: the mint is writable, and neither it nor the escrow is a program. -/
@@ -105,11 +105,11 @@ def Works : Prop := ∀ d : Call, d.Allowed → d.Grants → d.TokensReady → d
 
 /-! ### What it does -/
 
-/-- 3. The bidders are owed their part of the pot, and the rest rolls over. Nothing is created or lost. -/
+/-- 3. The bidders are owed their part of the pot, and no more than the pot. -/
 def PotIsShared : Prop := ∀ d : Call, d.ok →
   d.epoch.after.quotePaid.toNat = d.paid ∧
   d.config.after.pendingClaims.toNat = d.config.before.pendingClaims.toNat + d.paid ∧
-  d.config.after.rollover.toNat + d.paid = d.config.before.rollover.toNat + d.epoch.before.pot.toNat
+  d.paid ≤ d.epoch.before.pot.toNat
 
 /-- 4. If tokens were bid, the program makes exactly one call: SPL Token's `Burn` of all of them from the escrow,
     signed by the reward authority. Otherwise it makes no call. -/
@@ -137,11 +137,11 @@ def SetsTheNextRate : Prop := ∀ d : Call, d.ok →
     d.config.before.minRate.toNat ≤ d.newRate ∧ d.newRate ≤ MAX_RATE_E6.toNat ∧
       d.newRate ≤ 2 * d.config.before.rate.toNat)
 
-/-- 8. Of the config only the rate, the open pot, the rollover and what is owed change. No account changes other than
-    the config, the epoch and, when tokens were bid, the escrow and the mint. -/
+/-- 8. Of the config only the rate, the open pot and what is owed change. No account changes other than the config, the
+    epoch and, when tokens were bid, the escrow and the mint. -/
 def NothingElseChanges : Prop := ∀ d : Call, d.ok →
   d.config.after = { d.config.before with
-    rate := d.config.after.rate, activeQuote := 0, rollover := d.config.after.rollover,
+    rate := d.config.after.rate, activeQuote := 0,
     pendingClaims := d.config.after.pendingClaims } ∧
   d.config.OnlyDataChanges ∧ IsRecord d.config.new d.pid Rec.Reward.size Rec.Reward.marker ∧
   d.OnlyChanges ([d.config.key, d.epoch.key] ++

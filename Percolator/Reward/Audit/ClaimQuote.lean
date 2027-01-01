@@ -25,8 +25,7 @@ changes nothing: the runtime ensures it.
 Token-2022 is refused (`TokenProgramAllowed`).
 
 Two things that a claim relies on are sentences over all instructions of this program, not about `ClaimQuote`: per
-epoch, the open receipts' bids add up to at most `B`; and the quote vault holds at least the rollover, the open pot and
-`pendingClaims`. `Allowed` and `TokensReady` below ask for both for the one claim at hand; `History.lean` says that
+epoch, the open receipts' bids add up to at most `B`; and the quote vault holds at least the open pot and `pendingClaims`. `Allowed` and `TokensReady` below ask for both for the one claim at hand; `History.lean` says that
 they hold (`BidsCounted`, `SharesCovered`, `VaultCoversDebts`).
 -/
 set_option autoImplicit false

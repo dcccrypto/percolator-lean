@@ -38,7 +38,7 @@ byte is refused. For each row read the promises, then the code.
 | 2 create a market | [CreateMarket](Percolator/Core/Audit/CreateMarket.lean) 165 | [CreateMarket](Percolator/Core/Impl/CreateMarket.lean) 110 |
 | 4 give a market its price | [Cranks](Percolator/Core/Audit/Cranks.lean) 160 | [NewPrice](Percolator/Core/Impl/NewPrice.lean) 123 |
 | 5 open a portfolio | [Cranks](Percolator/Core/Audit/Cranks.lean) 160 | [NewPortfolio](Percolator/Core/Impl/NewPortfolio.lean) 57 |
-| 6, 8, 24 pay in: collateral, insurance, buffer | [PayIn](Percolator/Core/Audit/PayIn.lean) 145 | [Deposit](Percolator/Core/Impl/Deposit.lean) 99 |
+| 6, 8, 24 pay in: collateral, insurance, buffer | [PayIn](Percolator/Core/Audit/PayIn.lean) 158 | [Deposit](Percolator/Core/Impl/Deposit.lean) 109 |
 | 7 withdraw collateral | [WithdrawCollateral](Percolator/Core/Audit/WithdrawCollateral.lean) 149 | [WithdrawCollateral](Percolator/Core/Impl/WithdrawCollateral.lean) 70 |
 | 9, 25 take out insurance or buffer | [PotPayout](Percolator/Core/Audit/PotPayout.lean) 128 | [PotPayout](Percolator/Core/Impl/PotPayout.lean) 91 |
 | 10, 12 refresh a portfolio, close broke positions | [Portfolio](Percolator/Core/Audit/Portfolio.lean) 287 | [PortfolioWalk](Percolator/Core/Impl/PortfolioWalk.lean) 181, [PortfolioProgram](Percolator/Core/Impl/PortfolioProgram.lean) 12 |
@@ -58,7 +58,7 @@ Shared code: [HandOn](Percolator/Core/Impl/HandOn.lean) 39, [Keys](Percolator/Co
 
 Shared words of the promises: [Accounts](Percolator/Core/Audit/Accounts.lean) 108, [ExactCounts](Percolator/Core/Audit/ExactCounts.lean) 31, [Payment](Percolator/Core/Audit/Payment.lean) 48, [Plain](Percolator/Core/Audit/Plain.lean) 51, [Positions](Percolator/Core/Audit/Positions.lean) 142, [TakeoverWords](Percolator/Core/Audit/TakeoverWords.lean) 67, [Trade](Percolator/Core/Audit/Trade.lean) 258, [TradeWords](Percolator/Core/Audit/TradeWords.lean) 173.
 
-**In all: promises 3,603 lines, code 4,151 lines, each file counted once.**
+**In all: promises 3,616 lines, code 4,161 lines, each file counted once.**
 <!-- end guide -->
 
 ## 4. What is assumed about Solana
@@ -73,11 +73,12 @@ Shared words of the promises: [Accounts](Percolator/Core/Audit/Accounts.lean) 10
 * Only the program can sign for an address that it derives: nobody has a private key for it, and no other program
   passes it on as a signer ([`OnlyItSigns`](Percolator/OnlyItSigns.lean), used by the pages of Core and Governance;
   the pages of the other programs say what they ask).
-* No two rewards on the chain have the same authority address (that would be a SHA-256 collision). The promises about
-  the money of one reward ([History](Percolator/Reward/Audit/History.lean), `OwnAuthority`) assume it.
+* No two rewards on the chain have the same authority address, and no reward's authority address is another one's claim
+  address (either would be a SHA-256 collision). The promises about the money of one reward
+  ([History](Percolator/Reward/Audit/History.lean), `OwnAuthority`) assume it.
 * A call into Percolator Core that would succeed does succeed (`CoreAnswers`). The sentences that a call works with the
   real Core assume this: a pool's withdrawal ([InsuranceWithdraw](Percolator/Insurance/Audit/InsuranceWithdraw.lean)),
-  the reward's `StartEpoch` ([ClaimArrives](Percolator/Reward/Audit/ClaimArrives.lean)) and the cranks of both oracles
+  the reward's `Collect` ([ClaimArrives](Percolator/Reward/Audit/ClaimArrives.lean)) and the cranks of both oracles
   ([adapter](Percolator/Oracles/Audit/AdapterCrankProgram.lean), [EWMA](Percolator/Oracles/Audit/EwmaCrankProgram.lean)).
 * Only the owner of an account changes its data or takes lamports from it. So the promises of each program over a
   history assume that every other program leaves its accounts alone, also the other programs here: that Insurance,

@@ -4,7 +4,8 @@ import Percolator.Reward.Impl.Layout
 /-!
 # Percolator.Reward.Records
 
-The records of the Reward program. `reserved` names bytes with no meaning that share a stored word with a narrow field.
+The records of the Reward program. `reserved` names bytes with no meaning that share a stored word with a narrow field;
+`unused` is always 0.
 -/
 set_option autoImplicit false
 
@@ -32,7 +33,7 @@ svm_struct Reward marker "REWM" error Percolator.PErr.invalidMagic where
   | rate              : u64    @ 312
   | activeEpochId     : u64    @ 320
   | activeQuote       : u64    @ 328
-  | rollover          : u64    @ 336
+  | unused            : u64    @ 336
   | pendingClaims     : u64    @ 344
   | marketId          : u64    @ 352
   | minRate           : u64    @ 360

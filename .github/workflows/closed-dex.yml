@@ -1,4 +1,4 @@
-# The changed programs, Core and InsuranceModule: certified builds, then the whole suite on them. The nine others are the certified files of the pin.
+# The changed programs, Core, InsuranceModule and the reward: certified builds, then the whole suite on them, with the suite's second Core (Percolator/TestCore.lean). The eight others are the certified files of the pin.
 name: closed-dex
 on:
   push:
@@ -24,13 +24,15 @@ jobs:
       - run: curl -sSfL --retry 8 --retry-all-errors -o /tmp/e.sh https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh && sh /tmp/e.sh -y --default-toolchain none && echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
       - uses: actions/cache@v4
         with: { path: .lake, key: "core457-${{ github.sha }}", restore-keys: core457- }
-      - run: set -o pipefail; lake build Percolator.Core.Program Percolator.InsuranceModule lean-svm:lean-svm 2>&1 | tail -20
+      - run: set -o pipefail; lake build Percolator.Core.Program Percolator.InsuranceModule Percolator.Reward.Impl.Module Percolator.TestCore lean-svm:lean-svm 2>&1 | tail -20
       - name: Certify
         run: |
           mkdir -p build; S=.lake/packages/lean-svm/.lake/build
           LEAN_PATH="$S/lib/lean:.lake/build/lib/lean" "$S/bin/lean-svm" build Percolator.Core.Program Percolator.Core.program -o build/percolator.so --certify 2>&1 | tail -20
           LEAN_PATH="$S/lib/lean:.lake/build/lib/lean" "$S/bin/lean-svm" build Percolator.InsuranceModule Percolator.InsuranceModule.entrypoint -o build/insurance_module.so --certify 2>&1 | tail -20
-          cd build; test -s percolator.so; test -s insurance_module.so; ls -l *.so; sha256sum percolator.so insurance_module.so | tee NEW.sha256; mkdir /tmp/new; cp percolator.so insurance_module.so /tmp/new/
+          LEAN_PATH="$S/lib/lean:.lake/build/lib/lean" "$S/bin/lean-svm" build Percolator.Reward.Impl.Module Percolator.Reward.Handlers.entrypoint -o build/reward_module.so --certify 2>&1 | tail -20
+          LEAN_PATH="$S/lib/lean:.lake/build/lib/lean" "$S/bin/lean-svm" build Percolator.TestCore Percolator.TestCore.entry -o build/test_core.so 2>&1 | tail -5
+          cd build; test -s percolator.so; test -s insurance_module.so; test -s reward_module.so; test -s test_core.so; ls -l *.so; sha256sum *.so | tee NEW.sha256; mkdir /tmp/new; cp *.so /tmp/new/
       - uses: actions/upload-artifact@v4
         with: { name: closed-dex-elf, path: build }
       - name: The other programs of the pin

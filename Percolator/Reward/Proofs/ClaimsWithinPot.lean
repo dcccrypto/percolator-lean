@@ -251,26 +251,16 @@ private theorem settled_init (d : InitReward.Call) (ok : d.ok)
   simp_all only [and_self]
 
 private theorem settled_start (d : StartEpoch.Call) (ok : d.ok)
-    (inv : Percolator.Reward.Proofs.History.Inv d.pid d.c)
     (books : Percolator.Reward.Proofs.History.Books d.pid d.c) {e : Pubkey}
     (isE : Percolator.Reward.Proofs.History.IsEpoch d.c d.pid e) :
     Percolator.Reward.Proofs.History.IsEpoch d.committed d.pid e ∧ epochAt d.committed e = epochAt d.c e ∧
     (∀ r, Percolator.Reward.Proofs.History.IsBid d.committed d.pid r → (bidAt d.committed r).epochAcc = e →
       Percolator.Reward.Proofs.History.IsBid d.c d.pid r ∧ bidAt d.committed r = bidAt d.c r) := by
-  have out :
-    Percolator.Reward.Proofs.History.Outside d.pid d.c d.committed [d.config.key, d.epoch.key] :=
-    by
-    have h_use :
-      ∀ {x_0 : List Pubkey},
-        (∀ (k : Pubkey),
-            ¬k ∈ x_0 →
-              (d.c.acctOrEmpty k).owner = d.pid → Proofs.History.Only d.c (Attempt.committed d) k) →
-          Proofs.History.Outside d.pid d.c (Attempt.committed d) x_0 :=
-      Percolator.Reward.Proofs.History.outside books
-        (Percolator.Reward.Proofs.History.start_blank d ok inv)
-    have h_use_1 := Percolator.Reward.Proofs.History.start_rest d ok inv
-    simp_all only [ne_eq, List.mem_cons, List.not_mem_nil, or_false, not_or, not_false_eq_true,
-      implies_true]
+  have out : Percolator.Reward.Proofs.History.Outside d.pid d.c d.committed [d.config.key, d.epoch.key] :=
+    Percolator.Reward.Proofs.History.outside books (Percolator.Reward.Proofs.History.start_blank d ok)
+      fun k free _ => by
+        simp only [List.mem_cons, List.not_mem_nil, or_false, not_or] at free
+        exact Percolator.Reward.Proofs.History.start_rest d ok k free.1 free.2
   have hcfg_old : d.config.old = d.c.acctOrEmpty d.config.key := by rfl
   have hepo_old : d.epoch.old = d.c.acctOrEmpty d.epoch.key := by rfl
   have hcfg_new : d.config.new = d.committed.acctOrEmpty d.config.key :=
@@ -607,6 +597,18 @@ private theorem settled_claim (d : ClaimQuote.Call) (ok : d.ok)
   subst a_1
   simp_all only [and_self]
 
+private theorem settled_collect (d : Collect.Call) (ok : d.ok)
+    (inv : Percolator.Reward.Proofs.History.Inv d.pid d.c)
+    (books : Percolator.Reward.Proofs.History.Books d.pid d.c) {e : Pubkey}
+    (isE : Percolator.Reward.Proofs.History.IsEpoch d.c d.pid e) :
+    Percolator.Reward.Proofs.History.IsEpoch d.committed d.pid e ∧ epochAt d.committed e = epochAt d.c e ∧
+    (∀ r, Percolator.Reward.Proofs.History.IsBid d.committed d.pid r → (bidAt d.committed r).epochAcc = e →
+      Percolator.Reward.Proofs.History.IsBid d.c d.pid r ∧ bidAt d.committed r = bidAt d.c r) := by
+  have out : Percolator.Reward.Proofs.History.Outside d.pid d.c d.committed [] :=
+    Percolator.Reward.Proofs.History.outside books (Percolator.Reward.Proofs.History.collect_blank d ok inv)
+      fun k _ own => Percolator.Reward.Proofs.History.collect_rest d ok inv k own
+  exact settled_outside out isE List.not_mem_nil fun _ _ _ => List.not_mem_nil
+
 private theorem settled_ours {dep : Deployment}
     (same : dep.entrypoint = Percolator.Reward.Handlers.dispatch)
     (notSystem : dep.progId ≠ systemProgId) (program : dep.progId ≠ splTokenProgId)
@@ -619,64 +621,32 @@ private theorem settled_ours {dep : Deployment}
     Percolator.Reward.Proofs.History.IsEpoch c' dep.progId e ∧ epochAt c' e = epochAt c e ∧
     (∀ r, Percolator.Reward.Proofs.History.IsBid c' dep.progId r → (bidAt c' r).epochAcc = e →
       Percolator.Reward.Proofs.History.IsBid c dep.progId r ∧ bidAt c' r = bidAt c r) := by
-  have h :
-    Percolator.Reward.Proofs.History.Inv dep.progId c →
-      Percolator.Reward.Proofs.History.Books dep.progId c →
-        Percolator.Reward.Proofs.History.IsEpoch c dep.progId e →
-          (epochAt c e).settled = 1 →
-            Percolator.Reward.Proofs.History.IsEpoch c' dep.progId e ∧
-              epochAt c' e = epochAt c e ∧
-                (∀ r,
-                  Percolator.Reward.Proofs.History.IsBid c' dep.progId r →
-                    (bidAt c' r).epochAcc = e →
-                      Percolator.Reward.Proofs.History.IsBid c dep.progId r ∧
-                        bidAt c' r = bidAt c r) :=
-    by
-    intro _
-    intro _
-    intro _
-    intro _
-    have h_use :=
-      Percolator.Reward.Proofs.History.ours_cases (P := fun c c' =>
-        Percolator.Reward.Proofs.History.Inv dep.progId c →
-          Percolator.Reward.Proofs.History.Books dep.progId c →
-            Percolator.Reward.Proofs.History.IsEpoch c dep.progId e →
-              (epochAt c e).settled = 1 →
-                Percolator.Reward.Proofs.History.IsEpoch c' dep.progId e ∧
-                  epochAt c' e = epochAt c e ∧
-                    (∀ r,
-                      Percolator.Reward.Proofs.History.IsBid c' dep.progId r →
-                        (bidAt c' r).epochAcc = e →
-                          Percolator.Reward.Proofs.History.IsBid c dep.progId r ∧
-                            bidAt c' r = bidAt c r))
-        same (entryStepWhere_true.mpr run)
-    simp_all only [ne_eq, forall_const]
-    apply h_use
-    intro a_4
-    simp_all only [forall_const, and_imp]
-    apply And.intro
-    · intro d a_5 a_6 a_7 a_8 a_9 a_10 a_11
-      subst a_5
-      (grind [settled_init, settled_start, settled_bid, settled_settle, settled_claim])
-    · apply And.intro
-      · intro d a_5 a_6 a_7 a_8
-        subst a_5 a_7
-        (grind [settled_init, settled_start, settled_bid, settled_settle, settled_claim])
-      · apply And.intro
-        · intro d a_5 a_6 a_7 a_8 a_9 a_10 a_11 a_12
-          subst a_5 a_7
-          (grind [settled_init, settled_start, settled_bid, settled_settle, settled_claim])
-        · apply And.intro
-          · intro d a_5 a_6 a_7 a_8 a_9 a_10 a_11
-            subst a_5
-            (grind [settled_init, settled_start, settled_bid, settled_settle, settled_claim])
-          · intro d a_5 a_6 a_7 a_8 a_9 a_10 a_11 a_12
-            subst a_5 a_7
-            (grind [settled_init, settled_start, settled_bid, settled_settle, settled_claim])
-  simp_all only [ne_eq, forall_const, true_and]
-  intro r a a_1
-  subst a_1
-  simp_all only [and_self]
+  revert inv books isE settled
+  refine Percolator.Reward.Proofs.History.ours_cases (P := fun c c' =>
+    Percolator.Reward.Proofs.History.Inv dep.progId c → Percolator.Reward.Proofs.History.Books dep.progId c →
+      Percolator.Reward.Proofs.History.IsEpoch c dep.progId e → (epochAt c e).settled = 1 →
+        Percolator.Reward.Proofs.History.IsEpoch c' dep.progId e ∧ epochAt c' e = epochAt c e ∧
+          (∀ r, Percolator.Reward.Proofs.History.IsBid c' dep.progId r → (bidAt c' r).epochAcc = e →
+            Percolator.Reward.Proofs.History.IsBid c dep.progId r ∧ bidAt c' r = bidAt c r))
+    same (entryStepWhere_true.mpr run) fun _ => ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
+  · intro d _ is ok _ books isE _
+    rw [← is] at books isE ⊢
+    exact settled_init d ok books isE
+  · intro d _ is ok inv books isE _
+    rw [← is] at inv books isE ⊢
+    exact settled_start d ok books isE
+  · intro d _ is _ ok _ books isE settled
+    rw [← is] at books isE program ⊢
+    exact settled_bid d ok program books isE settled
+  · intro d _ is ok _ books isE settled
+    rw [← is] at books isE program ⊢
+    exact settled_settle d ok program books isE settled
+  · intro d _ is _ ok _ books isE _
+    rw [← is] at books isE program notSystem ⊢
+    exact settled_claim d ok program notSystem books isE
+  · intro d _ is _ _ ok inv books isE _
+    rw [← is] at inv books isE ⊢
+    exact settled_collect d ok inv books isE
 
 private theorem settled_step {dep : Deployment}
     (same : dep.entrypoint = Percolator.Reward.Handlers.dispatch)

@@ -103,7 +103,7 @@ theorem shut : (pay shutWorld smallShut).WellFormed ∧ (pay shutWorld smallShut
   refine ⟨?_, ?_, by decide +kernel, fun ok => ?_⟩
   · unfold Deposit.WellFormed Attempt.Distinct IsRecord
     exact ⟨rfl, by decide +kernel, by decide +kernel, .head _, by decide +kernel, .inr used, by decide +kernel,
-      ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl⟩
+      ⟨rfl, rfl, rfl, rfl, rfl⟩, rfl⟩
   · unfold Deposit.MarketTakesMoney IsMarketOf
     exact ⟨by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel⟩
   · have low := ((DepositPromises.only_and_always.2 _).1 ok).2.2.2.2.2.2
@@ -116,7 +116,7 @@ theorem again_allowed : (pay openWorld smallOpen).Allowed := by
     exact ⟨by decide +kernel, by decide +kernel, by decide +kernel⟩
   unfold Deposit.Allowed Deposit.WellFormed Deposit.MarketTakesMoney IsMarketOf Attempt.Distinct IsRecord
   exact ⟨⟨rfl, by decide +kernel, by decide +kernel, .head _, by decide +kernel, .inr used, by decide +kernel,
-    ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl⟩, by decide +kernel, by decide +kernel, by decide +kernel,
+    ⟨rfl, rfl, rfl, rfl, rfl⟩, rfl⟩, by decide +kernel, by decide +kernel, by decide +kernel,
     by decide +kernel, by decide +kernel, by decide +kernel⟩
 
 theorem again_accepts : (pay openWorld smallOpen).CoreAccepts := by
@@ -124,7 +124,7 @@ theorem again_accepts : (pay openWorld smallOpen).CoreAccepts := by
     takes (show insCoreProgKey ≠ _ by decide) (show insCoreProgKey ≠ _ by decide) fun a listed => ?_⟩
   rw [(same a.1).2]
   have passed : a.1 ∈ DepositExamples.metas.map TxAccMeta.key := by
-    change a ∈ [(insDexKey, true, false), (insMktKey, true, false), (insOwnerKey, false, true),
+    change a ∈ [(insDexKey, false, false), (insMktKey, true, false), (insOwnerKey, false, true),
       (source, true, false), (insMintKey, false, false), (vault, true, false),
       (splTokenProgId, false, false)] at listed
     simp only [List.mem_cons, List.not_mem_nil, or_false] at listed

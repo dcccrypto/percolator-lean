@@ -57,8 +57,7 @@ theorem market_now (kind : PoolKind) :
   have ok := pay_ok kind
   obtain ⟨-, -, cash, rest⟩ := DepositArrives.moneyArrives (pay kind) ok (real_deployed kind)
   have is := DepositArrives.marketStays (pay kind) ok (real_deployed kind)
-  have small_ : (pay kind).dex.old.data.size ≤ 1024 := Nat.le_trans (size_le (small_unpaid kind) dex) (by decide)
-  obtain ⟨-, owner, lamports⟩ := core_accounts (pay kind) ok (real_deployed kind) small_
+  obtain ⟨owner, lamports⟩ := core_accounts (pay kind) ok (real_deployed kind)
   have old : (pay kind).mkt.old = (unpaid kind).market.at_ market := holds market_in
   rw [old] at owner lamports
   change ((pay kind).committed.acctOrEmpty market).owner = _ at owner
@@ -160,26 +159,22 @@ theorem pay_committed (kind : PoolKind) : (pay kind).committed = chain (paid kin
       fun _ no => absurd no List.not_mem_nil⟩
   refine committed_changes (pay kind) rfl ok (pays kind) (fun k other => ?_) ?_ ?_ (pay_kept kind) fun a member =>
     ⟨there a member, ?_⟩
-  · by_cases isDex : k = dex
-    · subst isDex
-      exact (core_accounts (pay kind) ok (real_deployed kind)
-        (Nat.le_trans (size_le (small_unpaid kind) dex) (by decide))).1
-    · refine unwritten (pay kind) k fun m member writable is => ?_
-      subst is
-      simp only [pays, List.map_cons, List.map_nil, List.mem_cons, List.not_mem_nil, or_false, not_or] at other
-      change m ∈ depositMetas kind at member
-      simp only [depositMetas, List.mem_cons, List.not_mem_nil, or_false] at member
-      rcases member with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
-      · exact other.1 rfl
-      · exact other.2.1 rfl
-      · cases writable
-      · exact isDex rfl
-      · exact other.2.2.1 rfl
-      · exact other.2.2.2.1 rfl
-      · cases writable
-      · exact other.2.2.2.2 rfl
-      · cases writable
-      · cases writable
+  · refine unwritten (pay kind) k fun m member writable is => ?_
+    subst is
+    simp only [pays, List.map_cons, List.map_nil, List.mem_cons, List.not_mem_nil, or_false, not_or] at other
+    change m ∈ depositMetas kind at member
+    simp only [depositMetas, List.mem_cons, List.not_mem_nil, or_false] at member
+    rcases member with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+    · exact other.1 rfl
+    · exact other.2.1 rfl
+    · cases writable
+    · cases writable
+    · exact other.2.2.1 rfl
+    · exact other.2.2.2.1 rfl
+    · cases writable
+    · exact other.2.2.2.2 rfl
+    · cases writable
+    · cases writable
   · cases kind
     all_goals rfl
   · cases kind

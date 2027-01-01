@@ -14,7 +14,8 @@ open Percolator
 def MAGIC_REWARD    : UInt32 := 0x4D574552 -- "REWM"
 def MAGIC_EPOCH     : UInt32 := 0x48435045 -- "EPCH"
 def MAGIC_BID       : UInt32 := 0x52444942 -- "BIDR"
-def TAG_REW_AUTH    : UInt32 := 0x6D776572 -- "rewm"
+def TAG_REW_AUTH    : UInt32 := 0x6D776572 -- "rewm": owns the quote vault and the escrow
+def TAG_REW_CLAIM   : UInt32 := 0x63776572 -- "rewc": the market pays it, it signs `Collect`'s call
 def MAX_RATE_E6     : UInt64 := 1_000_000_000_000 -- 10^6 target-atoms per 1 quote-atom (at E6 scale)
 def MAX_VIRT_BIDS   : UInt64 := 0x3FFFFFFFFFFFFFFF -- 2^62 - 1 (virtBids + totalBids never bricks StartEpoch)
 def MIN_EPOCH_SLOTS : UInt64 := 32                -- >= 8x Solana K=4 leader window
@@ -37,6 +38,7 @@ namespace RErr
   def epochNotEnded  : UInt64 := 410
   def epochMismatch  : UInt64 := 411
   def vaultMismatch  : UInt64 := 413
+  def notCollected   : UInt64 := 414 -- the market still owes this reward: `Collect` first
 end RErr
 
 /-! ### Exact Byte Offsets: `RewardCfg` (368B), `EpochState` (96B), `BidReceipt` (120B) -/
@@ -61,7 +63,7 @@ namespace RewOff
   def reserveRateE6     : UInt64 := 312 -- u64
   def activeEpochId     : UInt64 := 320 -- u64
   def activeQuote       : UInt64 := 328 -- u64
-  def rolloverQuote     : UInt64 := 336 -- u64
+  def unused            : UInt64 := 336 -- u64 (always 0)
   def pendingClaims     : UInt64 := 344 -- u64
   def marketId          : UInt64 := 352 -- u64 (Core Market.marketId bound at InitReward, reincarnation guard)
   def minRateE6         : UInt64 := 360 -- u64 (the lowest rate, chosen at InitReward)

@@ -9,8 +9,9 @@ import Percolator.Reward.Proofs.InitRewardWitness
 # Percolator.Reward.Proofs.HistoryWitness
 
 The start of one history on which the premises of the money sentences hold, so they are not empty: from a chain on which
-the program owns nothing, the accounts of a reward are made, `InitReward` sets it up and `StartEpoch` claims 500,000
-from Percolator Core. `HistoryWitnessClaim` ends it with two bids, the settlement and two paid claims.
+the program owns nothing, the accounts of a reward are made, `InitReward` sets it up, `Collect` claims 500,000 from
+Percolator Core and `StartEpoch` opens an epoch of them. `HistoryWitnessClaim` ends it with two bids, the settlement
+and two paid claims.
 
 One thing is assumed: the program's addresses do not include Core's vault. It is true unless SHA-256 has a collision,
 and no computation can show it.
@@ -23,7 +24,7 @@ open LeanSVM LeanSVM.Verify LeanSVM.Verify.ConstructiveChainAuto
 open Percolator Percolator.Reward Percolator.Reward Percolator.Reward.Handlers Percolator.Reward.Audit.History
 open Percolator.Core.Abi
 open Percolator.Core.Audit.PotPayout (exampleDex)
-open Percolator.Reward.Proofs.StartEpoch (wPid wConfig wEpoch wAuthority)
+open Percolator.Reward.Proofs.StartEpoch (wPid wConfig wEpoch wAuthority wClaim)
 open Percolator.Reward.Proofs.InitReward (wTargetMint wTargetEscrow vaultData)
 open Percolator.Reward.Proofs.ClaimArrivesWitness (market cpi claimAccounts)
 
@@ -149,7 +150,7 @@ theorem initReady : Percolator.Reward.Audit.InitReward.Ready init := by
       config := ⟨List.mem_singleton.mpr rfl, by change metaIsWritable initMetas wConfig = true; decide +kernel,
         by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel⟩
       dex := ⟨by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel⟩
-      market := ⟨by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel⟩
+      market := ⟨by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel⟩
       authority := ⟨253, by unfold CanonicalBump; decide +kernel⟩
       vaults := ⟨by decide +kernel, ?_, ?_⟩
       mints := ?_
@@ -207,21 +208,20 @@ theorem leavesConfig (d : Audit.InitReward.Call) (ok : d.ok) (on : d.c = c₁) (
 theorem initLeaves : init.committed = c₂ :=
   leavesConfig init initOk rfl rfl rfl (by unfold CanonicalBump; decide +kernel) (by decide +kernel)
 
-/-! ### `StartEpoch` -/
+/-! ### `Collect` -/
 
-noncomputable def start : Audit.StartEpoch.Call :=
-  { c := c₂, pid := wPid, sg := [wEpoch], ix := ⟨⟨[1]⟩⟩, metas := Percolator.Reward.Proofs.ClaimArrivesWitness.metas,
+noncomputable def collect : Audit.Collect.Call :=
+  { c := c₂, pid := wPid, sg := [], ix := ⟨⟨[5]⟩⟩, metas := Percolator.Reward.Proofs.ClaimArrivesWitness.metas,
     cpi := cpi, linked := [pubkeyToBytes abiVaultPid], returns := fun _ _ => none, enough := by decide +kernel,
     fits := ⟨by decide +kernel, by decide +kernel, by decide +kernel⟩, opcode := by decide +kernel,
     policy := Percolator.Reward.Proofs.ClaimArrivesWitness.policy,
     unlinked := by unfold PinnedUnlinked; decide +kernel }
 
-theorem claims : start.claim = 500000 := by decide +kernel
+theorem claims : collect.claim = 500000 := by decide +kernel
 
-theorem startOk : start.ok := by
-  refine Percolator.Reward.Proofs.StartEpoch.works start ?_ (fun _ => ?_) ?_
-  · refine ⟨?_, ?_, ⟨?_, ?_, ?_⟩, ?_, ⟨?_, ?_⟩, ?_, ⟨?_, ?_, ?_, ?_, ?_, ?_⟩, ⟨?_, ?_, ?_, ?_⟩, ?_, ?_,
-      ⟨?_, ?_, ?_, ?_, ?_⟩, ⟨?_, ?_⟩⟩
+theorem collectOk : collect.ok := by
+  refine Percolator.Reward.Proofs.Collect.works collect ?_ (fun _ => ?_) ?_
+  · refine ⟨?_, ?_, ?_, ⟨?_, ?_, ?_, ?_, ?_, ?_⟩, ⟨?_, ?_⟩, ?_⟩
     all_goals
       first
         | decide +kernel
@@ -229,27 +229,24 @@ theorem startOk : start.ok := by
            decide +kernel)
         | (unfold IsRecord
            decide +kernel)
-        | (change metaIsWritable _ _ = true
-           decide +kernel)
-        | exact List.mem_cons_self ..
-  · refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+        | exact ⟨252, by unfold CanonicalBump; decide +kernel⟩
+  · refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
     all_goals
       first
         | decide +kernel
         | (change metaIsWritable _ _ = true
            decide +kernel)
-  · exact Percolator.Reward.Proofs.ClaimArrivesWitness.accepts_of start rfl (by decide +kernel) claims
+  · exact Percolator.Reward.Proofs.ClaimArrivesWitness.accepts_of collect rfl (by decide +kernel) claims
       (by decide +kernel) (fun a member => by
         simp only [claimAccounts, List.mem_cons, List.not_mem_nil, or_false] at member
         rcases member with rfl | rfl | rfl | rfl | rfl | rfl | rfl
-        all_goals rfl) (by decide +kernel)
+        all_goals rfl)
 
 /-! ### The history -/
 
 /-- A successful call of the program is a step, if what the sentences assume about other programs holds for it. -/
 theorem stepOf {op : UInt8} {n : Nat} (d : Attempt dispatch op n) (ok : d.ok) (ours : d.pid = wPid)
-    (good : CalleeKeepsTokenRule dep d.cpi ∧
-      CoreRuns dep wConfig d.c (.ours d.metas d.sg d.ix d.calls) d.cpi d.linked)
+    (good : CalleeKeepsTokenRule dep d.cpi)
     (signers : ExtendedSignerOk dep.isOffCurve dep.userSigns dep.pdaSigns d.sg) :
     MoneyStep dep wConfig d.c (.ours d.metas d.sg d.ix d.calls) d.committed ∧ d.committed.slot = d.c.slot := by
   obtain ⟨post, ran⟩ := ok

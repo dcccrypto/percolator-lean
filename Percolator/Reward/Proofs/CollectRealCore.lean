@@ -3,23 +3,23 @@ import Percolator.Reward.Proofs.ClaimArrives
 import Percolator.Reward.Proofs.ClaimArrivesStart
 
 /-!
-# Percolator.Reward.Proofs.StartEpochRealCore
+# Percolator.Reward.Proofs.CollectRealCore
 
-`StartEpoch` with the real Core: its claim is one that Core would pay (`ClaimReward.runs`), so it is enough that
+`Collect` with the real Core: its claim is one that Core would pay (`ClaimReward.runs`), so it is enough that
 Solana runs a call that would succeed. And the premises hold together.
 -/
 set_option autoImplicit false
 
-namespace Percolator.Reward.Proofs.StartEpoch
+namespace Percolator.Reward.Proofs.Collect
 
 open LeanSVM LeanSVM.Verify LeanSVM.Verify.ConstructiveChainAuto LeanSVM.Verify.VerifiedCpiHandler
-open Percolator Percolator.Reward Percolator.Reward.Handlers Percolator.Reward.Audit.StartEpoch
+open Percolator Percolator.Reward Percolator.Reward.Handlers Percolator.Reward.Audit.Collect
 
 theorem succeedsWithTheRealCore : SucceedsWithTheRealCore := fun d may grants real => by
-  refine works d may grants fun some_ c₁ others => ?_
+  refine works d may grants fun some_ => ?_
   obtain ⟨would, answers⟩ := real some_
   have facts := would
-  obtain ⟨dexRec, apart, mktLives, nonzero, atVault, atMint, vaultLives, ready, other, sizes⟩ := facts
+  obtain ⟨dexRec, apart, mktLives, nonzero, atVault, atMint, vaultLives, ready, other, destLives, sizes⟩ := facts
   have live : d.live := by
     refine Decidable.byContradiction fun dead => some_ ?_
     unfold Call.claim
@@ -28,11 +28,8 @@ theorem succeedsWithTheRealCore : SucceedsWithTheRealCore := fun d may grants re
     unfold Call.claim
     exact ite_eq_left live
   obtain ⟨owner, size, marker, sameDex, -, recipient⟩ := live
-  have different (i j : Fin Start.count) (ne : i ≠ j) : d.key i ≠ d.key j :=
+  have different (i j : Fin Collect.count) (ne : i ≠ j) : d.key i ≠ d.key j :=
     d.apart_of_distinct may.count may.distinct ne
-  have kept (i : Fin Start.count) (ne : i ≠ Start.config ∧ i ≠ Start.epoch) :
-      c₁.acctOrEmpty (d.key i) = d.c.acctOrEmpty (d.key i) :=
-    others _ (different _ _ ne.1) (different _ _ ne.2)
   let ix : ByteArray := ⟨d.coreData.toArray⟩
   have data : ix.data.toList = d.coreData := by simp [ix]
   have long : ix.size = 9 := by
@@ -41,23 +38,13 @@ theorem succeedsWithTheRealCore : SucceedsWithTheRealCore := fun d may grants re
     rfl
   have opcode : 0 < ix.size ∧ byteArrayRead ix 0 = IxOp.claimReward := ⟨by omega, rfl⟩
   have amount : byteArrayReadU64 ix 1 = d.claim := (claimAsked data).1
-  have small : ∀ m ∈ metasOf d.coreAccounts, (c₁.acctOrEmpty m.key).data.size ≤ MAX_PERMITTED_DATA_LENGTH := by
+  have small : ∀ m ∈ metasOf d.coreAccounts, (d.c.acctOrEmpty m.key).data.size ≤ MAX_PERMITTED_DATA_LENGTH := by
     intro m member
     obtain ⟨a, listed, rfl⟩ := List.mem_map.mp member
-    have unchanged : c₁.acctOrEmpty a.1 = d.c.acctOrEmpty a.1 := by
-      simp only [Call.coreAccounts, List.mem_cons, List.not_mem_nil, or_false] at listed
-      rcases listed with rfl | rfl | rfl | rfl | rfl | rfl | rfl
-      · exact kept Start.dex (by decide)
-      · exact kept Start.market (by decide)
-      · exact kept Start.authority (by decide)
-      · exact kept Start.quoteMint (by decide)
-      · exact kept Start.dexVault (by decide)
-      · exact kept Start.quoteVault (by decide)
-      · exact kept Start.token (by decide)
-    exact unchanged.symm ▸ sizes a listed
+    exact sizes a listed
   have keys : ((metasOf d.coreAccounts).map TxAccMeta.key).Nodup := by
-    change [d.key Start.dex, d.key Start.market, d.key Start.authority, d.key Start.quoteMint,
-      d.key Start.dexVault, d.key Start.quoteVault, d.key Start.token].Nodup
+    change [d.key Collect.dex, d.key Collect.market, d.key Collect.authority, d.key Collect.quoteMint,
+      d.key Collect.dexVault, d.key Collect.quoteVault, d.key Collect.token].Nodup
     simp only [List.nodup_cons, List.mem_cons, List.not_mem_nil, or_false, not_or, not_false_eq_true,
       List.nodup_nil, and_true]
     refine ⟨⟨?_, ?_, ?_, ?_, ?_, ?_⟩, ⟨?_, ?_, ?_, ?_, ?_⟩, ⟨?_, ?_, ?_, ?_⟩, ⟨?_, ?_, ?_⟩, ⟨?_, ?_⟩, ?_⟩
@@ -69,7 +56,7 @@ theorem succeedsWithTheRealCore : SucceedsWithTheRealCore := fun d may grants re
     change 7 ≤ MAX_TX_ACCOUNTS
     decide
   let core : Percolator.Core.Audit.ClaimReward.Call :=
-    { c := c₁
+    { c := d.c
       pid := d.core.key
       sg := [d.authority.key]
       ix := ix
@@ -82,11 +69,11 @@ theorem succeedsWithTheRealCore : SucceedsWithTheRealCore := fun d may grants re
       opcode := opcode
       policy := defaultCpiHandler_satisfies_cpiPolicyNested _
       unlinked := unlinked_nil }
-  have dexOld : core.dex.old = d.dex.old := kept Start.dex (by decide)
-  have mktOld : core.mkt.old = d.market.old := kept Start.market (by decide)
-  have mintOld : core.mint.old = d.quoteMint.old := kept Start.quoteMint (by decide)
-  have vaultOld : core.vault.old = d.dexVault.old := kept Start.dexVault (by decide)
-  have destOld : core.dest.old = d.quoteVault.old := kept Start.quoteVault (by decide)
+  have dexOld : core.dex.old = d.dex.old := rfl
+  have mktOld : core.mkt.old = d.market.old := rfl
+  have mintOld : core.mint.old = d.quoteMint.old := rfl
+  have vaultOld : core.vault.old = d.dexVault.old := rfl
+  have destOld : core.dest.old = d.quoteVault.old := rfl
   have dexRead : core.dex.before = Percolator.Rec.Dex.readBytes d.dex.old.data := by
     change Percolator.Rec.Dex.readBytes core.dex.old.data = _
     rw [dexOld]
@@ -106,7 +93,7 @@ theorem succeedsWithTheRealCore : SucceedsWithTheRealCore := fun d may grants re
     refine ⟨rfl, keys, Nat.le_of_eq long.symm, writes d.market.key ?_, writes d.quoteVault.key ?_,
       writes d.dexVault.key ?_, dexOld.symm ▸ dexRec, mktOld.symm ▸ record, mktRead ▸ sameDex, mktRead ▸ recipient,
       List.mem_singleton_self _, mktRead ▸ recipient ▸ nonzero, dexRead ▸ atVault, dexRead ▸ atMint,
-      may.accounts.2.2.2.2.2, destOld.symm ▸ may.vault.1, vaultOld.symm ▸ vaultLives, ?_, ?_⟩
+      may.accounts.2.2.2.2.2, destOld.symm ▸ destLives, vaultOld.symm ▸ vaultLives, ?_, ?_⟩
     · exact .tail _ (.head _)
     · exact .tail _ (.tail _ (.tail _ (.tail _ (.tail _ (.head _)))))
     · exact .tail _ (.tail _ (.tail _ (.tail _ (.head _))))
@@ -122,8 +109,8 @@ theorem succeedsWithTheRealCore : SucceedsWithTheRealCore := fun d may grants re
     (caller := d.pid) (by exact other) (accounts := d.coreAccounts) rfl (fun key => by
       change key ∈ [d.authority.key] ↔ _
       simp [Call.coreAccounts])
-  exact answers c₁ others apart (data ▸ run)
+  exact answers apart (data ▸ run)
 
-#eval LeanSVM.Verify.Hygiene.auditNamespace "Percolator.Reward.Proofs.StartEpoch.succeedsWithTheRealCore"
+#eval LeanSVM.Verify.Hygiene.auditNamespace "Percolator.Reward.Proofs.Collect.succeedsWithTheRealCore"
 
-end Percolator.Reward.Proofs.StartEpoch
+end Percolator.Reward.Proofs.Collect

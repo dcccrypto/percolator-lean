@@ -19,7 +19,7 @@ open Percolator.Reward.Proofs.ClaimArrivesWitness (cpi)
 
 /-- The reward once the epoch is settled: the next rate, and this much owed. -/
 def cfg₄ (rate : UInt64) (owed : UInt64) : Rec.Reward :=
-  { cfg₃ with rate := rate, activeQuote := 0, rollover := 250000, pendingClaims := owed }
+  { cfg₃ with rate := rate, activeQuote := 0, pendingClaims := owed }
 
 /-- The settled epoch. -/
 def ep₄ : Rec.Epoch := { ep₃ 500000 with settled := 1, reserved := 0, reserved2 := 0, quotePaid := 250000 }
@@ -42,7 +42,7 @@ theorem settling (vault : ∀ seeds, DslPdaQuery.pdaMatchesBytes seeds wPid abiV
           settle.committed.acctOrEmpty k = c.acctOrEmpty k := by
   have facts : cfg₃.activeEpochAcc = wEpoch ∧ cfg₃.activeQuote ≠ 0 ∧ cfg₃.targetEscrow = wTargetEscrow ∧
       cfg₃.targetMint = wTargetMint ∧ cfg₃.targetTokProg = splTokenProgId ∧ cfg₃.percProg = abiVaultPid ∧
-      cfg₃.pendingClaims = 0 ∧ cfg₃.rollover = 0 ∧ (60 + cfg₀.epochSlots).toNat ≤ 200 ∧
+      cfg₃.pendingClaims = 0 ∧ (60 + cfg₀.epochSlots).toNat ≤ 200 ∧
       DslPdaQuery.pdaMatchesBytes [⟨⟨u32ToLeBytes TAG_REW_AUTH⟩⟩, ⟨⟨pubkeyToBytes wConfig⟩⟩,
         ⟨⟨[cfg₃.pdaBump]⟩⟩] wPid wAuthority = true := by decide +kernel
   have size : ∀ m ∈ settleMetas, (c.acctOrEmpty m.key).data.size = (c₂.acctOrEmpty m.key).data.size := by
@@ -77,7 +77,7 @@ theorem settling (vault : ∀ seeds, DslPdaQuery.pdaMatchesBytes seeds wPid abiV
     exact facts.2.1
   have over : (epochAt c wEpoch).endSlot.toNat ≤ c.slot.toNat := by
     rw [recordNow, state.time]
-    exact facts.2.2.2.2.2.2.2.2.1
+    exact facts.2.2.2.2.2.2.2.1
   have mintFacts : (c₂.acctOrEmpty wTargetMint).lamports ≠ 0 ∧ (c₂.acctOrEmpty wTargetMint).executable = false ∧
       (c₂.acctOrEmpty wTargetMint).owner = splTokenProgId ∧ (c₂.acctOrEmpty wTargetMint).data.size = 82 ∧
       byteArrayRead (c₂.acctOrEmpty wTargetMint).data 45 = 1 ∧
@@ -103,7 +103,7 @@ theorem settling (vault : ∀ seeds, DslPdaQuery.pdaMatchesBytes seeds wPid abiV
     · change DslPdaQuery.pdaMatchesBytes [⟨⟨u32ToLeBytes TAG_REW_AUTH⟩⟩, ⟨⟨pubkeyToBytes wConfig⟩⟩,
         ⟨⟨[settle.config.before.pdaBump]⟩⟩] wPid wAuthority = true
       rw [configNow]
-      exact facts.2.2.2.2.2.2.2.2.2
+      exact facts.2.2.2.2.2.2.2.2
     · intro _
       change (c.acctOrEmpty wTargetMint).lamports ≠ 0
       rw [mint]
@@ -132,14 +132,9 @@ theorem settling (vault : ∀ seeds, DslPdaQuery.pdaMatchesBytes seeds wPid abiV
     refine UInt64.toNat_inj.mp ?_
     rw [shared.2.1, configNow, facts.2.2.2.2.2.2.1, paid]
     rfl
-  have rolled : settle.config.after.rollover = 250000 := by
-    refine UInt64.toNat_inj.mp ?_
-    have sum := shared.2.2
-    rw [configNow, epochNow, facts.2.2.2.2.2.2.2.1, paid] at sum
-    exact Nat.add_right_cancel (m := 250000) sum
   have configAfter : settle.config.after = cfg₄ settle.config.after.rate 250000 := by
     refine kept.1.trans ?_
-    rw [configNow, owed, rolled]
+    rw [configNow, owed]
     rfl
   have epochAfter : settle.epoch.after = ep₄ := by
     rw [closed.1, epochNow, paid]
@@ -191,9 +186,8 @@ theorem settling (vault : ∀ seeds, DslPdaQuery.pdaMatchesBytes seeds wPid abiV
     · exact .inl (by simp [ourKeys])
     · exact .inr (state.escrow_.program ▸ spl)
     · exact .inr mintOwner
-  obtain ⟨-, path, time, owns⟩ := advance settle state ok vault rfl rfl rfl
-    (fun _ listed => absurd listed List.not_mem_nil) facts.2.2.2.2.2.1 [wConfig, wEpoch, wTargetEscrow, wTargetMint]
-    frame mine
+  obtain ⟨-, path, time, owns⟩ := advance settle state ok vault rfl rfl
+    (fun _ listed => absurd listed List.not_mem_nil) [wConfig, wEpoch, wTargetEscrow, wTargetMint] frame mine
   have others : ∀ k ∈ [splTokenProgId, wBidder, wAuthority, abiWMintKey, abiWDestKey, wSource, wBidderQuote,
       wReceipt, wReceipt2], settle.committed.acctOrEmpty k = c.acctOrEmpty k := by
     intro k listed
@@ -206,7 +200,8 @@ theorem settling (vault : ∀ seeds, DslPdaQuery.pdaMatchesBytes seeds wPid abiV
   refine ⟨settle, rfl, rfl, reward, state.alone, isEpoch, open_, by rw [recordNow]; rfl, active, quoted, over, ok,
     settle.config.after.rate, ?_, frame⟩
   exact
-    { path := path, time := time,
+    { path := path, time := time
+      bump := by simpa only [cfg₄] using state.bump
       sized := sized_of configIs epochIs vaultNow escrowNow sourceNow quoteNow fun k listed => by
         simp only [List.mem_cons, List.not_mem_nil, or_false] at listed
         rcases listed with rfl | rfl | rfl | rfl | rfl

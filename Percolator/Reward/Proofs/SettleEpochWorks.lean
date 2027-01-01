@@ -24,7 +24,6 @@ open Percolator.Reward.Audit.SettleEpoch
 def readOf (d : Call) : SettleRead :=
   { pot := d.epoch.before.pot, virtBids := d.epoch.before.virtBids, total := d.epoch.before.totalBids,
     endSlot := d.epoch.before.endSlot, rate := d.config.before.rate, minRate := d.config.before.minRate,
-    rollover := d.config.before.rollover,
     pending := d.config.before.pendingClaims, epochId := d.epoch.before.epochId }
 
 private theorem read_ok {d : Call} (A : d.Allowed) {x : Query.Inputs (Fin 6)} (saw : Saw x d.c d.metas d.sg d.ix d.pid)
@@ -97,7 +96,7 @@ private theorem rate_runs (a : SettleRead) : ∃ r, (nextRate a).eval = .ok r :=
 
 private theorem plan_ok {d : Call} (A : d.Allowed) : ∃ b, (settlePlan (readOf d) d.c.slot).eval = .ok b ∧
     b.paid.toNat = d.paid := by
-  obtain ⟨bids, rolled, owed⟩ := A.room
+  obtain ⟨bids, owed⟩ := A.room
   have ended : (readOf d).endSlot ≤ d.c.slot := UInt64.le_iff_toNat_le.mpr A.epoch.2.2.2
   have sum : (d.epoch.before.totalBids + d.epoch.before.virtBids).toNat =
       d.epoch.before.totalBids.toNat + d.epoch.before.virtBids.toNat := by
@@ -137,30 +136,17 @@ private theorem plan_ok {d : Call} (A : d.Allowed) : ∃ b, (settlePlan (readOf 
           (d.epoch.before.totalBids + d.epoch.before.virtBids).toNat < 2 ^ 64 then _ else _) = _
       rw [ite_eq_left (And.intro positive (quotient.symm ▸ small))]
       exact congrArg (fun n => Except.ok (UInt64.ofNat n)) quotient
-  have least : UInt64.ofNat d.paid ≤ (readOf d).pot := UInt64.le_iff_toNat_le.mpr (value.symm ▸ share)
-  have rest : (Query.Scalar.sub (readOf d).pot (UInt64.ofNat d.paid)).eval =
-      .ok ((readOf d).pot - UInt64.ofNat d.paid) := by
-    change (if UInt64.ofNat d.paid ≤ (readOf d).pot then _ else _) = _
-    exact ite_eq_left least
-  have restNat : ((readOf d).pot - UInt64.ofNat d.paid).toNat = d.epoch.before.pot.toNat - d.paid := by
-    rw [UInt64.toNat_sub_of_le _ _ least, value]
-    rfl
-  have roll : (Query.Scalar.add (readOf d).rollover ((readOf d).pot - UInt64.ofNat d.paid)).eval =
-      .ok ((readOf d).rollover + ((readOf d).pot - UInt64.ofNat d.paid)) := by
-    change (if (readOf d).rollover.toNat + ((readOf d).pot - UInt64.ofNat d.paid).toNat < 2 ^ 64 then _ else _) = _
-    exact ite_eq_left (restNat.symm ▸ rolled)
   have pend : (Query.Scalar.add (readOf d).pending (UInt64.ofNat d.paid)).eval =
       .ok ((readOf d).pending + UInt64.ofNat d.paid) := by
     change (if (readOf d).pending.toNat + (UInt64.ofNat d.paid).toNat < 2 ^ 64 then _ else _) = _
     exact ite_eq_left (value.symm ▸ owed)
   obtain ⟨rate, next⟩ := rate_runs (readOf d)
-  refine ⟨⟨UInt64.ofNat d.paid, (readOf d).rollover + ((readOf d).pot - UInt64.ofNat d.paid),
+  refine ⟨⟨UInt64.ofNat d.paid,
     (readOf d).pending + UInt64.ofNat d.paid, rate⟩, ?_, value⟩
   unfold settlePlan
   exact Query.Scalar.eval_ok_bind.mpr ⟨(), Query.Scalar.eval_ok_require.mpr (decide_eq_true ended),
     Query.Scalar.eval_ok_bind.mpr ⟨_, added, Query.Scalar.eval_ok_bind.mpr ⟨_, paid,
-      Query.Scalar.eval_ok_bind.mpr ⟨_, rest, Query.Scalar.eval_ok_bind.mpr ⟨_, roll,
-        Query.Scalar.eval_ok_bind.mpr ⟨_, pend, Query.Scalar.eval_ok_bind.mpr ⟨_, next, rfl⟩⟩⟩⟩⟩⟩⟩
+      Query.Scalar.eval_ok_bind.mpr ⟨_, pend, Query.Scalar.eval_ok_bind.mpr ⟨_, next, rfl⟩⟩⟩⟩⟩
 
 theorem works : Works := by
   intro d A grants ready

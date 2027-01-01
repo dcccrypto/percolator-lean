@@ -651,7 +651,8 @@ fn auctions(rate: u64, lowest: u64, fair: u64) -> (u64, u64) {
     let config = create_prog_acc_kp(&mut w.svm, &program, REW_SIZE);
     let cfg = config.pubkey();
     let authority = Address::find_program_address(&[b"rewm", cfg.as_ref()], &program).0;
-    let terms = Terms { trade_fee_bps: 20, reward_recipient: authority, ..w.terms() };
+    let claim_to = Address::find_program_address(&[b"rewc", cfg.as_ref()], &program).0;
+    let terms = Terms { trade_fee_bps: 20, reward_recipient: claim_to, ..w.terms() };
     let mkt = w.market_with(&terms);
     let (ann, bob) = (w.owner(10_000 * U), w.owner(10_000 * U));
     let bidder = Keypair::new();
@@ -682,10 +683,13 @@ fn auctions(rate: u64, lowest: u64, fair: u64) -> (u64, u64) {
         w.trade(mkt, &ann, &bob, 100 * U).unwrap();
         w.trade(mkt, &bob, &ann, 100 * U).unwrap();
         let epoch = create_prog_acc_kp(&mut w.svm, &program, EPOCH_SIZE);
-        let start = call(vec![], 1, vec![rw(cfg), AccountMeta::new(epoch.pubkey(), true), rw(w.dex), rw(mkt),
-            ro(authority), ro(w.mint), rw(w.vault), rw(quote), ro(TOKEN_PROGRAM_ID), ro(w.core)]);
+        let collect = call(vec![], 5, vec![ro(cfg), rw(mkt), ro(claim_to), ro(w.dex), ro(w.mint), rw(w.vault),
+            rw(quote), ro(TOKEN_PROGRAM_ID), ro(w.core)]);
+        w.send(collect, &[]).unwrap();
+        let start = call(vec![], 1, vec![rw(cfg), AccountMeta::new(epoch.pubkey(), true), ro(mkt), ro(claim_to),
+            ro(quote), ro(TOKEN_PROGRAM_ID)]);
         w.send(start, &[&epoch]).unwrap();
-        let pot = token_amount(&w.svm, &quote) - read_u64(&w.svm, &cfg, 336) - read_u64(&w.svm, &cfg, 344);
+        let pot = token_amount(&w.svm, &quote) - read_u64(&w.svm, &cfg, 344);
         let reserve = (pot as u128 * read_u64(&w.svm, &cfg, 312) as u128).div_ceil(1_000_000) as u64;
         let bid = (pot as u128 * fair as u128 / 1_000_000) as u64;
         let bid = bid.saturating_sub(reserve);

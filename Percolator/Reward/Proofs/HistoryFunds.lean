@@ -1,3 +1,4 @@
+import Percolator.Core.Audit.Plain
 import Percolator.Reward.Proofs.History
 
 /-!
@@ -91,8 +92,7 @@ structure Funds (pid cfg : Pubkey) (c : Chain) : Prop where
   accounts : ∃ auth, IsAuthority c pid cfg auth ∧
     Held (c.acctOrEmpty (rewardAt c cfg).quoteVault) (rewardAt c cfg).quoteMint auth ∧
     Held (c.acctOrEmpty (rewardAt c cfg).targetEscrow) (rewardAt c cfg).targetMint auth
-  owed : (rewardAt c cfg).pendingClaims.toNat + (rewardAt c cfg).rollover.toNat +
-    (rewardAt c cfg).activeQuote.toNat ≤ vaultHolds c cfg
+  owed : (rewardAt c cfg).pendingClaims.toNat + (rewardAt c cfg).activeQuote.toNat ≤ vaultHolds c cfg
   bids : ∀ e, IsEpoch c pid e → (epochAt c e).cfg = cfg → (epochAt c e).settled = 0 →
     (epochAt c e).totalBids.toNat ≤ escrowHolds c cfg ∧ (epochAt c e).pot.toNat ≤ (rewardAt c cfg).activeQuote.toNat
 

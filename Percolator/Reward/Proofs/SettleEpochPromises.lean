@@ -21,7 +21,7 @@ open Percolator.Reward.Proofs.Scalar (ofNat_eq_iff)
 
 private theorem allowed (d : Call) (ok : d.ok) : d.Allowed := by
   obtain ⟨x, a, b, r⟩ := ran d ok
-  obtain ⟨pot, total, virt, _, roll, pend, stop⟩ := r.fields
+  obtain ⟨pot, total, virt, _, pend, stop⟩ := r.fields
   have funded : ∀ i : Fin 6, ∀ spec : AccountSpec (Fin 6), spec.Sat x i → spec.owner.needsLamports = true →
       (d.c.acctOrEmpty (x.key i)).lamports ≠ 0 := fun i spec sat yes => by
     rw [← r.saw.acct]
@@ -45,14 +45,6 @@ private theorem allowed (d : Call) (ok : d.ok) : d.Allowed := by
   have cfgTag : byteArrayReadU32 (x.acct Settle.config).data 0 = Rec.Reward.marker := r.configSat.tag 0 _ rfl
   have epochTag : byteArrayReadU32 (x.acct Settle.epoch).data 0 = Rec.Epoch.marker := r.epochSat.tag 0 _ rfl
   have token : d.token.key = splTokenProgId := r.named.token ▸ r.read.token
-  have rolled : d.config.before.rollover.toNat + (d.epoch.before.pot.toNat - d.paid) < 2 ^ 64 := by
-    have sum := r.priced.rollover
-    have share := r.priced.share
-    rw [r.paid, roll, pot] at sum
-    rw [r.paid, pot] at share
-    change (rewRollover (d.cfgData d.c)).toNat + (d.epoch.before.pot.toNat - d.paid) < 2 ^ 64
-    have := b.rollover.toNat_lt
-    omega
   have owed : d.config.before.pendingClaims.toNat + d.paid < 2 ^ 64 := by
     change (rewPending (d.cfgData d.c)).toNat + d.paid < 2 ^ 64
     rw [← pend, ← r.paid, ← r.priced.pending]
@@ -67,7 +59,7 @@ private theorem allowed (d : Call) (ok : d.ok) : d.Allowed := by
       escrow := ⟨?_, ?_, ?_⟩
       mintLive := fun some_ => ?_
       authority := ?_
-      room := ⟨total ▸ virt ▸ r.priced.sum, rolled, owed⟩ }
+      room := ⟨total ▸ virt ▸ r.priced.sum, owed⟩ }
   · have all : d.metas.take 6 = d.metas := List.take_of_length_le (Nat.le_of_eq r.six)
     unfold Attempt.Distinct
     rw [← all, show (d.metas.take 6).map TxAccMeta.key = List.ofFn x.key from r.saw.keys]
@@ -156,19 +148,17 @@ private theorem epochRead (d : Call) (ok : d.ok) :
 /-- The four numbers of the config and the one of the epoch that the program computes. -/
 private theorem numbers (d : Call) (ok : d.ok) : ∃ x a b, Ran d x a b ∧
     rewRate (d.cfgData d.committed) = b.rate ∧ rewActiveQuote (d.cfgData d.committed) = 0 ∧
-    rewRollover (d.cfgData d.committed) = b.rollover ∧ rewPending (d.cfgData d.committed) = b.pending ∧
+    rewPending (d.cfgData d.committed) = b.pending ∧
     epQuotePaid (d.epochData d.committed) = b.paid := by
   obtain ⟨x, a, b, r⟩ := ran d ok
   obtain ⟨cfgAfter, cfgSize⟩ := r.configAfter
   obtain ⟨epAfter, epSize⟩ := r.epochAfter
   have cfg := config_word _ cfgSize b
-  refine ⟨x, a, b, r, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨x, a, b, r, ?_, ?_, ?_, ?_⟩
   · rw [cfgAfter]
     exact cfg (312, b.rate) (by simp [configWords])
   · rw [cfgAfter]
     exact cfg (328, 0) (by simp [configWords])
-  · rw [cfgAfter]
-    exact cfg (336, b.rollover) (by simp [configWords])
   · rw [cfgAfter]
     exact cfg (344, b.pending) (by simp [configWords])
   · rw [epAfter]
@@ -178,17 +168,17 @@ theorem potIsShared : PotIsShared := by
   intro d ok
   have cfg := configRead d ok
   have ep := epochRead d ok
-  obtain ⟨x, a, b, r, _, _, rolled, owed, paid⟩ := numbers d ok
-  obtain ⟨pot, _, _, _, roll, pend, _⟩ := r.fields
+  obtain ⟨x, a, b, r, _, _, owed, paid⟩ := numbers d ok
+  obtain ⟨pot, _, _, _, pend, _⟩ := r.fields
   rw [cfg, ep]
   change (epQuotePaid (d.epochData d.committed)).toNat = d.paid ∧
     (rewPending (d.cfgData d.committed)).toNat = (rewPending (d.cfgData d.c)).toNat + d.paid ∧
-    (rewRollover (d.cfgData d.committed)).toNat + d.paid =
-      (rewRollover (d.cfgData d.c)).toNat + d.epoch.before.pot.toNat
+    d.paid ≤ d.epoch.before.pot.toNat
   refine ⟨?_, ?_, ?_⟩
   · rw [paid, r.paid]
   · rw [owed, r.priced.pending, r.paid, pend]
-  · rw [rolled, ← r.paid, r.priced.rollover, roll, pot]
+  · rw [← r.paid, ← pot]
+    exact r.priced.share
 
 theorem burnsTheBids : BurnsTheBids := by
   intro d ok
@@ -274,7 +264,7 @@ theorem settlesTheEpoch : SettlesTheEpoch := by
   have A := allowed d ok
   have read := epochRead d ok
   have held := (survive d ok).2
-  obtain ⟨x, a, b, r, _, _, _, _, paid⟩ := numbers d ok
+  obtain ⟨x, a, b, r, _, _, _, paid⟩ := numbers d ok
   obtain ⟨epAfter, epSize⟩ := r.epochAfter
   have epKept := r.keptAll r.epochSat rfl (List.mem_cons_of_mem _ (List.mem_cons_self ..)) (by decide)
   rw [r.named.epoch] at epKept
@@ -385,12 +375,13 @@ theorem nothingElseChanges : NothingElseChanges := by
   obtain ⟨cfgAfter, cfgSize⟩ := r.configAfter
   have cfgKept := r.keptAll r.configSat rfl (List.mem_cons_self ..) (by decide)
   rw [r.named.config] at cfgKept
-  have outside : ∀ {o w : Nat}, o + w ≤ 312 ∨ (320 ≤ o ∧ o + w ≤ 328) ∨ 352 ≤ o → ∀ i < w,
+  have outside : ∀ {o w : Nat}, o + w ≤ 312 ∨ (320 ≤ o ∧ o + w ≤ 328) ∨ (336 ≤ o ∧ o + w ≤ 344) ∨ 352 ≤ o →
+      ∀ i < w,
       byteArrayRead (d.cfgData d.committed) (o + i) = byteArrayRead (d.cfgData d.c) (o + i) := fun {o w} out i lt => by
     rw [cfgAfter, byte_patched_outside]
     intro word listed
     simp only [configWords, List.mem_cons, List.not_mem_nil, or_false] at listed
-    rcases listed with rfl | rfl | rfl | rfl
+    rcases listed with rfl | rfl | rfl
     all_goals
       simp only [UInt64.toNat_ofNat, Nat.reducePow, Nat.reduceMod]
       omega
@@ -418,7 +409,7 @@ theorem nothingElseChanges : NothingElseChanges := by
       rfl,
       MemBytes.byteArrayReadU64_congr (outside (by decide)),
       ?_,
-      rfl,
+      MemBytes.byteArrayReadU64_congr (outside (by decide)),
       rfl,
       MemBytes.byteArrayReadU64_congr (outside (by decide)),
       MemBytes.byteArrayReadU64_congr (outside (by decide))⟩

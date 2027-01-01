@@ -30,13 +30,11 @@ structure SettleRead where
   endSlot : UInt64
   rate : UInt64
   minRate : UInt64
-  rollover : UInt64
   pending : UInt64
   epochId : UInt64
 
 structure SettlePlan where
   paid : UInt64
-  rollover : UInt64
   pending : UInt64
   rate : UInt64
 
@@ -57,7 +55,6 @@ open Settle LeanSVM.Verify.Query in
            endSlot := ← word epoch Rec.Epoch.endSlotOff
            rate := ← word config Rec.Reward.rateOff
            minRate := ← word config Rec.Reward.minRateOff
-           rollover := ← word config Rec.Reward.rolloverOff
            pending := ← word config Rec.Reward.pendingClaimsOff
            epochId := ← word epoch Rec.Epoch.epochIdOff }
 
@@ -79,11 +76,9 @@ open LeanSVM.Verify.Query in
   Scalar.require (slot ≥ a.endSlot) RErr.epochNotEnded
   let bids ← Scalar.add a.total a.virtBids
   let paid ← Scalar.ite (a.total == 0) (Scalar.pure 0) (Scalar.mulDiv a.pot a.total bids)
-  let rest ← Scalar.sub a.pot paid
-  let rollover ← Scalar.add a.rollover rest
   let pending ← Scalar.add a.pending paid
   let rate ← nextRate a
-  return { paid, rollover, pending, rate }
+  return { paid, pending, rate }
 
 /-- The reward authority `["rewm", config]`, at the bump the config stores. It owns the escrow. -/
 def settleAuthority : PdaCheck (Fin 6) :=
@@ -98,7 +93,7 @@ open Settle in
       BoundEntries.cons authority false true BoundEntries.nil)
 
 @[inline] def settleConfigWrites (b : SettlePlan) : Writes :=
-  .put Rec.Reward.rateOff b.rate <| .put Rec.Reward.activeQuoteOff 0 <| .put Rec.Reward.rolloverOff b.rollover <|
+  .put Rec.Reward.rateOff b.rate <| .put Rec.Reward.activeQuoteOff 0 <|
   .put Rec.Reward.pendingClaimsOff b.pending .nil
 
 /-- The first word of the epoch record holds the magic and the settled flag. -/

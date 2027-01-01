@@ -15,7 +15,7 @@ namespace Percolator.Reward.Proofs.HistoryWitness
 open LeanSVM LeanSVM.Verify LeanSVM.Verify.ConstructiveChainAuto
 open Percolator Percolator.Reward Percolator.Reward.Handlers Percolator.Reward.Audit.History
 open Percolator.Core.Abi
-open Percolator.Reward.Proofs.StartEpoch (wPid wConfig wEpoch wAuthority)
+open Percolator.Reward.Proofs.StartEpoch (wPid wConfig wEpoch wAuthority wClaim)
 open Percolator.Reward.Proofs.InitReward (wTargetMint wTargetEscrow)
 open Percolator.Reward.Proofs.ClaimArrivesWitness (cpi)
 
@@ -25,7 +25,7 @@ open Percolator.Reward.Proofs.ClaimArrivesWitness (cpi)
 def cfg₀ : Rec.Reward := Rec.Reward.readBytes (c₂.acctOrEmpty wConfig).data
 
 def cfg₃ : Rec.Reward :=
-  { cfg₀ with activeEpochAcc := wEpoch, activeEpochId := cfg₀.activeEpochId + 1, activeQuote := 500000, rollover := 0 }
+  { cfg₀ with activeEpochAcc := wEpoch, activeEpochId := cfg₀.activeEpochId + 1, activeQuote := 500000 }
 
 /-- The epoch of 500,000, with this many tokens bid. -/
 def ep₃ (bids : UInt64) : Rec.Epoch :=
@@ -72,9 +72,6 @@ theorem toSetUp (vault : ∀ seeds, DslPdaQuery.pdaMatchesBytes seeds wPid abiVa
       rcases cannot with ⟨-, seeds, matched⟩ | ⟨_, no⟩
       · exact vault seeds matched
       · exact no trivial
-  have blankConfig : ¬ IsReward c₁ wPid wConfig := by
-    unfold IsReward IsRecord
-    decide +kernel
   have initStep : MoneyStep dep wConfig c₁ (.ours init.metas init.sg init.ix init.calls) c₂ := by
     obtain ⟨post, ran⟩ := initOk
     have committed : init.committed = commitIx c₁ init.metas init.sg post := by
@@ -84,40 +81,165 @@ theorem toSetUp (vault : ∀ seeds, DslPdaQuery.pdaMatchesBytes seeds wPid abiVa
     have calls : post.cpiCalls = init.calls := by
       unfold Attempt.calls
       rw [ran]
-    refine ⟨cpi, [], fun _ _ => none, post, ⟨rule, fun _ _ _ _ _ _ isReward => absurd isReward blankConfig⟩,
-      init.policy, fun k listed => .inl (signs k ?_), init.fits, unlinked_nil, ran, calls,
+    refine ⟨cpi, [], fun _ _ => none, post, rule, init.policy, fun k listed => .inl (signs k ?_), init.fits, unlinked_nil, ran, calls,
       initLeaves.symm.trans committed⟩
     obtain rfl := List.mem_singleton.mp (show k ∈ [wConfig] from listed)
     exact List.mem_cons_self
   exact ⟨_, .entry (show MoneyStep dep wConfig c₀ (.other systemProgId) c₁ from madeStep) <|
     .entry initStep (.nil _)⟩
 
-/-- `StartEpoch` opens the epoch: Core's 500,000 arrives in the vault, and the bidder's accounts stay. -/
+/-- Whom `Collect` leaves alone. -/
+theorem collectKeeps (k : Pubkey) (out : k ∉ [abiWMktKey, abiVaultKey, abiWDestKey]) :
+    collect.committed.acctOrEmpty k = c₂.acctOrEmpty k := by
+  have claimed : collect.claim ≠ 0 := by rw [claims]; decide
+  refine Percolator.Reward.Proofs.Collect.nothingElseChanges _ collectOk k ?_
+  rw [ite_eq_right claimed]
+  exact out
+
+theorem collectPays : Tok (collect.committed.acctOrEmpty abiWDestKey) abiWMintKey wAuthority 500000 := by
+  have claimed : collect.claim ≠ 0 := by rw [claims]; decide
+  have arrived := Percolator.Reward.Proofs.Collect.claimArrives collect collectOk claimed
+    Percolator.Reward.Proofs.ClaimArrivesWitness.deployed
+  refine Tok.move collect collectOk vaultAt₂ arrived.1 (arrived.2.trans ?_)
+  decide +kernel
+
+def startMetas : List TxAccMeta :=
+  [⟨wConfig, true⟩, ⟨wEpoch, true⟩, ⟨abiWMktKey, false⟩, ⟨wClaim, false⟩, ⟨abiWDestKey, false⟩,
+    ⟨splTokenProgId, false⟩]
+
+theorem startFits : AgaveTxBounds collect.committed startMetas [wEpoch] ⟨⟨[1]⟩⟩ := by
+  have claimed : collect.claim ≠ 0 := by rw [claims]; decide
+  refine fits_of (fun m listed => ?_) (show AgaveTxBounds c₂ startMetas [wEpoch] ⟨⟨[1]⟩⟩ from
+    ⟨by decide +kernel, by decide +kernel, by decide +kernel⟩)
+  simp only [startMetas, List.mem_cons, List.not_mem_nil, or_false] at listed
+  rcases listed with rfl | rfl | rfl | rfl | rfl | rfl
+  · exact congrArg (·.data.size) (collectKeeps wConfig (by decide +kernel))
+  · exact congrArg (·.data.size) (collectKeeps wEpoch (by decide +kernel))
+  · exact Percolator.Reward.Proofs.Collect.marketSized collect collectOk claimed
+      Percolator.Reward.Proofs.ClaimArrivesWitness.deployed
+  · exact congrArg (·.data.size) (collectKeeps wClaim (by decide +kernel))
+  · exact collectPays.size.trans vaultAt₂.size.symm
+  · exact congrArg (·.data.size) (collectKeeps splTokenProgId (by decide +kernel))
+
+noncomputable def start : Audit.StartEpoch.Call :=
+  { c := collect.committed, pid := wPid, sg := [wEpoch], ix := ⟨⟨[1]⟩⟩, metas := startMetas,
+    cpi := cpi, linked := [pubkeyToBytes abiVaultPid], returns := fun _ _ => none, enough := Nat.le_refl _,
+    fits := startFits, opcode := by decide +kernel,
+    policy := Percolator.Reward.Proofs.ClaimArrivesWitness.policy,
+    unlinked := by unfold PinnedUnlinked; decide +kernel }
+
+/-- What `StartEpoch` finds, and that it succeeds. -/
+theorem startOk : start.ok ∧ start.total = 500000 ∧ start.pot = 500000 ∧ start.virtBids = 500000 := by
+  have configHeld : start.config.old = c₂.acctOrEmpty wConfig := collectKeeps wConfig (by decide +kernel)
+  have epochHeld : start.epoch.old = c₂.acctOrEmpty wEpoch := collectKeeps wEpoch (by decide +kernel)
+  have before : start.config.before = cfg₀ := congrArg (fun a : ChainAcct => Rec.Reward.readBytes a.data) configHeld
+  have vaultIs : Tok start.quoteVault.old abiWMintKey wAuthority 500000 := collectPays
+  have slot : start.c.slot.toNat = 60 := by
+    change collect.committed.slot.toNat = 60
+    rw [keeps_slot collect collectOk]
+    rfl
+  have facts : cfg₀.pendingClaims.toNat = 0 ∧ cfg₀.minBatch.toNat = 1000 ∧ cfg₀.rate.toNat = 1000000 ∧
+      cfg₀.epochSlots.toNat = 100 ∧ cfg₀.activeEpochId.toNat + 1 < 2 ^ 64 ∧ cfg₀.activeQuote = 0 ∧
+      cfg₀.market = abiWMktKey ∧ cfg₀.quoteVault = abiWDestKey := by decide +kernel
+  obtain ⟨pending, batch, rate, slots, next, idle, market, vaultKey⟩ := facts
+  have total : start.total = 500000 := by
+    unfold Audit.StartEpoch.Call.total
+    rw [vaultIs.amount_, before, pending]
+  have calm : ¬ start.dust := fun dust => by
+    have small := dust.2
+    rw [total, before, batch] at small
+    omega
+  have pot : start.pot = 500000 := by
+    unfold Audit.StartEpoch.Call.pot
+    simp only [before, rate, calm, total, false_or]
+    decide
+  have virtual : start.virtBids = 500000 := by
+    unfold Audit.StartEpoch.Call.virtBids
+    rw [ite_eq_right calm, pot, before, rate]
+  have allowed : start.Allowed :=
+    { count := rfl
+      distinct := by unfold Attempt.Distinct; decide +kernel
+      writable := ⟨show metaIsWritable startMetas wConfig = true by decide +kernel,
+        show metaIsWritable startMetas wEpoch = true by decide +kernel⟩
+      signed := List.mem_singleton_self wEpoch
+      config := by
+        refine ⟨?_, by rw [before]; exact idle⟩
+        rw [configHeld]
+        change IsRecord (c₂.acctOrEmpty wConfig) wPid Rec.Reward.size Rec.Reward.marker
+        unfold IsRecord
+        decide +kernel
+      blank := by
+        rw [epochHeld]
+        change IsRecord (c₂.acctOrEmpty wEpoch) wPid Rec.Epoch.size 0
+        unfold IsRecord
+        decide +kernel
+      accounts := by
+        rw [before, market, vaultKey]
+        exact ⟨rfl, rfl, rfl⟩
+      vault := ⟨vaultIs.lives, vaultIs.program, by rw [vaultIs.size]; decide⟩
+      authority := ⟨252, by unfold CanonicalBump; decide +kernel⟩
+      collected := fun _ => by
+        have claimed : collect.claim ≠ 0 := by rw [claims]; decide
+        exact (Percolator.Reward.Proofs.Collect.claimEmptiesTheMarket collect collectOk claimed
+          Percolator.Reward.Proofs.ClaimArrivesWitness.deployed).1
+      pot := by
+        rw [total, pot, before, pending, batch, rate, vaultIs.amount_]
+        exact ⟨Nat.zero_le _, by decide, .inl (by decide), by decide, by decide⟩
+      room := by
+        rw [slot, before, slots]
+        exact ⟨by decide, next⟩ }
+  exact ⟨Percolator.Reward.Proofs.StartEpoch.works start allowed, total, pot, virtual⟩
+
+/-- A call of this history that succeeds on a chain reached so far keeps the history and leaves the program no record
+    but its own. -/
+theorem goOn {c c' : Chain} {e : TxEntry} {keys : List Pubkey}
+    (path : ∃ es, HistoryPath (MoneyStep dep wConfig) c₀ es c)
+    (step : MoneyStep dep wConfig c e c') (rest : ∀ g ∉ keys, c'.acctOrEmpty g = c.acctOrEmpty g)
+    (mine : ∀ k ∈ keys, k ∈ ourKeys ∨ (c.acctOrEmpty k).owner ≠ wPid)
+    (owns : ∀ g, (c.acctOrEmpty g).owner = wPid → g ∈ ourKeys ∨ byteArrayReadU32 (c.acctOrEmpty g).data 0 = 0) :
+    ∀ g, (c'.acctOrEmpty g).owner = wPid → g ∈ ourKeys ∨ byteArrayReadU32 (c'.acctOrEmpty g).data 0 = 0 := by
+  obtain ⟨es, path⟩ := path
+  have began : Began dep c := ⟨rfl, notSystem, notToken, c₀, es, nobody, forget path⟩
+  have blank := Percolator.Reward.Proofs.History.step_blank rfl notSystem (EntryStepWhere.step step)
+    (Percolator.Reward.Proofs.History.inv_of_began began)
+  exact owns_after blank rest mine owns
+
+/-- `Collect` brings Core's 500,000 into the vault and `StartEpoch` opens the epoch with them; the bidder's accounts
+    stay. -/
 theorem opened (vault : ∀ seeds, DslPdaQuery.pdaMatchesBytes seeds wPid abiVaultKey ≠ true) :
     ∃ c, State c 60 cfg₃ (ep₃ 0) 500000 0 1000000 0 ∧
-      ∀ k ∈ [wReceipt, wReceipt2, wBidder, wTargetMint], c.acctOrEmpty k = c₂.acctOrEmpty k := by
-  have claimed : start.claim ≠ 0 := by rw [claims]; decide
-  have frame := (Percolator.Reward.Proofs.StartEpoch.nothingElseChanges _ startOk)
-  have same (k : Pubkey) (out : k ∉ [wConfig, wEpoch, abiDexKey, abiWMktKey, abiVaultKey, abiWDestKey]) :
-      start.committed.acctOrEmpty k = c₂.acctOrEmpty k := by
-    refine frame.2.2.2.2 k ?_
-    rw [ite_eq_right claimed]
-    exact out
-  have pot : start.pot = 500000 := by decide +kernel
-  have total : start.total = 500000 := by decide +kernel
-  have virtual : start.virtBids = 500000 := by decide +kernel
-  have shared := Percolator.Reward.Proofs.StartEpoch.potIsConserved _ startOk
-  have quote : start.config.after.activeQuote = 500000 := UInt64.toNat_inj.mp (by rw [shared.1, pot]; rfl)
-  have rolled : start.config.after.rollover = 0 := by
-    refine UInt64.toNat_inj.mp ?_
-    have sum := shared.2
-    rw [pot, total] at sum
-    exact Nat.add_right_cancel (sum.trans (Nat.zero_add 500000).symm)
+      ∀ k ∈ [wReceipt, wReceipt2, wBidder, wTargetMint],
+        c.acctOrEmpty k = c₂.acctOrEmpty k := by
+  obtain ⟨startOk, total, pot, virtual⟩ := startOk
+  have configHeld : collect.committed.acctOrEmpty wConfig = c₂.acctOrEmpty wConfig := collectKeeps wConfig (by decide +kernel)
+  have collectStep := step_of collect collectOk vault rfl rfl (fun k listed => nomatch listed)
+  have setUp := toSetUp vault
+  have collectMine : ∀ k ∈ [abiWMktKey, abiVaultKey, abiWDestKey],
+      k ∈ ourKeys ∨ (c₂.acctOrEmpty k).owner ≠ wPid := by decide +kernel
+  have owns₁ := goOn (keys := [abiWMktKey, abiVaultKey, abiWDestKey]) setUp collectStep
+    (fun g out => collectKeeps g out) collectMine (fun g owned => .inl (ownedByUs₂ g owned))
+  have path₁ := longer setUp collectStep
+  have step := step_of start startOk vault rfl rfl (fun k listed => by
+      obtain rfl := List.mem_singleton.mp (show k ∈ [wEpoch] from listed)
+      exact List.mem_cons_of_mem _ List.mem_cons_self)
+  have frame := Percolator.Reward.Proofs.StartEpoch.nothingElseChanges _ startOk
+  have startKeeps (k : Pubkey) (out : k ∉ [wConfig, wEpoch]) :
+      start.committed.acctOrEmpty k = collect.committed.acctOrEmpty k := frame.2.2.2.2.1 k out
+  have before : start.config.before = cfg₀ :=
+    congrArg (fun a : ChainAcct => Rec.Reward.readBytes a.data)
+      (show start.config.old = c₂.acctOrEmpty wConfig from configHeld)
+  have quote : start.config.after.activeQuote = 500000 := UInt64.toNat_inj.mp (by
+    rw [(Percolator.Reward.Proofs.StartEpoch.sellsOnlyWhatIsThere _ startOk).1, pot]
+    rfl)
   have configNow : start.config.after = cfg₃ := by
-    rw [frame.1, quote, rolled]
+    rw [frame.1, quote, before]
     rfl
   have epochNow : start.epoch.after = ep₃ 0 := by
-    rw [(Percolator.Reward.Proofs.StartEpoch.opensTheNextEpoch _ startOk).1, pot, virtual]
+    have slot : start.c.slot = 60 := by
+      change collect.committed.slot = 60
+      rw [keeps_slot collect collectOk]
+      rfl
+    rw [(Percolator.Reward.Proofs.StartEpoch.opensTheNextEpoch _ startOk).1, pot, virtual, before, slot]
     rfl
   have configKept := survives start startOk (k := wConfig) frame.2.1.1 frame.2.1.2.1
   have epochKept := survives start startOk (k := wEpoch) frame.2.2.2.1.1 frame.2.2.2.1.2.1
@@ -127,42 +249,37 @@ theorem opened (vault : ∀ seeds, DslPdaQuery.pdaMatchesBytes seeds wPid abiVau
   have epochIs : IsRecord (start.committed.acctOrEmpty wEpoch) wPid Rec.Epoch.size Rec.Epoch.marker := by
     rw [epochKept]
     exact (Percolator.Reward.Proofs.StartEpoch.opensTheNextEpoch _ startOk).2
-  have arrived := Percolator.Reward.Proofs.StartEpoch.claimArrives start startOk claimed
-    Percolator.Reward.Proofs.ClaimArrivesWitness.deployed
-  have vaultNow : Tok (start.committed.acctOrEmpty abiWDestKey) abiWMintKey wAuthority 500000 := by
-    refine Tok.move start startOk vaultAt₂ arrived.1 (arrived.2.trans ?_)
-    decide +kernel
-  have escrow := escrowAt₂.same (same wTargetEscrow (by decide +kernel))
-  have source := sourceAt₂.same (same wSource (by decide +kernel))
-  have bidderQuote := quoteAt₂.same (same wBidderQuote (by decide +kernel))
-  have percProg : cfg₀.percProg = abiVaultPid := by decide +kernel
-  have old : (rewardAt c₂ wConfig).percProg = abiVaultPid := percProg
-  have step := step_of start startOk vault rfl rfl rfl (fun k listed => by
-    obtain rfl := List.mem_singleton.mp (show k ∈ [wEpoch] from listed)
-    exact List.mem_cons_of_mem _ List.mem_cons_self) old
-  obtain ⟨es, path⟩ := toSetUp vault
-  have began : Began dep c₂ := ⟨rfl, notSystem, notToken, c₀, es, nobody, forget path⟩
-  have blank := Percolator.Reward.Proofs.History.step_blank rfl notSystem (EntryStepWhere.step step)
-    (Percolator.Reward.Proofs.History.inv_of_began began)
-  have mine : ∀ k ∈ [wConfig, wEpoch, abiDexKey, abiWMktKey, abiVaultKey, abiWDestKey],
-      k ∈ ourKeys ∨ (c₂.acctOrEmpty k).owner ≠ wPid := by decide +kernel
-  have owns := owns_after (keys := [wConfig, wEpoch, abiDexKey, abiWMktKey, abiVaultKey, abiWDestKey]) blank same
-    mine fun g owned => .inl (ownedByUs₂ g owned)
+  have vaultNow : Tok (start.committed.acctOrEmpty abiWDestKey) abiWMintKey wAuthority 500000 :=
+    collectPays.same (startKeeps abiWDestKey (by decide +kernel))
+  have others : ∀ k ∈ [wTargetMint, splTokenProgId, wBidder, wAuthority, abiWMintKey, wReceipt, wReceipt2,
+      wTargetEscrow, wSource, wBidderQuote],
+      start.committed.acctOrEmpty k = c₂.acctOrEmpty k := fun k listed => by
+    have apart : ∀ k ∈ [wTargetMint, splTokenProgId, wBidder, wAuthority, abiWMintKey, wReceipt, wReceipt2,
+        wTargetEscrow, wSource, wBidderQuote],
+        k ∉ [wConfig, wEpoch] ∧ k ∉ [abiWMktKey, abiVaultKey, abiWDestKey] := by
+      decide +kernel
+    exact (startKeeps k (apart k listed).1).trans (collectKeeps k (apart k listed).2)
+  have escrow := escrowAt₂.same (others wTargetEscrow (by simp))
+  have source := sourceAt₂.same (others wSource (by simp))
+  have bidderQuote := quoteAt₂.same (others wBidderQuote (by simp))
+  have startMine : ∀ k ∈ [wConfig, wEpoch], k ∈ ourKeys ∨ (collect.committed.acctOrEmpty k).owner ≠ wPid :=
+    fun k listed => .inl (by
+      simp only [List.mem_cons, List.not_mem_nil, or_false] at listed
+      rcases listed with rfl | rfl <;> simp [ourKeys])
+  have owns := goOn (keys := [wConfig, wEpoch]) path₁ step startKeeps startMine owns₁
   have slot : start.committed.slot.toNat = 60 := by
     rw [keeps_slot start startOk]
+    change collect.committed.slot.toNat = 60
+    rw [keeps_slot collect collectOk]
     rfl
-  have others : ∀ k ∈ [wTargetMint, splTokenProgId, wBidder, wAuthority, abiWMintKey, wReceipt, wReceipt2],
-      start.committed.acctOrEmpty k = c₂.acctOrEmpty k := fun k listed => by
-    have apart : ∀ k ∈ [wTargetMint, splTokenProgId, wBidder, wAuthority, abiWMintKey, wReceipt, wReceipt2],
-        k ∉ [wConfig, wEpoch, abiDexKey, abiWMktKey, abiVaultKey, abiWDestKey] := by decide +kernel
-    exact same k (apart k listed)
   have blankNotReward : ∀ k ∈ [wReceipt, wReceipt2], ¬ IsRecord (c₂.acctOrEmpty k) wPid Rec.Reward.size
       Rec.Reward.marker := by
     unfold IsRecord
     decide +kernel
   refine ⟨start.committed, ?_, fun k listed => others k ?_⟩
   · exact
-      { path := longer ⟨es, path⟩ step, time := slot,
+      { path := longer path₁ step, time := slot,
+        bump := by decide +kernel,
         sized := sized_of configIs epochIs vaultNow escrow source bidderQuote fun k listed => by
           refine congrArg (·.data.size) (others k ?_)
           simp only [List.mem_cons, List.not_mem_nil, or_false] at listed ⊢
@@ -358,13 +475,13 @@ theorem bidding (vault : ∀ seeds, DslPdaQuery.pdaMatchesBytes seeds wPid abiVa
     · exact .inl apart.2
     · exact .inr (state.source_.program ▸ spl)
     · exact .inr (state.escrow_.program ▸ spl)
-  obtain ⟨-, path, time, owns⟩ := advance bid state ok vault rfl rfl rfl (fun k listed => by
+  obtain ⟨-, path, time, owns⟩ := advance bid state ok vault rfl rfl (fun k listed => by
       change k ∈ [wBidder, r] at listed
       simp only [List.mem_cons, List.not_mem_nil, or_false] at listed ⊢
       rcases listed with rfl | rfl
       · exact .inr (.inr (.inl rfl))
       · exact .inr (.inr (.inr which)))
-    facts.2.2.2.2.2.2.1 [wEpoch, r, wSource, wTargetEscrow] frame mine
+    [wEpoch, r, wSource, wTargetEscrow] frame mine
   have still (k : Pubkey) (out : k ∉ [wEpoch, wSource, wTargetEscrow]) (other : k ≠ r) :
       bid.committed.acctOrEmpty k = c.acctOrEmpty k := by
     refine frame k ?_
@@ -400,7 +517,7 @@ theorem bidding (vault : ∀ seeds, DslPdaQuery.pdaMatchesBytes seeds wPid abiVa
     exact was
   refine ⟨bid.committed, ?_, ⟨receiptIs, by rw [receiptKept]; exact receiptAfter⟩, ?_, frame⟩
   · exact
-      { path := path, time := time,
+      { path := path, time := time, bump := state.bump,
         sized := sized_of configIs epochIs vaultNow escrowNow sourceNow quoteNow fun k listed => by
           have inside : k ∈ [wConfig, wTargetMint, splTokenProgId, wBidder, wAuthority, abiWMintKey, abiWDestKey,
               wBidderQuote] := by
