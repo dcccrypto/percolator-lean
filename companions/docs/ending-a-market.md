@@ -15,18 +15,34 @@ This is for a market that is ended with its seats open. When only the creator le
 
 1. **While the price still lives, tell the traders and let them close.** Every position that is open when the price stops is closed later at the last mark, and a position can hardly be closed by its owner after the last price (`pool-orders.md`). The mark follows
    the source in small steps: stop only when it has got there. In the test the source fell from $100 to $70 and the price stopped with the mark at $97.62: a seat with $900 and a long of 5 got $882.60. With the mark at $70 it got $744.50 (`before`).
-2. **Close every broke position now** (Core Op 12; anybody can send it, for any portfolio). Its debt is paid from the buffer, and a staker who leaves first leaves it to the stakers who stay, and then to the winners: with a debt of $186.50 the staker of $300 got $300.00 and
+2. **Launcher `Distribute` now, before a broke position is closed;** anybody can send it. It puts the stakers' part of the fees that wait into the buffer, and the buffer pays the debts of step 3. Send it in a transaction of its own; 909 means that nothing waits, then go on.
+   Until the wind-down anybody can still stake, and fees that wait are shared by whoever has a stake when they are paid: a newcomer with as much as the buffer holds got half of the stakers' part, $19.20 of $38.40. Paid out first, he got none of it (`before`). After a debt there is less in the buffer, and the same new stake is a larger part of it. That is why this step is in front of the next one (table below).
+3. **Then close every broke position at once** (Core Op 12; anybody can send it, for any portfolio). Its debt is paid from the buffer, and a staker who leaves first leaves it to the stakers who stay, and then to the winners: with a debt of $186.50 the staker of $300 got $300.00 and
    the winner $1,491.50, instead of $113.50 and $1,678.00 (`ahead`, `before`; there he was the only staker).
-   After such a close the mark stands still until somebody looks at the pool (`pool-orders.md`): send a look (controller Op 21 with the pool's accounts alone) and `Crank`. While the pool is at its stop a look is not enough: the mark makes no step that would cost the pool more until the seats that win against it have been closed, which anybody may do. See once more that the mark is at the source before step 4. A keeper does all of this by itself. (Read in the source, no row.)
-3. **Launcher `Distribute` now,** anybody can send it; directly after the last close of step 2, because when a debt has left little in the buffer a small new stake is a large part of it. Until the wind-down anybody can still stake, and fees that wait are shared by whoever has a stake when they are paid: a newcomer with as much as the buffer holds got half of the stakers' part, $19.20 of $38.40. Paid out first, he got none of it (`before`).
-   When a debt is larger than the buffer, fees that are in it go to the winners and not back to the stakers.
-4. Stop the price. **Look for broke positions once more at once:** Core takes Op 12 until the last price is `maxStaleness` slots old, then not again before the wind-down (106). A stake can leave after 1,500 slots, and the market waits 9,000. Then send Core Op 14. If a close in step 2 or 4 has ended the market by itself (see above), neither the wait nor Op 14 is needed.
-5. For every portfolio with a position, the pool's too: Core Op 12 if it is broke, else Core Op 10, then Core Op 13. Then Core Op 16, and Core Op 17 for each gain that is still owed. Anybody can send all of these; no owner is needed.
+   If the pool held a part of the other side, the mark stands still after such a close until somebody looks at the pool; if traders held all of it, the mark goes on by itself (`stands`). Send a look in either case (controller Op 21 with the pool's accounts alone) and `Crank`. While the pool is at its stop a look is not enough: the mark makes no step that would cost the pool more until the seats that win against it have been closed, which anybody may do (`pool-orders.md`; read in the source, no row). See once more that the mark is at the source before step 4. A keeper looks and cranks by itself.
+4. Stop the price. **Look for broke positions once more at once,** again with `Distribute` in front if fees wait: Core takes Op 12 until the last price is `maxStaleness` slots old, then not again before the wind-down (106). A stake can leave after 1,500 slots, and the market waits 9,000. Then send Core Op 14. If a close in step 3 or 4 has ended the market by itself (see above), neither the wait nor Op 14 is needed.
+5. `Distribute` if fees wait. Then, for every portfolio with a position, the pool's too: Core Op 12 if it is broke, else Core Op 10, then Core Op 13. Then Core Op 16, and Core Op 17 for each gain that is still owed. Anybody can send all of these; no owner is needed.
 6. `Distribute` again if fees wait (with nothing to pay out it is refused, 909), in front of every withdrawal of a stake: fees that still wait are no part of a share. In the test two stakers of $1 and $100 who took first got $1.00 and $100.00, and the buffer's $38.40 went to the creator's side (with fewer than 2,000 shares left the buffer gets nothing; `lastfees.unpaid`).
 7. Then the stakers take their money: ask (`RequestWithdraw`), wait, take, close the receipt (a part of less than one unit cannot be taken: `Forfeit`, then close). In a resolved market everybody gets their shares' part, also on a request that was made long before; before that a request pays at most what it fixed. No staker has to wait for this step:
-   while a debt is not closed yet it is better for him to leave earlier, and worse for the stakers who stay and the winners. That is why steps 2 and 4 come first.
+   while a debt is not closed yet it is better for him to leave earlier, and worse for the stakers who stay and the winners. That is why steps 3 and 4 come first.
 8. The creator takes the pool's money out (controller Op 5), seven days or more after his notice (controller Op 24). He can give it at any time, also when the market has ended, but he cannot take it back, and from its end on nobody can open in his pool. Seats take their money (controller Op 13) and close (controller Op 19).
 9. Core Op 26 deletes the market, if its buffer is empty.
+
+### Who gains and who loses by `Distribute` first
+
+One staker, a winner, a broke seat with a debt of $186.50, and fees that wait, of which $39.28 are the stakers' part (`payout`). It is the same with Core Op 12 and with controller Op 22, which closes a broke seat too and lets the buffer pay. After Core Op 14 it is the same but for the second row: nobody can stake any more (101).
+
+| the stake | `Distribute`, then the close | the close, then `Distribute` | |
+|---|---|---|---|
+| $190, the buffer is larger than the debt | staker $42.78, winner $1,678.00 | the same | nobody loses |
+| the same, and somebody stakes $10 between the two steps | staker $42.78, winner $1,678.00 | staker **$13.68**, winner $1,678.00 | the new stake takes the difference; with $100 the staker keeps $4.83 |
+| $170, the debt is larger than the buffer, but not with the fees in it | staker **$22.78**, winner $1,678.00; the market goes on | staker $39.28, winner **$1,661.50**; the market has ended | $16.50 from the staker to the winner |
+| $100, the debt is larger than both | staker **$0.00**, winner $1,630.78 | staker $39.28, winner **$1,591.50** | $39.28 from the staker to the winner |
+| none | winner $1,491.50 | the same | the creator gets the $39.28 |
+
+**So the stakers lose by this order when a debt is larger than the buffer without those fees: at most their part of the fees that wait, and the winners get it.** We choose it all the same: the buffer is there to pay debts before the winners do, these fees were earned before the debt was booked, and a `Distribute` a minute earlier would have put them there. In the other order the stakers keep them only if nobody else stakes in between.
+
+No program holds anybody to this order. Anybody can send either step, and the one that lands first decides. It also does nothing about a stake that is there before `Distribute`: that one has its part of the fees and of the debt. $10 lost $7.36 with the debt of $186.50 and won $0.89 with one of $21.50. What helps is that little waits: send `Distribute` often, not only at the end.
 
 ## Who can empty each place
 
@@ -57,6 +73,7 @@ SOL amounts at 2,575 lamports a byte, 128 bytes on top.
 - A seat of 0.000001 contract against the creator's notice (`locked`).
 - A market that never had a price (`half`); a paused feed, a halted relay, price keys removed (`stopped`); an own wish, a close by the pool, and both at once, open at the end (`wishes`).
 - What the order above is for: a debt closed while the market waits or only after it, fees paid out before the end or after it, a mark that has not reached the source (`before`).
+- `Distribute` and the close of a broke seat in both orders, with a new stake between them or in front of them (`payout`; with `ORDER=close-first` the rows for the order above are red). The mark after such a close (`stands`).
 - A small market, 130 in the pool, 50 in the buffer, one seat of 20 with a long of 0.05 (and a stranger on the other side, with 20 and a short of 0.15), its end 9,000 slots after the last price. Nothing was stuck but $0.001 and the dollar of a seat that never came back. Who got how much goes by the price (`small`):
 
 | the price | pool | buffer | the seat | together, of 200 |
@@ -65,7 +82,7 @@ SOL amounts at 2,575 lamports a byte, 128 bytes on top.
 | up 30 % | 133.23 | 50.00 | 21.45 | 204.68 |
 | down 30 % | 127.23 | 50.00 | 18.45 | 195.68 |
 
-- Random markets, each drained in two orders (`random`; as many as fit into the time, more than 200 in the run of 1 Jan). A seat got the same in both, but for the case of steps 2 and 4: the buffer was larger or smaller when a debt was closed.
+- Random markets, each drained in two orders (`random`; as many as fit into the time, more than 200 in the run of 1 Jan). A seat got the same in both, but for the case of steps 2 to 4: the buffer was larger or smaller when a debt was closed.
 
 **Not covered:** a program that is replaced or stopped, but for the controller (`closed-dex.md`, 6: the money waits until it runs again); BufferTranche, PositionCustody and LongTailVault, which the launch does not use; markets on
 a Pyth feed; many seats at once. The page describes these files, not a promise about later ones.
