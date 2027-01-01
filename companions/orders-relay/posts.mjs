@@ -1,6 +1,6 @@
 /**
  * Which call goes to the node next. The relay has CAP calls a second for everything, and this is the one place that gives them out.
- * Order: a fill's first post (closes before openings, and within each the seat that has had the fewest in the last ten seconds, so that nobody fills the line for the others); then in turns a fill that the node has lost, or another try of an order, and reads and questions; then repeats, and those only while RESERVE calls are left for first posts. One first post in four gives way to a try of a close that other keys signed, if one waits. Reads get one in four at least, while any wait.
+ * Order: a fill's first post (closes before openings, and within each the seat that has had the fewest in the last ten seconds, so that nobody fills the line for the others); a second fill of a close that has not gone yet goes before any opening's first post; then in turns a fill that the node has lost, or another try of an order, and reads and questions; then repeats, and those only while RESERVE calls are left for first posts. One first post in four gives way to a try of a close that other keys signed, if one waits. Reads get one in four at least, while any wait.
  * A fill is repeated from AGAIN ms after its post, each EVERY ms, until it is known as confirmed or the servers have stopped handing it over. No word of it counts as "not confirmed".
  * The relay believes nobody: a fill is kept under all its bytes, not under its name (its first signature), so nobody's broken copy stands for the whole one, and what carries a wrong signature is not kept at all.
  * No clock and no socket in here: `now` comes from outside, and `next()` says what to send.
@@ -73,9 +73,9 @@ export class Posts {
   /** does x go before y? */
   before(x, y, t) { if (x.close !== y.close) return x.close; const a = this.had(x, t), b = this.had(y, t); return a !== b ? a < b : x.born < y.born; }
   pick(t) {
-    let first, other, lost, again; for (const x of this.fills.values()) {
+    let first, other, retry, lost, again; for (const x of this.fills.values()) {
       if (!this.alive(x, t)) continue;
-      if (!x.sent) { if (t - x.born > STALE && !x.second) { x.over = true; this.n.stale++; continue; } if (!x.second) { if (!first || this.before(x, first, t)) first = x; continue; } if (x.unlike && x.close && (!other || x.came < other.came)) other = x; if (!lost || (x.close && !lost.close) || (x.close === lost.close && x.came < lost.at)) { lost = x; lost.at = x.came; } continue; }
+      if (!x.sent) { if (t - x.born > STALE && !x.second) { x.over = true; this.n.stale++; continue; } if (!x.second) { if (!first || this.before(x, first, t)) first = x; continue; } if (x.close && (!retry || x.came < retry.came)) retry = x; if (x.unlike && x.close && (!other || x.came < other.came)) other = x; if (!lost || (x.close && !lost.close) || (x.close === lost.close && x.came < lost.at)) { lost = x; lost.at = x.came; } continue; }
       if (x.lost && t - x.last >= (x.failed === undefined && this.room <= RESERVE ? EVERY : SOON)) { if (!lost || (x.close && !lost.close) || (x.close === lost.close && x.last < lost.at)) { lost = x; lost.at = x.last; } continue; }
       if (t - (x.sent === 1 ? x.sentAt : x.last) >= (x.sent === 1 ? AGAIN : EVERY) && (!again || x.sent < again.sent || (x.sent === again.sent && x.last < again.last))) again = x;
     }
@@ -84,6 +84,8 @@ export class Posts {
     const go = (x, why) => { this.turn++; x.sent++; x.last = t; x.sentAt ??= t; x.lost = !!x.missing; x.failed = undefined; this.n[why]++; return { fill: x, why }; };
     /* one first post in four gives way to such fills (all of them together) that have not gone yet: whoever signs with a server can make its fill look like another try (his own transaction with the order's number, handed over before it), and behind every first post it might never go. Closes only: on a chain that drops blocks most of the second tries are openings, and they would take the places of closes (from 18 orders a second on) */
     if (first && other && this.ahead++ % 4 === 3) return go(other, "lost");
+    /* and no opening's first post goes before such a fill of a close, whoever signed it */
+    if (first && !first.close && retry) return go(retry, "lost");
     if (first) { if (first.seat) for (const k of first.by) this.seats.set(first.seat + k, [...(this.seats.get(first.seat + k) ?? []), t]); return go(first, "first"); } if (lost) return go(lost, "lost"); if (again && this.room > RESERVE) return go(again, "again");
   }
   clean() {
