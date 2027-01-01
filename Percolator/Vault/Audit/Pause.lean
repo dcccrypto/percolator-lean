@@ -130,8 +130,9 @@ def Units (portfolio : ByteArray) (market : UInt64) : UInt64 :=
   if i < MAX_LEGS.toNat then (readPflLeg portfolio i).rawBasis else 0
 
 /-- After a pause the AMM takes no new positions, whether it was told to stop or never quotes: every quote such an AMM
-    accepts, on any chain, reduces the vault's position, by at most its units. On a cut market (bit 2 of byte 34 of the
-    request, which Core sets) it quotes only a plain close (mode 1). That Core closes no more than the contracts held is
+    accepts, on any chain, reduces the vault's position, by at most its units. On a cut market, and on one whose
+    price is stale or that winds down (bits 2 and 1 of byte 34 of the request, which Core sets), it quotes only a plain
+    close (mode 1). That Core closes no more than the contracts held is
     read in Core's code, not proved. The AMM never changes the byte of `NeverQuotes` after it created the context. -/
 def ShutOnlyReduces : Prop :=
   ∀ (c : Chain) (pid : Pubkey) (ms : List TxAccMeta) (sg : List Pubkey) (ix : ByteArray),
@@ -141,7 +142,7 @@ def ShutOnlyReduces : Prop :=
   Shut (c.acctOrEmpty context).data c.slot ∨ NeverQuotes c context →
   Reduces portfolio (byteArrayReadU64 ix 40) (byteArrayRead ix 32) (byteArrayRead ix 33) ∧
   readQuoteQty ((runOracleAmm c pid ms sg ix).acctOrEmpty context).data 0 ≤ Units portfolio (byteArrayReadU64 ix 40) ∧
-  (byteArrayRead ix 34 &&& 2 ≠ 0 → byteArrayRead ix 32 = 1)
+  (byteArrayRead ix 34 &&& 3 ≠ 0 → byteArrayRead ix 32 = 1)
 
 /-- Nothing else changes: in the vault only the word of the pause, and no other account except the AMM's context,
     which the AMM is given to write. -/
