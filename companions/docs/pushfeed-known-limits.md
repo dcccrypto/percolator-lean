@@ -39,7 +39,7 @@ What is different from the points below for a feed of version 2 (FeedRelay sourc
   keeper that closes within seconds; nothing on chain makes sure of it. Trading pools and other markets do not pay. The same is so in every market whose mark is behind its price.
 - **Very fast markets.** The pushers read the pools at slightly different moments. When the price runs by more than about 15 % a minute (an estimate, not measured) they can differ by
   more than the band, and then there is no new price. The pool still opens on the old one until it is 100 slots old (rows `AGE`), in a market that moves fast; liquidation goes on at the last mark.
-- **No price for longer than the market's `maxStaleness`** (1,500 to 9,000 slots, we use 4,500: 18 to 30 minutes, by how fast the network makes slots): anybody can end the market at the last mark.
+- **No price for longer than the market's `maxStaleness`** (1,500 to 9,000 slots; 9,000 on a token market launched now: 36 to 60 minutes, by how fast the network makes slots): anybody can end the market at the last mark.
   Somebody who can hold two sources apart for that long can end it.
 - A set of 2 of 3 cannot grow to 5 keys (point 15). The change to 3 of 5 for mainnet is a new set, new feeds and new markets.
 
@@ -73,7 +73,7 @@ What is different from the points below for a feed of version 2 (FeedRelay sourc
 
 6. **No quorum, no price.** If fewer than `k` pushers post fresh agreeing prices (outage, disagreement > band, pause), the record stops updating.
    The pool goes on opening on the last agreed price until it is 100 slots old, 24 to 40 s; only a pause or a halt stops it at once. Core treats the market as stale once the price is older than the market's `maxStaleness`
-   (set at creation, 1,500 to 9,000 slots for the markets of users, we use 4,500; Core counts the age from its last
+   (set at creation, 1,500 to 9,000 slots for the markets of users, 9,000 on a token market launched now; Core counts the age from its last
    accepted crank, which may itself use a record up to 150 slots old): it becomes reduce-only and anyone may start its wind-down,
    which is final. This is the same rule Pyth-priced markets follow today.
 7. **A pause stops the price at once.** The guardian, the admin, or one of two pauser keys can pause feeds. A pause makes the record unreadable
