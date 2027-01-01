@@ -1,0 +1,51 @@
+name: batch
+on:
+  push:
+    branches: [ci/batch-0101]
+    paths: ['.github/workflows/batch.yml', 'bin/setup.sh', 'bin/build.sh']
+permissions: { contents: read }
+jobs:
+  base:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash bin/setup.sh
+      - run: bash bin/build.sh base $(cd /w/src && ls -d Percolator/*/Impl Percolator/*/Audit)
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: part-base, path: '/tmp/base.tar.zst', retention-days: 4, compression-level: 0 }
+  first:
+    needs: base
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [Governance, Reward, Incentives, Core]
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { pattern: 'part-base', path: parts }
+      - run: bash bin/setup.sh
+      - run: bash bin/build.sh ${{ matrix.part }} Percolator/${{ matrix.part }}/Proofs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: 'part-${{ matrix.part }}', path: '/tmp/${{ matrix.part }}.tar.zst', retention-days: 4, compression-level: 0 }
+  second:
+    needs: [base, first]
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [BufferPools, Oracles, Matchers, LimitBook, PropAmm]
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { pattern: 'part-{base,Core}', path: parts }
+      - run: bash bin/setup.sh
+      - run: bash bin/build.sh ${{ matrix.part }} Percolator/${{ matrix.part }}/Proofs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: 'part-${{ matrix.part }}', path: '/tmp/${{ matrix.part }}.tar.zst', retention-days: 4, compression-level: 0 }
