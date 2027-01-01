@@ -100,7 +100,7 @@ theorem insurance_nonCpi_coreRely {w : TypedWorld} {pid : Pubkey} {c : Chain}
       Bool.false_eq_true, ↓reduceIte, SolanaM.fail] at h3
     cases h3
 
-/-- `PercolatorVault.dispatch` satisfies `CoreRely` on Ops 5, 6, empty `ix`, and invalid ops (`≥ 10`). -/
+/-- `PercolatorVault.dispatch` satisfies `CoreRely` on Ops 5, 6, 10, empty `ix`, and invalid ops (`≥ 11`). -/
 theorem vault_nonCpi_coreRely {w : TypedWorld} {pid : Pubkey} {c : Chain}
     {ms : List TxAccMeta} {sg : List Pubkey} {ix : ByteArray} {hCpi : VerifyCpiHandler}
     (hNe : pid ≠ w.progId) (hSys : pid ≠ Pubkey.zero) (hSpl : pid ≠ splTokenProgId)
@@ -131,14 +131,26 @@ theorem vault_nonCpi_coreRely {w : TypedWorld} {pid : Pubkey} {c : Chain}
       show ((6 : UInt8) == 4) = false from rfl, show ((6 : UInt8) == 5) = false from rfl,
       beq_self_eq_true, Bool.false_eq_true, ↓reduceIte] at h3
     exact ⟨hPos, _, h3, vault_op6_coreRely hNe hSys hSpl hB live⟩
-  · have hGe : 10 ≤ op.toNat := hOpEq ▸ hGe10
-    have hNeK : ∀ k : UInt8, k.toNat < 10 → (op == k) = false := fun k hk =>
+  · by_cases h10 : op = 10
+    · subst h10
+      simp only [show ((10 : UInt8) == 0) = false from rfl, show ((10 : UInt8) == 1) = false from rfl,
+        show ((10 : UInt8) == 2) = false from rfl, show ((10 : UInt8) == 3) = false from rfl,
+        show ((10 : UInt8) == 4) = false from rfl, show ((10 : UInt8) == 5) = false from rfl,
+        show ((10 : UInt8) == 6) = false from rfl, show ((10 : UInt8) == 7) = false from rfl,
+        show ((10 : UInt8) == 8) = false from rfl, show ((10 : UInt8) == 9) = false from rfl,
+        beq_self_eq_true, Bool.false_eq_true, ↓reduceIte] at h3
+      exact ⟨hPos, _, h3, vault_op10_coreRely hNe hSys hSpl hB live⟩
+    have hGe : 11 ≤ op.toNat := by
+      have hGe : 10 ≤ op.toNat := hOpEq ▸ hGe10
+      have : op.toNat ≠ 10 := fun e => h10 (UInt8.toNat_inj.mp e)
+      omega
+    have hNeK : ∀ k : UInt8, k.toNat < 11 → (op == k) = false := fun k hk =>
       beq_false_of_ne fun e => by
         subst e
         omega
     simp only [hNeK 0 (by decide), hNeK 1 (by decide), hNeK 2 (by decide), hNeK 3 (by decide),
       hNeK 4 (by decide), hNeK 5 (by decide), hNeK 6 (by decide), hNeK 7 (by decide),
-      hNeK 8 (by decide), hNeK 9 (by decide), Bool.false_eq_true, ↓reduceIte, SolanaM.fail] at h3
+      hNeK 8 (by decide), hNeK 9 (by decide), hNeK 10 (by decide), Bool.false_eq_true, ↓reduceIte, SolanaM.fail] at h3
     cases h3
 
 /-- `RewardModule.dispatch` satisfies `CoreRely` on Op 0 (`InitReward`), empty `ix`, and invalid ops (`≥ 5`). -/
