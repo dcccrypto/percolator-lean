@@ -343,7 +343,7 @@ can sit above that leverage until the line of op 22: then nothing can be taken o
 
 **The relay's line when it is full.** A server that has been taken over can delay honest orders by seconds while the line is full, and can make an honest opening wait until its order has ended.
 
-**A server's clock that is set back.** The server then takes no newer price until its clock has passed the time of the last one it took, or until it is started again. It still hears messages and reads accounts meanwhile.
+**A server's clock that is set back.** The server then takes no newer price until its clock has passed the time of the last one it took, or until it is started again.
 
 **Resting orders** (limit, stop loss, take profit): flag 4, a number of their own (from 2^63, 64 at a time, one bit each), any last slot, an optional trigger price
 (flag 8: at or above, else at or below). A changed key ends all orders from before, also when the same key comes back (a wish on chain ends the ordinary ones, not the resting ones). Op 20 ends any of the 64 or all. The program takes them now; the servers
