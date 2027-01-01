@@ -82,6 +82,60 @@ theorem shown (kind : Goal) : Shown (example_ kind true) (example_ kind false) :
   · have was := (allowedOfOk kind _ h).2.2.2.2.2.2.2.2.1
     exact absurd was List.not_mem_nil
 
-theorem promisesNV : PromisesNV := fun kind => ⟨_, _, shown kind⟩
+/-- `exampleMarket` after it was resolved. Its buffer has a key. -/
+def resolvedMarket : ChainAcct :=
+  ⟨abiWMktKey, abiVaultPid, 1, ⟨⟨[0x4D, 0x4B, 0x54, 0x50, STATUS_RESOLVED] ++ List.replicate 11 0 ++
+    pubkeyToBytes abiDexKey ++ List.replicate 64 0 ++ pubkeyToBytes abiWOwnerKey ++ pubkeyToBytes abiWOwnerKey ++
+    List.replicate 192 0 ++ u64ToLeBytes 500_000 ++ List.replicate 16 0 ++ u64ToLeBytes 500_000 ++
+    List.replicate 24 0⟩⟩, false⟩
+
+/-- The payer pays 40,000 into the buffer of the resolved market. -/
+def late (signed : Bool) : Call .buffer where
+  c := WitnessAuto.mkChain 1 [exampleDex, resolvedMarket, openVaultAcct, exampleSource, abiMintAcct]
+  pid := abiVaultPid
+  sg := if signed then [abiWOwnerKey] else []
+  ix := amountIx IxOp.depositBuffer 40_000
+  metas := [⟨abiDexKey, false⟩, ⟨abiWMktKey, true⟩, ⟨abiWOwnerKey, false⟩, ⟨abiWDestKey, true⟩,
+    ⟨abiWMintKey, false⟩, ⟨abiVaultKey, true⟩, ⟨splTokenProgId, false⟩]
+  cpi := defaultCpiHandler
+  linked := []
+  returns := fun _ _ => none
+  enough := Nat.le_refl 7
+  fits := by
+    cases signed
+    all_goals exact ⟨by decide +kernel, by decide +kernel, by decide +kernel⟩
+  opcode := by decide
+  policy := defaultCpiHandler_satisfies_cpiPolicyNested _
+  unlinked := unlinked_nil
+
+theorem late_resolved : (Rec.Market.readBytes (late true).goal.old.data).status = STATUS_RESOLVED := by
+  decide +kernel
+
+theorem late_allowed : (late true).Allowed := by
+  unfold Call.Allowed Attempt.Distinct Goal.Takes IsRecord
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ⟨?_, ?_, ?_, ?_⟩, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  all_goals
+    first
+      | exact ⟨⟨by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel⟩,
+          by decide +kernel, .inr (.inr ⟨late_resolved, by decide +kernel⟩)⟩
+      | decide +kernel
+      | exact List.mem_singleton_self _
+      | (change metaIsWritable _ _ = true
+         decide +kernel)
+
+theorem late_ready : (late true).TokensReady := by
+  unfold Call.TokensReady
+  constructor
+  all_goals decide +kernel
+
+theorem late_shown : Shown (late true) (late false) := by
+  have ok := works .buffer _ late_allowed late_ready ⟨by decide +kernel, by decide, by decide, by decide +kernel⟩
+  refine ⟨late_allowed, late_ready, ?_, rfl, ok, rfl, rfl, rfl, rfl, rfl, fun h => ?_⟩
+  · unfold FundedTransfer
+    decide +kernel
+  · have was := (allowedOfOk .buffer _ h).2.2.2.2.2.2.2.2.1
+    exact absurd was List.not_mem_nil
+
+theorem promisesNV : PromisesNV := ⟨fun kind => ⟨_, _, shown kind⟩, _, _, late_shown, late_resolved⟩
 
 end Percolator.Core.Audit.PayIn

@@ -82,7 +82,7 @@ theorem newPfl : ApartOpStep IxOp.initPortfolio :=
     have count := (CheckedDispatch.exactly_ok d.fits mem ran).1
     let call : NewPfl := { d with enough := Nat.le_of_eq count.symm }
     have done : call.ok := ok
-    obtain ⟨-, -, -, -, -, -, -, -, -, size, unused⟩ := (init_works call).mp done
+    obtain ⟨-, -, -, -, -, -, -, -, -, size, unused, -⟩ := (init_works call).mp done
     obtain ⟨now, -, record, -, only⟩ := init_effect call done
     refine of_kinds (x := call.dex.key) (kinds [call.pfl.key]
       (fun k out => call.after_of_onlyChanges done only out) fun k m => ?_)

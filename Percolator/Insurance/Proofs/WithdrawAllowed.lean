@@ -24,7 +24,7 @@ def withdrawGate (kind : PoolKind) : PdaGate (Fin InsuranceModule.Withdraw.count
 /-- The shares' part of the cash, and the same part of the limit of the request. -/
 def part (v : WithdrawV) : Nat := v.shares.toNat * v.cash.toNat / v.total.toNat
 def most (v : WithdrawV) : Nat := v.shares.toNat * v.limit.toNat / v.requested.toNat
-def pay (v : WithdrawV) : Nat := if v.delay = 0 then part v else min (part v) (most v)
+def pay (v : WithdrawV) : Nat := if v.delay ≠ 0 ∧ ¬ v.status = STATUS_RESOLVED then min (part v) (most v) else part v
 
 /-- What the calculation asks. -/
 def Fine (v : WithdrawV) (slot : UInt64) : Prop :=
@@ -108,18 +108,27 @@ theorem compute_iff (kind : PoolKind) (now slot : UInt64) (v : WithdrawV) (out :
     have flag' : (v.delay != 0) = true := bne_iff_ne.mpr none
     have small (held : v.shares.toNat ≤ v.held.toNat) (total : v.held.toNat ≤ v.total.toNat)
         (asked : v.shares.toNat ≤ v.requested.toNat) :
-        (if UInt64.ofNat (part v) ≤ UInt64.ofNat (most v) then UInt64.ofNat (part v) else UInt64.ofNat (most v)) =
+        (if (v.status == STATUS_RESOLVED ||
+            decide (UInt64.ofNat (part v) ≤ UInt64.ofNat (most v))) = true then
+          UInt64.ofNat (part v) else UInt64.ofNat (most v)) =
           UInt64.ofNat (pay v) ∧ (UInt64.ofNat (pay v)).toNat = pay v := by
       have a := partFits held total
       have b : most v < 2 ^ 64 := Nat.lt_of_le_of_lt (share_le asked) v.limit.toNat_lt
       have le : UInt64.ofNat (part v) ≤ UInt64.ofNat (most v) ↔ part v ≤ most v := by
         rw [UInt64.le_iff_toNat_le, nat a, nat b]
-      unfold pay
-      rw [ite_eq_right none]
+      have cond : (v.status == STATUS_RESOLVED ||
+          decide (UInt64.ofNat (part v) ≤ UInt64.ofNat (most v))) = true ↔ v.status = STATUS_RESOLVED ∨ part v ≤ most v := by
+        rw [Bool.or_eq_true, beq_iff_eq, decide_eq_true_eq, le]
+      by_cases last : v.status = STATUS_RESOLVED
+      · have all : pay v = part v := ite_eq_right fun h => h.2 last
+        rw [ite_eq_left (cond.mpr (.inl last)), all]
+        exact ⟨rfl, nat a⟩
+      have less_ : pay v = min (part v) (most v) := ite_eq_left ⟨none, last⟩
+      rw [less_]
       refine ⟨?_, nat (by omega)⟩
       by_cases less : part v ≤ most v
-      · rw [ite_eq_left (le.mpr less), Nat.min_eq_left less]
-      · rw [ite_eq_right (fun h => less (le.mp h)), Nat.min_eq_right (by omega)]
+      · rw [ite_eq_left (cond.mpr (.inr less)), Nat.min_eq_left less]
+      · rw [ite_eq_right (fun h => (cond.mp h).elim last less), Nat.min_eq_right (by omega)]
     simp only [Scalar.eval_ok_bind, Scalar.eval_ite, flag, flag', Bool.false_eq_true, ite_false, Scalar.eval_pure,
       Except.ok.injEq, Scalar.eval_ok_require, decide_eq_true_eq, Bool.true_and, beq_iff_eq]
     unfold Fine outOf
@@ -255,6 +264,7 @@ def view {kind : PoolKind} (d : Audit.Withdraw kind) : WithdrawV where
   unlockSlot := d.receipt.before.withdrawUnlockSlot
   limit := d.receipt.before.exitCapPayout
   oldMin := d.receipt.before.minShares
+  status := d.mkt.before.status
 
 theorem reads_iff {kind : PoolKind} (d : Audit.Withdraw kind) (v : WithdrawV) :
     (withdraw kind d.c.slot).read.eval d.inputs = .ok v ↔ d.core.key ≠ d.pid ∧
@@ -269,7 +279,7 @@ theorem reads_iff {kind : PoolKind} (d : Audit.Withdraw kind) (v : WithdrawV) :
     Query.arg, Receipt.eval_q.shares, Pool.eval_q.totalShares, Pool.eval_q.cooldownSlots,
     Pool.eval_q.withdrawDelaySlots, Receipt.eval_q.lastDepositSlot,
     Receipt.eval_q.pendingWithdrawShares, Receipt.eval_q.withdrawUnlockSlot,
-    Receipt.eval_q.exitCapPayout, Receipt.eval_q.minShares, keyEqConst, Bool.not_eq_true', decide_eq_false_iff_not]
+    Receipt.eval_q.exitCapPayout, Receipt.eval_q.minShares, Percolator.Rec.Market.eval_q.status, keyEqConst, Bool.not_eq_true', decide_eq_false_iff_not]
   exact Iff.rfl
 
 theorem gate_iff {kind : PoolKind} (d : Audit.Withdraw kind) (own : d.pool.old.owner = d.pid)

@@ -43,7 +43,7 @@ WHAT THIS LEAVES OUT. The page is about the value of one share, not about what I
   the other shares.
 * Locked shares: who makes the first deposit gives 1000 units for shares that belong to nobody.
 * My own request: from the request on I am paid at most what my shares were worth then. So I share the losses after it
-  and not the gains.
+  and not the gains. Only a resolved market pays the gains too.
 
 The premises of all seven hold in one history of the two real programs: `Proofs/ShareStoryEnd.lean`.
 -/

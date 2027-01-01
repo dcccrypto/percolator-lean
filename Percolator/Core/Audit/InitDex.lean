@@ -11,7 +11,7 @@ import Percolator.Core.Program
 Anybody can make a dex: a place where one token is the money. The program creates the vault for that token.
 Nobody has to agree, and nobody administers a dex afterwards.
 Accounts: dex (writable, signs), payer (writable, signs), mint, vault (writable), token program, System program.
-Data: `[0, allowFreeze]`.
+Data: `[0, flags]`: 1 = `allowFreeze`, 2 = the dex is closed, 3 = both.
 The dex account exists already: it belongs to this program, has the size of a dex, and was never used
 (its first four bytes are 0; the program then writes every byte). It signs, so
 nobody else can use the account that you prepared. The vault does not exist yet: it is at the one address of
@@ -20,6 +20,10 @@ nobody else can use the account that you prepared. The vault does not exist yet:
 **WARNING (`allowFreeze = 1`).** The mint may have a freeze authority, as USDC has. Its holder can freeze the vault at
 any time. Then nobody can move any money of this dex, and nothing in this program can undo it. With `allowFreeze = 0`
 the program takes only a mint that nobody can freeze. The dex keeps the choice, so read it before you deposit.
+
+**A closed dex** (`closed = 1`, for good). In it a new portfolio needs the signature of the dex's own key (Op 5). If
+that key is an address of another program, only that program decides who gets a portfolio, and nobody holds a position
+without one. All other operations are as in every dex.
 -/
 set_option autoImplicit false
 
@@ -32,7 +36,8 @@ svm_call Call accounts InitDexAcc entry Core.program opcode IxOp.initDex records
 /-- What the address of the vault is made of. -/
 def vaultSeeds (dex : Pubkey) : List UInt8 := u32ToLeBytes TAG_DEX_VAULT ++ pubkeyToBytes dex
 
-def Call.allowFreeze (d : Call) : UInt8 := byteArrayRead d.ix 1
+def Call.flags (d : Call) : UInt8 := byteArrayRead d.ix 1
+def Call.allowFreeze (d : Call) : UInt8 := d.flags &&& 1
 
 /-- The money of a dex: an initialised mint of the classic SPL Token program that is there (it has lamports), and not
 the mint of wrapped SOL. Token-2022 and wrapped SOL are refused here, and nowhere else. Wrapped SOL must stay
@@ -64,7 +69,7 @@ def Call.Allowed (d : Call) : Prop :=
   d.payer.writable ∧ d.payer.signed ∧ CanPay d.payer (missing d.c.rent d.vault 165) ∧
   d.token.key = splTokenProgId ∧ d.sys.key = systemProgId ∧
   Money d.mint.old d.mint.key ∧
-  d.allowFreeze ≤ 1 ∧ (d.allowFreeze = 0 → NobodyCanFreeze d.mint.old) ∧
+  d.flags ≤ 3 ∧ (d.allowFreeze = 0 → NobodyCanFreeze d.mint.old) ∧
   -- nothing is at the address of the vault yet; SOL sent there before does not stand in the way
   AtCanonical (vaultSeeds d.dex.key) d.pid d.vault.key ∧ d.vault.writable ∧ Unused d.vault
 
@@ -77,6 +82,7 @@ def ExactlyThisDex : Prop := ∀ d : Call, d.ok → d.dex.OnlyDataChanges ∧
   ∃ bump, CanonicalBump (vaultSeeds d.dex.key) d.pid d.vault.key bump ∧
     d.dex.after = { Rec.Dex.readBytes ByteArray.empty with
       vaultBump := bump, decimals := byteArrayRead d.mint.old.data 44, allowFreeze := d.allowFreeze
+      closed := if 2 ≤ d.flags then 1 else 0
       quoteMint := d.mint.key, vaultPda := d.vault.key, nextMarketId := 1 }
 
 /-- 3. The vault is a new token account of the mint, and these are all of its bytes: it is empty, its owner is its own

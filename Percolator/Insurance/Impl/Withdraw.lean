@@ -7,6 +7,10 @@ import Percolator.Insurance.Impl.InitPool
 
 `Withdraw`, op 2 for an insurance pool and op 8 for a buffer pool, as one declared handler. The pool signs the call into
 Core with the seeds of its address and the bump that `InitPool` stored.
+
+Ours, not upstream: the limit of a request does not count when the market is resolved. No loss can come then and nobody
+can deposit, so everybody gets their shares' part, in any order. Otherwise what the limit holds back from the last one
+would lie behind the locked shares for ever.
 -/
 set_option autoImplicit false
 
@@ -34,6 +38,7 @@ structure WithdrawV where
   unlockSlot : UInt64
   limit : UInt64
   oldMin : UInt64
+  status : UInt8
 
 /-- The payout, and what is left of the request. -/
 structure WithdrawOut where
@@ -63,7 +68,8 @@ open Withdraw in
 
 open Withdraw in
 /-- `Withdraw`: give up shares for their part of the cash that is in the market now. In a pool with a waiting time, only
-    requested shares, and at most the same part of the limit that the request fixed.
+    requested shares, and at most the same part of the limit that the request fixed. The limit does not count
+    when the market is resolved.
     Accounts: `pool (W), receipt (W), owner (S), dex, mkt (W), dest (W), mint, vault (W), token, core`.
     Ix data: `[op, shares:u64, least:u64]`. -/
 @[inline] def withdraw (kind : PoolKind) (_ : UInt64) :
@@ -94,7 +100,7 @@ open Withdraw in
              lastDeposit := ← Receipt.q.lastDepositSlot receipt
              requested := ← Receipt.q.pendingWithdrawShares receipt
              unlockSlot := ← Receipt.q.withdrawUnlockSlot receipt, limit := ← Receipt.q.exitCapPayout receipt
-             oldMin := ← Receipt.q.minShares receipt }
+             oldMin := ← Receipt.q.minShares receipt, status := ← Percolator.Rec.Market.q.status mkt }
   compute := fun a slot => do
     Scalar.require (0 < a.shares && 0 < a.least) PErr.invalidParams
     Scalar.require (a.shares <= a.held) PErr.insufficientFunds
@@ -107,7 +113,7 @@ open Withdraw in
       Scalar.require (a.shares <= a.requested) IErr.withdrawExceedsRequest
       Scalar.require (a.unlockSlot <= slot) IErr.withdrawTimerActive
       Scalar.mulDiv a.shares a.limit a.requested
-    let payout := if part <= most then part else most
+    let payout := if a.status == STATUS_RESOLVED || part <= most then part else most
     Scalar.require (a.least <= payout) IErr.minPayoutNotMet
     -- What is left of the request. A request that is used up is gone.
     let left := if a.delay == 0 then a.requested else a.requested - a.shares

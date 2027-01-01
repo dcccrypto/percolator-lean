@@ -14,12 +14,13 @@ namespace Percolator.Rec
 
 open LeanSVM
 
-/-- One DEX. No trade and no refresh changes it, so markets can run in parallel. -/
+/-- One DEX. No trade and no refresh changes it, so markets can run in parallel. `closed` is not 0 in a closed DEX: a
+new portfolio there needs the signature of the DEX's own key (`Core/Audit/ClosedDex.lean`). -/
 svm_struct Dex marker "PDEX" error Percolator.PErr.invalidMagic where
   | vaultBump       : u8     @ 4
   | decimals        : u8     @ 5
   | allowFreeze     : u8     @ 6
-  | reserved        : u8     @ 7
+  | closed          : u8     @ 7
   | quoteMint       : pubkey @ 8
   | vaultPda        : pubkey @ 40
   | nextMarketId    : u64    @ 72

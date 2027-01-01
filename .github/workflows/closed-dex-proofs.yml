@@ -1,0 +1,48 @@
+# The proofs of rw/closed-dex: every module of Percolator through the kernel, then the axiom audit.
+name: closed-dex-proofs
+on:
+  push:
+    branches: ['rw/closed-dex', 'rw/core-bufferfix', 'ci/pipe-status']
+permissions:
+  contents: read
+  statuses: write
+env:
+  LEAN_NUM_THREADS: 2
+  TESTED: ${{ github.sha }}
+# `shell: bash` runs every step with -e and pipefail: a step fails when any command of a pipe fails.
+defaults:
+  run:
+    shell: bash
+jobs:
+  proofs:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 1 }
+      - run: '[ "$(git rev-parse HEAD)" = "$TESTED" ]'
+      - run: sudo fallocate -l 20G /mnt/sw && sudo chmod 600 /mnt/sw && sudo mkswap /mnt/sw && sudo swapon /mnt/sw
+      - run: curl -sSfL --retry 8 --retry-all-errors -o /tmp/e.sh https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh && sh /tmp/e.sh -y --default-toolchain none && echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - uses: actions/cache/restore@v4
+        with: { path: .lake, key: closedp-none, restore-keys: "closedp-\ncore457p-\ncore73-51708291465-b" }
+      - name: Every module
+        run: set -o pipefail; timeout 320m lake build Percolator 2>&1 | tee /tmp/build.log | grep -v "^. \[.*Built\|Replayed" | tail -80
+      - if: failure()
+        run: grep -nE "^error|error:" -A25 /tmp/build.log | head -400
+      - uses: actions/cache/save@v4
+        if: always()
+        with: { path: .lake, key: "closedp-${{ github.run_id }}" }
+      - name: No sorry, standard axioms only
+        run: lake env lean scripts/AxiomAudit.lean
+      # The step above is only worth something if it can fail: with one axiom added to the root module it must.
+      - name: The audit refuses an added axiom
+        run: |
+          printf '\naxiom selfTestAxiom : False\ntheorem selfTestTheorem : False := selfTestAxiom\n' >> Percolator.lean
+          lake build Percolator 2>&1 | tail -5
+          r=0; lake env lean scripts/AxiomAudit.lean > /tmp/selftest.log 2>&1 || r=$?
+          tail -5 /tmp/selftest.log
+          [ "$r" != 0 ] && grep -q 'rests on selfTestAxiom' /tmp/selftest.log
+      - if: always()
+        env: { GH_TOKEN: "${{ github.token }}", RESULT: "${{ job.status }}" }
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/statuses/$TESTED" -f state="$RESULT" -f context=core-proofs -f description="All Core proofs, on this commit" -f target_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"

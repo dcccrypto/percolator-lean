@@ -51,7 +51,8 @@ structure InitDexRead where
 
 /-- Every field of a new dex. -/
 @[inline] def newDex (bump : UInt8) (v : InitDexRead) : Writes :=
-  Rec.Dex.init { vaultBump := bump, decimals := v.decimals, allowFreeze := v.allowFreeze, reserved := 0
+  Rec.Dex.init { vaultBump := bump, decimals := v.decimals, allowFreeze := v.allowFreeze &&& 1
+                 closed := if 2 <= v.allowFreeze then 1 else 0
                  quoteMint := v.quoteMint, vaultPda := v.vault, nextMarketId := 1 }
 
 @[inline] def initDex (signer : PdaSigner (Fin InitDexAcc.count)) (_now : UInt64) :
@@ -72,9 +73,9 @@ structure InitDexRead where
     return { ixLen, allowFreeze, decimals, ready, freezeTag, quoteMint, vault }
   compute := fun v _ => do
     Scalar.require (v.ixLen == 2) Err.invalidInstructionData
-    Scalar.require (v.allowFreeze <= 1) Err.invalidInstructionData
+    Scalar.require (v.allowFreeze <= 3) Err.invalidInstructionData
     Scalar.require (v.ready == 1) Err.invalidAccountData
-    Scalar.require (v.allowFreeze != 0 || v.freezeTag == 0) Err.invalidAccountData
+    Scalar.require ((v.allowFreeze &&& 1) != 0 || v.freezeTag == 0) Err.invalidAccountData
   fields := fun _ v _ _ => newDex signer.bump v
   event := fun _ slot _ => ⟨0, slot, 0, 0, 0⟩
 

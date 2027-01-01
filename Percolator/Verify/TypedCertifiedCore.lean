@@ -2,6 +2,7 @@ import LeanSVM.Verify.CheckedDispatch
 import Percolator.Core.Program
 import Percolator.Core.Proofs.ApartRows
 import Percolator.Core.Proofs.BufferRows
+import Percolator.Core.Proofs.ClosedDex
 import Percolator.Core.Proofs.CoveredRows
 import Percolator.Core.Proofs.CrossMarginFull
 import Percolator.Core.Proofs.GrowthRows
@@ -22,8 +23,8 @@ open LeanSVM LeanSVM.Input LeanSVM.Verify LeanSVM.AccountView
 open Percolator Percolator.Core
 open LeanSVM.Verify.CheckedDispatch
 open Percolator.Core.Impl Percolator.Core.Audit Percolator.Core.Audit.Positions
-def expectedElfSize : Nat := 254608
-def expectedSha256Hex : String := "9b9039207a8c86e3ba671c2215b41b2c43368c0c39640887df68a6de1123f557"
+def expectedElfSize : Nat := 244824
+def expectedSha256Hex : String := "905cf26507644ffd24f839e3cec3c146711e820343cd65a7ed5d6fd9949727ea"
 theorem entry_ok_iff {input : Ptr} {s post : SvmState} :
     SolanaM.runEntry (Core.program input) s = (0, post) ↔ Core.program input s = .ok () post :=
   runEntry_ok_iff
@@ -53,7 +54,7 @@ theorem certified_core_refines_dispatch_err {code : UInt64}
 theorem certified_core_chain_txn_commit : CursorChainCommit art Core.program :=
   lift_chain_txn_cursor_to_checked_elf art
 
-/-- Every sentence of `Core/Audit/Never.lean` and `Headline.lean`, about every history of `Core.program`. -/
+/-- Every sentence of `Core/Audit/Never.lean`, `Headline.lean` and `ClosedDex.lean`, about every history of `Core.program`. -/
 structure HistorySentences : Prop where
   vaultFallsOnlyForSigners : Audit.Never.VaultFallsOnlyForSigners
   rulesNeverChange : Audit.Never.RulesNeverChange
@@ -66,6 +67,10 @@ structure HistorySentences : Prop where
   positionsGrowOnlyWithConsent : Audit.Never.PositionsGrowOnlyWithConsent
   lendsOnlyUpToTheLimit : Audit.Never.LendsOnlyUpToTheLimit
   pricesMoveOnlyInAPriceUpdate : Audit.Never.PricesMoveOnlyInAPriceUpdate
+  onlyItsKeyLetsIn : Audit.ClosedDex.OnlyItsKeyLetsIn
+  closedForGood : Audit.ClosedDex.ClosedForGood
+  everybodyWasLetIn : Audit.ClosedDex.EverybodyWasLetIn
+  everyPositionIsOfSomebodyLetIn : Audit.ClosedDex.EveryPositionIsOfSomebodyLetIn
   staysSane : Audit.Headline.StaysSane
   nobodyTakesWhatIsCovered : Audit.Headline.NobodyTakesWhatIsCovered
   everyGainBecomesCash : Audit.Headline.EveryGainBecomesCash
@@ -90,6 +95,10 @@ theorem historySentences : HistorySentences :=
     positionsGrowOnlyWithConsent := Proofs.Growth.positionsGrowOnlyWithConsent,
     lendsOnlyUpToTheLimit := Proofs.Lend.lendsOnlyUpToTheLimit,
     pricesMoveOnlyInAPriceUpdate := Proofs.Lend.pricesMoveOnlyInAPriceUpdate,
+    onlyItsKeyLetsIn := Proofs.ClosedDex.onlyItsKeyLetsIn,
+    closedForGood := Proofs.ClosedDex.closedForGood,
+    everybodyWasLetIn := Proofs.ClosedDex.everybodyWasLetIn,
+    everyPositionIsOfSomebodyLetIn := Proofs.ClosedDex.everyPositionIsOfSomebodyLetIn,
     staysSane := Proofs.Never.staysSane,
     nobodyTakesWhatIsCovered := Proofs.Covered.nobodyTakesWhatIsCovered,
     everyGainBecomesCash := Proofs.CrossMarginFull.everyGainBecomesCash,

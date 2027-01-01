@@ -93,7 +93,7 @@ theorem allowed (first : Bool) : (attempt first).Allowed := by
     intro used
     exact ⟨⟨rfl, by decide +kernel, by decide +kernel, .head _, by decide +kernel, used, by decide +kernel,
       ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl⟩, by decide +kernel, by decide +kernel, by decide +kernel,
-      by decide +kernel, by decide +kernel⟩
+      by decide +kernel, by decide +kernel, by decide +kernel⟩
 
 /-- A program that takes every call and changes nothing accepts, whatever accounts it gets. -/
 theorem takes {program : Pubkey} (notToken : program ≠ splTokenProgId) (notSystem : program ≠ systemProgId)

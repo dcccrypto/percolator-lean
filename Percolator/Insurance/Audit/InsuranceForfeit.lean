@@ -13,7 +13,8 @@ namespace Forfeit
 variable (d : Forfeit)
 open Classical in
 /-- What all shares of the receipt are worth, measured as `RequestWithdraw` does it: their part of the pool's money,
-    rounded down, with what the market has lent out. 0 when the pool's market is gone or replaced. -/
+    rounded down, with what the market has lent out and, for a buffer, with the fees that wait. 0 when the pool's market
+    is gone or replaced. -/
 noncomputable def worth : Nat := if IsMarketOf d.pool.before d.mkt then
   d.receipt.before.shares.toNat * moneyBehind d.pool.before d.mkt.before / d.pool.before.totalShares.toNat else 0
 
@@ -26,7 +27,8 @@ def WellFormed : Prop :=
   IsRecord d.pool.old d.pid Pool.size Pool.marker ∧ d.pool.before.market = d.mkt.key
 
 /-- Who may give shares up, and when: only the owner, and only shares that are worth nothing. The pool's market is gone
-    or replaced, or their part of the pool's money is less than one unit. No waiting time is asked for. -/
+    or replaced, or their part of the pool's money, with the fees that wait for a buffer, is less than one unit. No
+    waiting time is asked for. -/
 def Allowed : Prop :=
   d.WellFormed ∧ 0 < d.receipt.before.shares ∧ d.receipt.before.shares ≤ d.pool.before.totalShares ∧ d.worth = 0
 end Forfeit
@@ -76,7 +78,17 @@ def Forfeit.RequestOrForfeit : Prop := ∀ (f : Forfeit) (r : Request), f.SameAs
 def Forfeit.LentIsNotLost : Prop :=
   ∃ (f : Forfeit) (r : Request), f.SameAs r ∧ r.mkt.before.insurance = 0 ∧ r.ok ∧ ¬ f.ok
 
+/-- 8. Nobody gives up a part of fees that wait. When shares of a buffer are forfeited in a live market, their part of
+    the buffer and of all fees that wait there together is less than one unit. -/
+def Forfeit.NoFeesAreGivenUp : Prop := ∀ d : Forfeit, d.ok → IsMarketOf d.pool.before d.mkt →
+  d.pool.before.poolKind ≠ 0 → d.receipt.before.shares.toNat *
+    (d.mkt.before.buffer.toNat + d.mkt.before.rewardAccrued.toNat) < d.pool.before.totalShares.toNat
+
+/-- 9. An example of 8: the buffer is empty and fees wait. The call is well formed, and it is refused. -/
+def Forfeit.WaitingFeesAreNotLost : Prop := ∃ f : Forfeit, f.WellFormed ∧ IsMarketOf f.pool.before f.mkt ∧
+  f.mkt.before.buffer = 0 ∧ f.mkt.before.rewardAccrued ≠ 0 ∧ ¬ f.ok
+
 def Forfeit.Promises : Prop :=
   OnlyAndAlwaysIfAllowed ∧ ReceiptIsEmpty ∧ PoolHasFewer ∧ NothingElse ∧ SomeCallSucceeds ∧ RequestOrForfeit ∧
-  LentIsNotLost
+  LentIsNotLost ∧ NoFeesAreGivenUp ∧ WaitingFeesAreNotLost
 end Percolator.Insurance.Audit

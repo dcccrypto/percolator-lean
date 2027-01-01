@@ -114,7 +114,7 @@ theorem newPfl : BufferOpStep IxOp.initPortfolio :=
     have count := (CheckedDispatch.exactly_ok d.fits mem ran).1
     let call : NewPfl := { d with enough := Nat.le_of_eq count.symm }
     have done : call.ok := ok
-    obtain ⟨-, -, -, -, -, -, -, -, -, -, unused⟩ := (init_works call).mp done
+    obtain ⟨-, -, -, -, -, -, -, -, -, -, unused, -⟩ := (init_works call).mp done
     obtain ⟨-, -, -, -, only⟩ := init_effect call done
     refine .of_keys (d := d) [call.pfl.key] only fun m => ?_
     obtain rfl := List.mem_singleton.mp m

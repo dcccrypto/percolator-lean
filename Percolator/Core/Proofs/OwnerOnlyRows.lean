@@ -93,7 +93,7 @@ theorem newPfl : OwnerOnlyOpStep IxOp.initPortfolio :=
     obtain ⟨st, post, mem, _, _, _, _, _, _, _, _, _, _, ran, _, _⟩ := d.ran_routed routes_init ok
     have count := (CheckedDispatch.exactly_ok d.fits mem ran).1
     let call : NewPfl := { d with enough := Nat.le_of_eq count.symm }
-    obtain ⟨-, -, -, -, -, -, -, -, -, -, unused⟩ := (init_works call).mp ok
+    obtain ⟨-, -, -, -, -, -, -, -, -, -, unused, -⟩ := (init_works call).mp ok
     obtain ⟨-, -, -, -, only⟩ := init_effect call ok
     exact .of_keys is [call.pfl.key] only fun m => not_blank is (List.mem_singleton.mp m) unused
 

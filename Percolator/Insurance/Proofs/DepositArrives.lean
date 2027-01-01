@@ -111,7 +111,7 @@ theorem coreRan (d : Audit.Deposit) (ok : d.ok) (deployed : d.CoreIsDeployed) :
   obtain ⟨may, _⟩ := did d ok
   obtain ⟨count, distinct, _, v, new, read, computed⟩ := ((allowed_iff d).mpr may).1
   obtain rfl : view d = v := ((reads_iff d v).mp read).2.2.2.2.2.2.2.2.2.2.2.2
-  obtain rfl : new = plan d := ((price_iff d new).mp computed).2.2.2.2
+  obtain rfl : new = plan d := ((price_iff d new).mp computed).2.2.2.2.2
   have all := Handler.accepted_all deposit (safe _) (bounded _) sized (when_ := fun _ _ _ => true)
     (fun _ _ _ _ => rfl) (fun _ _ _ => rfl) rfl d.fits (linkedRun d ok) d.enough read computed rfl
     deployed.1

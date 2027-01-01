@@ -31,10 +31,10 @@ theorem cash_eq : (view d).cash.toNat = d.cash := by
 theorem pay_eq : pay (view d) = d.payout := by
   unfold pay part most Audit.Withdraw.payout
   rw [cash_eq]
-  by_cases none : d.pool.before.withdrawDelaySlots = 0
-  · rw [ite_eq_left (show (view d).delay = 0 from none), ite_eq_right (fun waits => waits none)]
+  by_cases limited : d.waits ∧ ¬ d.ended
+  · rw [ite_eq_left limited, ite_eq_left (show (view d).delay ≠ 0 ∧ ¬ (view d).status = STATUS_RESOLVED from limited)]
     rfl
-  · rw [ite_eq_right (show (view d).delay ≠ 0 from none), ite_eq_left (show d.waits from none)]
+  · rw [ite_eq_right limited, ite_eq_right (show ¬ ((view d).delay ≠ 0 ∧ ¬ (view d).status = STATUS_RESOLVED) from limited)]
     rfl
 
 theorem fine_iff : Fine (view d) d.c.slot ↔ d.Due ∧ 0 < d.least ∧ d.least ≤ d.payout := by
@@ -322,6 +322,21 @@ theorem othersDoNotLose : Withdraw.OthersDoNotLose := fun d ok => by
     Nat.le_trans (Nat.mul_le_mul_right _ part_) (Nat.div_mul_le_self _ _)
   rw [Nat.mul_sub, Nat.sub_mul, Nat.mul_comm d.cash d.shares]
   exact Nat.sub_le_sub_left most_ _
+
+theorem theEndPaysEverybody : Withdraw.TheEndPaysEverybody := fun d ok ended => by
+  obtain ⟨⟨_, _, ⟨some_, held, total, _⟩, _⟩, _⟩ := did d ok
+  have le : d.shares ≤ d.total := Nat.le_trans held total
+  have pays : d.payout = d.shares * d.cash / d.total := by
+    unfold Audit.Withdraw.payout
+    exact ite_eq_right fun h => h.2 ended
+  refine ⟨pays, ?_⟩
+  have pos : 0 < d.total := Nat.lt_of_lt_of_le some_ le
+  have floor : d.shares * d.cash < d.payout * d.total + d.total := by
+    rw [pays]
+    exact Nat.lt_div_mul_add pos
+  have some' : d.shares * d.cash ≤ d.total * d.cash := Nat.mul_le_mul_right _ le
+  rw [Nat.sub_mul, Nat.sub_mul, Nat.mul_comm d.cash]
+  omega
 
 /-- After the handler's own writes, the call takes nothing from the accounts of this program. -/
 theorem ours_kept (ok : d.ok) : ∃ v b, d.KeepsOurs { withdraw kind d.c.slot with } v b := by

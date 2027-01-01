@@ -50,7 +50,14 @@ fn an_empty_market_ends() {
     w.refused(price, &[&admin], "no price after the end");
     w.send(resolve, &[]).unwrap();
     assert_eq!(w.of_market(mkt, "status"), RESOLVED);
-    for (op, who, amount) in [(WITHDRAW_INSURANCE, &insurer, 7 * U), (WITHDRAW_BUFFER, &backer, 5 * U)] {
+    // the buffer has a key: it still takes money, and the key takes it out below. The insurance takes none
+    let (late, backer_pot) = (Keypair::new(), 5 * U + 3 * U);
+    let tok = create_tok_acc(&mut w.svm, &w.mint, &late.pubkey(), 3 * U);
+    w.refused(w.pay_ix(DEPOSIT_INSURANCE, mkt, late.pubkey(), tok, U), &[&late], "the insurance of a resolved market");
+    w.send(w.pay_ix(DEPOSIT_BUFFER, mkt, late.pubkey(), tok, 3 * U), &[&late]).unwrap();
+    assert_eq!(w.of_market(mkt, "buffer"), backer_pot);
+    w.check();
+    for (op, who, amount) in [(WITHDRAW_INSURANCE, &insurer, 7 * U), (WITHDRAW_BUFFER, &backer, backer_pot)] {
         w.refused(close.clone(), &[], "there is still money in it");
         let tok = create_tok_acc(&mut w.svm, &w.mint, &who.pubkey(), 0);
         let theft = w.pay_ix(op, mkt, admin.pubkey(), tok, amount);
@@ -62,4 +69,22 @@ fn an_empty_market_ends() {
     let rent = w.svm.get_account(&mkt).unwrap().lamports;
     w.send(close, &[]).unwrap();
     assert_eq!(w.svm.get_account(&rent_to).unwrap().lamports, rent);
+}
+
+/// A buffer without a key belongs to nobody. Once the market is resolved it takes nothing more: nobody could take it out.
+#[test]
+fn a_resolved_buffer_without_a_key_takes_nothing() {
+    let mut w = World::new();
+    let terms = Terms { insurance_auth: Address::new_unique(), buffer_auth: Address::default(), ..w.terms() };
+    let mkt = w.market_with(&terms);
+    w.wait(MAX_STALENESS + 1);
+    let (start, resolve) = (w.market_ix(START_WIND_DOWN, mkt), w.market_ix(RESOLVE, mkt));
+    w.send(start, &[]).unwrap();
+    w.donate(DEPOSIT_BUFFER, mkt, U);
+    w.send(resolve, &[]).unwrap();
+    assert_eq!((w.of_market(mkt, "status"), w.of_market(mkt, "buffer")), (RESOLVED, 0));
+    let late = Keypair::new();
+    let tok = create_tok_acc(&mut w.svm, &w.mint, &late.pubkey(), U);
+    w.refused(w.pay_ix(DEPOSIT_BUFFER, mkt, late.pubkey(), tok, U), &[&late], "a buffer that nobody holds");
+    w.check();
 }

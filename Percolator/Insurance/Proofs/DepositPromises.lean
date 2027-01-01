@@ -61,19 +61,19 @@ theorem allowed_iff : (d.Meets (deposit d.c.slot) ∧ 17 ≤ d.ix.size) ↔ d.Al
     obtain ⟨⟨poolW, pool⟩, ⟨receiptW, live, owned, _⟩, signed, dexW, ⟨mktW, mktLive, mktOwned, mktSize, mktTag⟩, srcW,
       vaultW⟩ := (specs_iff d).mp sat
     obtain ⟨other, core, dex, market, mint, id, active, token, front, size, use, _, rfl⟩ := (reads_iff d v).mp read
-    obtain ⟨some_, least, total, shares, _⟩ := (price_iff d b).mp computed
+    obtain ⟨some_, least, total, shares, ratio, _⟩ := (price_iff d b).mp computed
     exact ⟨⟨count, long, distinct, signed, ⟨live, owned, (size_iff d).mp size⟩, use,
       ⟨pool, dex, market, mint, core, other⟩, ⟨poolW, receiptW, dexW, mktW, srcW, vaultW⟩, token⟩,
-      ⟨mktLive, ⟨mktOwned.trans core.symm, mktSize, mktTag, id⟩, active, front⟩, some_, least, total, shares⟩
+      ⟨mktLive, ⟨mktOwned.trans core.symm, mktSize, mktTag, id⟩, active, front⟩, some_, least, total, shares, ratio⟩
   · rintro ⟨⟨count, long, distinct, signed, ⟨live, owned, size⟩, use, ⟨pool, dex, market, mint, core, other⟩,
       ⟨poolW, receiptW, dexW, mktW, srcW, vaultW⟩, token⟩, ⟨mktLive, ⟨mktOwned, mktSize, mktTag, id⟩, active, front⟩,
-      some_, least, total, shares⟩
+      some_, least, total, shares, ratio⟩
     have size' := (size_iff d).mpr size
     refine ⟨⟨count, distinct, (specs_iff d).mpr ⟨⟨poolW, pool⟩, ⟨receiptW, live, owned, ?_⟩, signed, dexW,
       ⟨mktW, mktLive, mktOwned.trans core, mktSize, mktTag⟩, srcW, vaultW⟩, view d, plan d,
       (reads_iff d _).mpr ⟨other, core,
       dex, market, mint, id, active, token, front, size', use, ?_, rfl⟩, (price_iff d _).mpr
-      ⟨some_, least, total, shares, rfl⟩⟩, long⟩
+      ⟨some_, least, total, shares, ratio, rfl⟩⟩, long⟩
     · rw [size']
       exact UInt64.le_refl _
     · rw [UInt64.lt_iff_toNat_lt]
@@ -110,7 +110,7 @@ theorem did (ok : d.ok) :
   refine ⟨(allowed_iff d).mp ⟨met, long⟩, ?_⟩
   obtain ⟨_, _, _, v, b, read, computed⟩ := met
   obtain rfl : view d = v := ((reads_iff d v).mp read).2.2.2.2.2.2.2.2.2.2.2.2
-  obtain rfl : b = plan d := ((price_iff d b).mp computed).2.2.2.2
+  obtain rfl : b = plan d := ((price_iff d b).mp computed).2.2.2.2.2
   exact made _ _ read computed
 
 theorem works_if (may : d.Allowed) (accepts : d.CoreAccepts) : d.ok := by
@@ -124,7 +124,7 @@ theorem works_if (may : d.Allowed) (accepts : d.CoreAccepts) : d.ok := by
     (inside := ?_)
   · intro v new read computed _
     obtain rfl : view d = v := ((reads_iff d v).mp read).2.2.2.2.2.2.2.2.2.2.2.2
-    obtain rfl : new = plan d := ((price_iff d new).mp computed).2.2.2.2
+    obtain rfl : new = plan d := ((price_iff d new).mp computed).2.2.2.2.2
     have target : TargetKey.eval d.inputs depositCpi.target = d.core.key := core
     have entries : (depositCpi.entries (view d) d.c.slot (plan d)).list = [((3 : Fin 10), true, false),
       (4, true, false), (2, false, true), (5, true, false), (6, false, false), (7, true, false),
@@ -267,7 +267,7 @@ theorem marked {a : ChainAcct} {pid : Pubkey} {rest : List Receipt.Put} (size : 
     header_marker _ _ (Nat.le_of_eq size.symm)⟩
 
 theorem receipt_has_more : Deposit.ReceiptHasMore := fun d ok => by
-  obtain ⟨⟨⟨_, _, _, _, ⟨live, owned, size⟩, _⟩, _, _, _, _, shares⟩, _⟩ := did d ok
+  obtain ⟨⟨⟨_, _, _, _, ⟨live, owned, size⟩, _⟩, _, _, _, _, shares, _⟩, _⟩ := did d ok
   have new := (records d ok).2
   have long : Receipt.size.toNat ≤ d.receipt.old.data.size := Nat.le_of_eq size.symm
   have after : d.receipt.after = { d.receipt.before with
@@ -320,6 +320,31 @@ theorem others : Deposit.NothingElseOfOurs := fun d q ok pool receipt own => by
   exact kept.others d (fun i => match i with
       | 0 => pool
       | 1 => receipt) own
+
+theorem stays_above_floor : Deposit.StaysAboveFloor := fun d ok => by
+  obtain ⟨⟨_, _, some_, _, _, _, floor⟩, _⟩ := did d ok
+  by_cases none : d.total = 0
+  · have sum : d.newTotal = d.cash + d.amount := ite_eq_left none
+    omega
+  · have mint : d.minted = d.amount * d.total / d.cash := ite_eq_right none
+    have sum : d.newTotal = d.total + d.minted := ite_eq_right none
+    have cash : 0 < d.cash := by
+      refine Nat.pos_of_ne_zero fun e => ?_
+      rw [mint, e, Nat.div_zero] at some_
+      exact Nat.lt_irrefl 0 some_
+    have hDiv : d.cash * d.minted ≤ d.amount * d.total := by
+      have h1 : d.cash * d.minted + d.amount * d.total % d.cash = d.amount * d.total := by
+        rw [mint]
+        exact Nat.div_add_mod _ _
+      omega
+    have hMul : d.amount * d.total ≤ d.cash * (1000 * d.amount) := by
+      calc d.amount * d.total
+        _ ≤ d.amount * (1000 * d.cash) := Nat.mul_le_mul_left d.amount floor
+        _ = d.cash * (1000 * d.amount) := by
+          rw [Nat.mul_left_comm, Nat.mul_comm d.amount d.cash, Nat.mul_left_comm]
+    have hMinted : d.minted ≤ 1000 * d.amount :=
+      Nat.le_of_mul_le_mul_left (Nat.le_trans hDiv hMul) cash
+    omega
 
 end Percolator.Insurance.Proofs.DepositPromises
 

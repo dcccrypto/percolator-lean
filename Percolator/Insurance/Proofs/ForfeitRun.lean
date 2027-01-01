@@ -43,7 +43,9 @@ instance (x : Query.Inputs (Fin 4)) : Decidable (Alive x) := by
 def moneyOf (x : Query.Inputs (Fin 4)) : UInt64 :=
   if Alive x then (if (poolOf x).poolKind = 0 then
     (if (marketOf x).insurance.toNat + (marketOf x).insFronted.toNat < 2 ^ 64
-      then (marketOf x).insurance + (marketOf x).insFronted else 0xFFFFFFFFFFFFFFFF) else (marketOf x).buffer) else 0
+      then (marketOf x).insurance + (marketOf x).insFronted else 0xFFFFFFFFFFFFFFFF) else
+    (if (marketOf x).buffer.toNat + (marketOf x).rewardAccrued.toNat < 2 ^ 64
+      then (marketOf x).buffer + (marketOf x).rewardAccrued else 0xFFFFFFFFFFFFFFFF)) else 0
 
 /-- Everything that `forfeitRead` checks, and what it returns. -/
 structure ReadOk (x : Query.Inputs (Fin 4)) (a : ForfeitRead) : Prop where
@@ -65,7 +67,8 @@ abbrev moneyRead (x : Query.Inputs (Fin 4)) : Except UInt64 UInt64 :=
       if (poolOf x).poolKind = 0
       then .ok (if (marketOf x).insurance.toNat + (marketOf x).insFronted.toNat < 2 ^ 64
         then (marketOf x).insurance + (marketOf x).insFronted else 0xFFFFFFFFFFFFFFFF)
-      else .ok (marketOf x).buffer
+      else .ok (if (marketOf x).buffer.toNat + (marketOf x).rewardAccrued.toNat < 2 ^ 64
+        then (marketOf x).buffer + (marketOf x).rewardAccrued else 0xFFFFFFFFFFFFFFFF)
     else .ok 0
   else .ok 0
 
@@ -87,7 +90,8 @@ theorem money_eq (x : Query.Inputs (Fin 4)) : moneyRead x = .ok (moneyOf x) := b
 theorem read_iff : forfeitRead.eval x = .ok a ↔ ReadOk x a := by
   svm_query_ok [forfeitRead, Query.branch, Rec.Pool.q.marketId, Rec.Pool.q.poolKind, Rec.Pool.q.totalShares,
     Rec.Receipt.q.shares, Percolator.Rec.Market.q.marketId,
-    Percolator.Rec.Market.q.insurance, Percolator.Rec.Market.q.insFronted, Percolator.Rec.Market.q.buffer]
+    Percolator.Rec.Market.q.insurance, Percolator.Rec.Market.q.insFronted, Percolator.Rec.Market.q.buffer,
+    Percolator.Rec.Market.q.rewardAccrued]
   constructor
   · rintro ⟨h1, h2, h3, h4, h5, cash, h6, rfl⟩
     refine ⟨of_decide_eq_true h1, of_decide_eq_true h2, (of_decide_eq_true h3).symm, h4, h5, ?_⟩

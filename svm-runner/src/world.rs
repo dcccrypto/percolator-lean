@@ -18,7 +18,7 @@ pub(crate) const RESOLVED: u64 = 2;
 // ---- records ----
 
 /// Where a field lies in its record, and how many bytes it has.
-fn field(record: &str, name: &str) -> (usize, usize) {
+pub(crate) fn field(record: &str, name: &str) -> (usize, usize) {
     type Known = std::collections::HashMap<String, (usize, usize)>;
     static KNOWN: std::sync::OnceLock<Known> = std::sync::OnceLock::new();
     let known = KNOWN.get_or_init(|| {

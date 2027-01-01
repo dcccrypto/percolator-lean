@@ -66,10 +66,20 @@ open Deposit in
   after    := splAfter payment
 
 open Deposit in
-/-- A pot of a market is paid into until the market is resolved. -/
+/-- The insurance of a market is paid into until the market is resolved. -/
 @[inline] def notResolved : Query (Fin Deposit.count) 9 Unit := do
   let status ← Market.q.status goal
   Query.check (status == STATUS_ACTIVE || status == STATUS_WINDDOWN) PErr.invalidStatus
+
+open Deposit in
+/-- The buffer is paid into until the market is resolved, and also after that if it has a key, which can take it out.
+    Ours, not upstream: anybody resolves a market, also while fees wait in it, and the buffer's part of them must still
+    find its way to those who hold it. A buffer without a key takes nothing more: it has gone to another pot (Op 16). -/
+@[inline] def bufferOpen : Query (Fin Deposit.count) 9 Unit := do
+  let status ← Market.q.status goal
+  let nobody ← keyIsZero (Market.q.bufferAuth goal)
+  Query.check (status == STATUS_ACTIVE || status == STATUS_WINDDOWN || (status == STATUS_RESOLVED && !nobody))
+    PErr.invalidStatus
 
 open Deposit in
 @[inline] def collateral (now : UInt64) : Handler 1 (Fin Deposit.count) 9 Seen UInt64 :=
@@ -85,7 +95,7 @@ open Deposit in
 open Deposit in
 @[inline] def buffer (now : UInt64) : Handler 1 (Fin Deposit.count) 9 Seen UInt64 :=
   pay IxOp.depositBuffer (Market.account { writable := true }) (same (Market.q.dex goal) (.account dex))
-    notResolved (Market.q.buffer goal) (fun v => Market.set [.buffer v]) now
+    bufferOpen (Market.q.buffer goal) (fun v => Market.set [.buffer v]) now
 
 def collateralEntry (input : Ptr) : SolanaM Unit :=
   dsl_entry exactly collateral LeanSVM.getClockSlot PErr.aliasedAccounts input

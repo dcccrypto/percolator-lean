@@ -50,11 +50,13 @@ theorem money_is (d : Forfeit) (there : IsMarketOf d.pool.before d.mkt) :
   rw [ite_eq_left ((alive_iff d).mpr there)]
   change (if d.pool.before.poolKind = 0 then (if d.mkt.before.insurance.toNat + d.mkt.before.insFronted.toNat < 2 ^ 64
     then d.mkt.before.insurance + d.mkt.before.insFronted else 0xFFFFFFFFFFFFFFFF)
-    else d.mkt.before.buffer : UInt64).toNat = _
+    else (if d.mkt.before.buffer.toNat + d.mkt.before.rewardAccrued.toNat < 2 ^ 64
+      then d.mkt.before.buffer + d.mkt.before.rewardAccrued else 0xFFFFFFFFFFFFFFFF) : UInt64).toNat = _
   by_cases kind : d.pool.before.poolKind = 0
   · rw [ite_eq_left kind, ite_eq_left kind]
     exact sat_add _ _
   · rw [ite_eq_right kind, ite_eq_right kind]
+    exact sat_add _ _
 
 /-- What the handler calculates is the text's `worth`. -/
 theorem worth_is (d : Forfeit) :
@@ -175,7 +177,6 @@ theorem nothing_else : Forfeit.NothingElse := fun d ok => by
 
 theorem money_small (p : Pool) (m : Percolator.Rec.Market) : moneyBehind p m < 2 ^ 64 := by
   unfold moneyBehind
-  have := m.buffer.toNat_lt
   split
   all_goals omega
 
@@ -227,6 +228,22 @@ theorem request_or_forfeit : Forfeit.RequestOrForfeit := fun f r same wf wr all 
       rw [ite_eq_right gone])
     exact ⟨wr, market.mpr there, pos, UInt64.le_iff_toNat_le.mpr (Nat.le_of_eq (congrArg UInt64.toNat all)), some_,
       Nat.pos_of_ne_zero (worth there ▸ rich), waits, none, small, room⟩
+
+theorem no_fees_are_given_up : Forfeit.NoFeesAreGivenUp := fun d ok there kind => by
+  obtain ⟨_, pos, held, zero⟩ := (only_and_always.2 d).mp ok
+  have pos := UInt64.lt_iff_toNat_lt.mp pos
+  have held := UInt64.le_iff_toNat_le.mp held
+  change 0 < _ at pos
+  have total : 0 < d.pool.before.totalShares.toNat := Nat.lt_of_lt_of_le pos held
+  unfold Forfeit.worth moneyBehind at zero
+  rw [ite_eq_left there, ite_eq_right kind] at zero
+  have less := (Nat.div_eq_zero_iff_lt total).mp zero
+  by_cases fits : d.mkt.before.buffer.toNat + d.mkt.before.rewardAccrued.toNat ≤ 2 ^ 64 - 1
+  · rwa [Nat.min_eq_left fits] at less
+  · rw [Nat.min_eq_right (by omega)] at less
+    have small := d.pool.before.totalShares.toNat_lt
+    have := Nat.le_mul_of_pos_left (2 ^ 64 - 1) pos
+    omega
 
 end Percolator.Insurance.Proofs.ForfeitPromises
 

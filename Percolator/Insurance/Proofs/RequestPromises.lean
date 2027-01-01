@@ -26,7 +26,7 @@ theorem row : ((4 : UInt8), CheckedDispatch.exactly InsuranceModule.Request.coun
 def view (d : Request) : RequestRead :=
   { amount := d.amount, delay := d.pool.before.withdrawDelaySlots, total := d.pool.before.totalShares
     kind := d.pool.before.poolKind, insurance := d.mkt.before.insurance, lent := d.mkt.before.insFronted
-    buffer := d.mkt.before.buffer }
+    buffer := d.mkt.before.buffer, fees := d.mkt.before.rewardAccrued }
 
 theorem pos_iff (x : UInt64) : 0 < x ↔ x ≠ 0 := by
   rw [UInt64.lt_iff_toNat_lt, ne_eq, ← UInt64.toNat_inj]

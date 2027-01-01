@@ -67,7 +67,8 @@ theorem small_withMarket : Small withMarket := small_of (by decide +kernel)
 
 open Percolator.Core.Audit.Cranks in
 theorem new_allowed {w : World} (small : Small w) (who : Who) (dexIs : IsRecord ((chain w).acctOrEmpty dex) program
-      Rec.Dex.size Rec.Dex.marker) (blank_ : (w.of who).owner = program ∧ (w.of who).lamports ≠ 0 ∧
+      Rec.Dex.size Rec.Dex.marker) (open_ : (Rec.Dex.readBytes ((chain w).acctOrEmpty dex).data).closed = 0)
+    (blank_ : (w.of who).owner = program ∧ (w.of who).lamports ≠ 0 ∧
       (w.of who).data.size = 904 ∧ byteArrayReadU32 (w.of who).data 0 = 0) : (newCall small who).Allowed := by
   have old : (newCall small who).pfl.old = (w.of who).at_ who.place := holds (of_in who)
   have once : ([dex, who.place, who.key] : List Pubkey).Nodup := by
@@ -77,7 +78,7 @@ theorem new_allowed {w : World} (small : Small w) (who : Who) (dexIs : IsRecord 
     cases who
     all_goals decide +kernel
   refine ⟨rfl, once, rfl, writable, List.mem_cons_self, List.mem_cons_of_mem _ List.mem_cons_self, dexIs, ?_, ?_, ?_,
-    ?_⟩
+    ?_, .inl open_⟩
   all_goals rw [old]
   · exact blank_.2.1
   · exact blank_.1
@@ -86,20 +87,20 @@ theorem new_allowed {w : World} (small : Small w) (who : Who) (dexIs : IsRecord 
 
 theorem to_withAnn : Leads withMarket [⟨dex, false⟩, ⟨ann, true⟩, ⟨annKey, false⟩] [ann, annKey] ⟨⟨[5]⟩⟩ withAnn :=
   new_step small_withMarket .one withAnn.ann ⟨by decide +kernel, by decide +kernel⟩ ⟨rfl, rfl, by decide⟩
-    (new_allowed _ _ (by decide +kernel) (by decide +kernel)) (by looked_up) (by looked_up)
+    (new_allowed _ _ (by decide +kernel) (by decide +kernel) (by decide +kernel)) (by looked_up) (by looked_up)
 
 theorem small_withAnn : Small withAnn := small_of (by decide +kernel)
 
 theorem to_withBob : Leads withAnn [⟨dex, false⟩, ⟨bob, true⟩, ⟨bobKey, false⟩] [bob, bobKey] ⟨⟨[5]⟩⟩ withBob :=
   new_step small_withAnn .two withBob.bob ⟨by decide +kernel, by decide +kernel⟩ ⟨rfl, rfl, by decide⟩
-    (new_allowed _ _ (by decide +kernel) (by decide +kernel)) (by looked_up) (by looked_up)
+    (new_allowed _ _ (by decide +kernel) (by decide +kernel) (by decide +kernel)) (by looked_up) (by looked_up)
 
 theorem small_withBob : Small withBob := small_of (by decide +kernel)
 
 theorem to_withCleo : Leads withBob [⟨dex, false⟩, ⟨cleo, true⟩, ⟨cleoKey, false⟩] [cleo, cleoKey] ⟨⟨[5]⟩⟩
     withCleo :=
   new_step small_withBob .three withCleo.cleo ⟨by decide +kernel, by decide +kernel⟩ ⟨rfl, rfl, by decide⟩
-    (new_allowed _ _ (by decide +kernel) (by decide +kernel)) (by looked_up) (by looked_up)
+    (new_allowed _ _ (by decide +kernel) (by decide +kernel) (by decide +kernel)) (by looked_up) (by looked_up)
 
 theorem small_withCleo : Small withCleo := small_of (by decide +kernel)
 
