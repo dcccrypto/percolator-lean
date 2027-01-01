@@ -343,7 +343,7 @@ can sit above that leverage until the line of op 22: then nothing can be taken o
 
 **The relay's line when it is full.** A server that has been taken over can delay honest orders by seconds while the line is full, and can make an honest opening wait until its order has ended.
 
-**A server's clock that is set back.** The server then takes no newer price until its clock has passed the time of the last one it took, or until it is started again. It still hears messages and reads accounts meanwhile.
+**A server's clock that is set back.** The server then takes no newer price until its clock has passed the time of the last one it took, or until it is started again. It still hears messages and reads accounts meanwhile. Each time its clock goes forward, also after it went back, its limits on messages and reads can fill up once more. An order that it hears some seconds before its clock has caught up can get a price that was asked for before the step.
 
 **Resting orders** (limit, stop loss, take profit): flag 4, a number of their own (from 2^63, 64 at a time, one bit each), any last slot, an optional trigger price
 (flag 8: at or above, else at or below). A changed key ends all orders from before, also when the same key comes back (a wish on chain ends the ordinary ones, not the resting ones). Op 20 ends any of the 64 or all. The program takes them now; the servers
@@ -371,7 +371,7 @@ do not hold them yet and answer `form`.
 |---|---|---|
 | 1041 no seat, 1044 key | the seat's | only the owner closes a seat or takes a key away. A key that runs out before the last slot of the order is refused at the door ("key-end") |
 | 107, 108 money, 1025 leverage | look | an order that only makes the position smaller: nobody's (the part that stays may need more margin than is left; "part-close"). Else the seat's if less money is there than when the order was taken (without what the position won, lost or paid in funding), or if the seat as it was then could have paid at every mark since; not if the price ate it ("refresh") or the pool could not pay |
-| 1042 a wish to close | look | the seat's if the owner wrote it, not if the pool closes the seat (op 21, by anybody) and the number of the order is unused. `refusedADay` counts each |
+| 1042 a wish to close | look | the seat's if the owner wrote it, also beside or right after a close by the pool (so a wish some ms after op 21 waits 10 s too); not if the pool alone closes the seat (op 21, by anybody) and the number of the order is unused. `refusedADay` counts each |
 | 1045 number used | look | the seat's if no fill of ours with this number has landed: the chain is asked for each |
 | 1023, 1024, 1026, 1031, 1035, 1051, 101, 114 | the pool's | no position any more, full, too young, no room, cover, limits, wind-down |
 | 106, 130, 1034, 1046, 1049, 1050 | the chain's or the price's | old, too far, too late |

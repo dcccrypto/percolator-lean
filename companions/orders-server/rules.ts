@@ -370,7 +370,7 @@ export const REFUSED: Readonly<Record<number, { whose: Whose; free?: true; why: 
   1025: { whose: "look", why: "more leverage than the pool allows: the same" },
   1041: { whose: "seat", why: "no seat of this pool any more, or another portfolio: only its owner closes a seat" },
   1044: { whose: "seat", why: "the key may no longer trade: only the owner takes it away or lets it run out" },
-  1042: { whose: "look", free: true, why: "a wish to close is open: the seat's if the owner wrote it, not if the pool closes the seat (op 21, by anybody)" },
+  1042: { whose: "look", free: true, why: "a wish to close is open: the seat's if the owner wrote it, also beside or right after a close by the pool; not if the pool alone closes the seat (op 21, by anybody) and the number of the order is unused" },
   1045: { whose: "look", free: true, why: "the number is used: the seat's if no fill of ours with this number has landed; else that one was faster, or a block was dropped" },
   1023: { whose: "pool", why: "there is no position to make smaller: a close by the pool or for the margin came first; the owner's own way takes 12 slots and says 1042 meanwhile" },
   1024: { whose: "pool", why: "the side is full" }, 1026: { whose: "pool", why: "too young" }, 1031: { whose: "pool", why: "the pool has no room" }, 1034: { whose: "chain", why: "the feed is halted, paused or old" }, 1035: { whose: "pool", why: "the pool's own cover" },
