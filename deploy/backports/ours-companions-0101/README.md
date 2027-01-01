@@ -28,7 +28,7 @@ for each of them, with its tests. **Nothing here is deployed**, and the programs
 
 **Tests.** Every row fails on the devnet program and passes on the new one.
 
-    deploy/backports/ours-companions-0101/verify-core.sh /path/to/clone    # vault and matcher: 8 rows, svm-runner/src/matcher_vault_tests.rs
+    deploy/backports/ours-companions-0101/verify-core.sh /path/to/clone    # vault and matcher: 10 rows, svm-runner/src/matcher_vault_tests.rs
     deploy/backports/ours-companions-0101/verify-earn.sh                   # EarnTranche: companions/tools/scenario-harness/tests/addon_earn_pins.rs
 
 Both rebuild the two versions from source and compare the hashes. CI runs the same scripts.

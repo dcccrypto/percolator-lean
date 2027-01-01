@@ -32,6 +32,9 @@ fn addon_earn_pins_one_address() {
         let second = w.send_as(&[init_pins(tp, admin.pubkey(), alt, alt_bump, core, other)], &[&admin]);
         let code = second.as_ref().err().and_then(|f| f.code);
         sc.expect("another bump is refused", code == Some(terr::BAD_PINS), &format!("{code:?}"));
+        let mixed = sc.w.send_as(&[init_pins(tp, admin.pubkey(), pins, alt_bump, core, other)], &[&admin]);
+        let code = mixed.as_ref().err().and_then(|f| f.code);
+        sc.expect("the canonical address needs its own bump", code == Some(terr::BAD_PINS), &format!("{code:?}"));
         let first = sc.w.send_as(&[init_pins(tp, admin.pubkey(), pins, bump, core, pv)], &[&admin]);
         sc.expect("the canonical one is made", first.is_ok(), "");
         let data = sc.w.svm.get_account(&pins).map(|a| a.data.to_vec()).unwrap_or_default();
