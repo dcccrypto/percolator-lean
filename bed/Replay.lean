@@ -111,6 +111,18 @@ def oracle (ths defs : Array String) : Array Cand :=
     ⟨"o_simpgrind", s!"by intros; (try simp only [{a}] at *) <;> grind +lax [{a}]"⟩,
     ⟨"o_simpomega", s!"by intros; simp_all [{a}] <;> omega"⟩]
 
+/-- Backtracking search that is given exactly the lemmas of the original proof. -/
+def oracle2 (ths defs : Array String) : Array Cand :=
+  let t := list ths
+  let add := (if ths.isEmpty then "" else s!" (add unsafe 50% apply [{t}])") ++ (if defs.isEmpty then "" else s!" (add norm unfold [{list defs}])")
+  let un := " ".intercalate defs.toList
+  #[⟨"p_elim", s!"by intros; solve_by_elim (maxDepth := 20) [{t}]"⟩,
+    ⟨"p_elim_cons", s!"by intros; repeat' first | assumption | rfl | constructor | solve_by_elim (maxDepth := 12) [{t}]"⟩,
+    ⟨"p_unfold_elim", s!"by intros; (try unfold {un} at *) <;> solve_by_elim (maxDepth := 12) [{t}]"⟩,
+    ⟨"p_aesop", s!"by aesop{add}"⟩,
+    ⟨"p_aesop_grind", s!"by aesop{add} (add unsafe 10% (by omega)) (add unsafe 5% (by grind))"⟩,
+    ⟨"p_split_grind", s!"by intros; repeat' first | assumption | rfl | omega | (apply And.intro) | (apply Iff.intro) | intro _ | split | grind +lax [{list (ths ++ defs)}]"⟩]
+
 end Bed
 open Bed
 
@@ -174,7 +186,8 @@ unsafe def main (args : List String) : IO UInt32 := do
         let orig := String.Pos.Raw.extract src vb e
         let base := #[(⟨"orig", orig⟩ : Cand)]
         let cands := base ++ (if job.cands.any (fun (c : Cand) => c.id == "oracle") then oracle ths defs else #[]) ++
-          job.cands.filter (fun (c : Cand) => c.id != "oracle")
+          (if job.cands.any (fun (c : Cand) => c.id == "oracle2") then oracle2 ths defs else #[]) ++
+          job.cands.filter (fun (c : Cand) => !(c.id.startsWith "oracle"))
         if job.cands.any (fun (c : Cand) => c.id == "ask") then
           let out ← IO.getStdout; let inp ← IO.getStdin
           out.putStrLn (Json.mkObj [("ask", idLine)]).compress; out.flush

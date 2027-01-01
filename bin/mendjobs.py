@@ -35,7 +35,7 @@ for c,ps in by.items():
     ps.sort(key=lambda p:(depth(p['file']),p['file'],p['line']));seen=collections.Counter()
     for p in ps:
         own=collections.Counter(words(hunks(p['old_stmt'],p['stmt'])))
-        jobs[p['file']].append(dict(line=p['line'],name=p['name'],commit=c,old=p['old'],pool0=pool(own,prog[c]),pool1=pool(own,prog[c],seen)))
+        jobs[p['file']].append(dict(line=p['line'],name=p['name'],commit=c,old=p['old'],fresh=[x for x in dict.fromkeys(tk(p['stmt'])) if x not in set(tk(p['old_stmt'])) and re.match(r'^[^\W\d][\w\']*$',x) and re.search(r'[({]\s*(?:[\w\' ]+ )?'+re.escape(x)+r'(?: [\w\' ]+)?\s*:',p['stmt'])][:4],pool0=pool(own,prog[c]),pool1=pool(own,prog[c],seen)))
         ans[p['file']+':'+str(p['line'])]={k:p[k] for k in('name','commit','impl','same_stmt','new','title')}
         seen.update(hunks(p['old_stmt']+p['old'],p['stmt']+p['new']))
 fs=sorted(jobs);random.Random(1).shuffle(fs);load=[0]*SH

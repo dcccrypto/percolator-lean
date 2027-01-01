@@ -20,9 +20,10 @@ def commas(ts,i,j):
         elif ts[k]==',' and d==0: r.append(k)
     return r
 LEAF=['omega','assumption','simp_all','grind','rfl','decide','(intros; simp_all; done)','(constructor <;> assumption)']
+def names_near(L,a,b): return {x.split('.')[0] for x in L[a:b+12] if re.match(r'[^\W\d]',x)}
 class Mender:
-    def __init__(s,ask,pool,budget,tryms):
-        s.ask=ask;s.pool=pool;s.t0=time.time();s.budget=budget;s.ms=tryms;s.n=0;s.seen={}
+    def __init__(s,ask,pool,budget,tryms,fresh=()):
+        s.fresh=list(fresh);s.ask=ask;s.pool=pool;s.t0=time.time();s.budget=budget;s.ms=tryms;s.n=0;s.seen={}
     def left(s): return s.budget-(time.time()-s.t0)
     def ev(s,ts):
         t=''.join(ts)
@@ -83,6 +84,29 @@ class Mender:
                 if len(a)==1 and len(bb)==1 and a[0].split('.')[-1]==m.group(1).split('.')[-1]:
                     for k in near:
                         if L[k].split('.')[-1]==a[0].split('.')[-1]: yield sub(k,1,bb)
+        # 2b a name that the statement has got since, or an insertion known from this change, handed on as an argument or a part
+        new=list(dict.fromkeys(s.fresh+[bb[0] for l,a,bb,r in s.pool if not a and len(bb)==1 and re.match(r"[^\W\d]",bb[0])]))[:5]
+        for x in new:
+            for k in range(ka,min(len(L),ib+14)):
+                if k and re.match(r"[\w⟨(_?.@]",L[k]) and re.match(r"[\w⟩).'!]",L[k-1][-1]) and L[k] not in('by','at','with','fun','from'): yield sub(k,0,[x])
+            for k in range(ka,min(len(L),ib+40)):
+                if L[k]=='⟩': yield sub(k,0,[',',x])
+        # 2c the line of a case: one more name somewhere in front of the arrow
+        for k in range(ia,-1,-1):
+            if L[k]=='=>':
+                h=k-1
+                while h>0 and L[h]!='|' and L[h]!='fun' and k-h<45: h-=1
+                if L[h] in('|','fun'):
+                    for z in range(k,h+(1 if L[h]=='|' else 0),-1): yield sub(z,0,['_'])
+                    for z in range(k-1,h+1,-1):
+                        if re.match(r"^[\w']+$",L[z]): yield ts[:R[z]]+ts[R[z]+1:]
+                break
+        for k in range(ia,max(-1,ia-400),-1):
+            if L[k] in('intro','rintro') and names_near(L,ka,ib)&set(L[k+1:k+14]):
+                e=k+1
+                while e<len(L) and re.match(r"^[\w'⟨⟩,-]+$",L[e]) and '\n' not in ''.join(ts[R[e-1]:R[e]]): e+=1
+                for z in range(e,k,-1): yield sub(z,0,['_'])
+                break
         # 3 patterns and tuples: one part more or less, here or where a name of this step was bound
         names={x for x in L[ka:ib+12] if re.match(r'[^\W\d]',x)}|{x.split('.')[0] for x in L[ka:ib+12]}
         spots=[]
@@ -107,6 +131,7 @@ class Mender:
             idx.sort(key=lambda q:(0 if names&set(L[parts[q]+1:parts[q+1]]) else 1,-q))
             for hole in(['_'] if pat else ['?_','_',]):
                 for q in idx[:14]: yield sub(parts[q]+1,0,[hole,','])
+                if not pat and hole=='?_': yield sub(j,0,tk(', (by first | assumption | exact?)'.replace(' ','\x00')) if False else [',','(','by','first','|','assumption','|','exact?',')'])
                 for many in range(1,7): yield sub(j,0,[',',hole]*many)
                 for many in(2,3,4): yield sub(k+1,0,[hole,',']*many)
             for q in idx[:14]:
@@ -152,36 +177,43 @@ class Mender:
             for x in LEAF: yield tk(t[:ls+len(ind)]+x+t[le:])
             yield tk(t[:ls]+t[le+1:])
     def go(s,old):
-        ts=tk(old);best=None;start=[('old',ts)]
-        r=s.ev(ts)
+        """All single edits first (most repairs are one), then edits on top of the states that got furthest."""
+        ts=tk(old);r=s.ev(ts)
         if r[3]['ok']: return 'passes',ts
-        q=[];c=0
-        def put(ts,r,d):
+        size=len(real(ts));s.first=r[2][0];q=[];c=0
+        def key(x,y,d):
+            # words lost are no progress: a deletion must not look better than a repair
+            return y[0]+3*max(0,size-len(real(x)))+2*d+(3*y[1])
+        def put(x,y,d):
             nonlocal c
-            c+=1;heapq.heappush(q,((r[0],r[1],d,c),ts,r,s.edits(ts,r[2]),d))
-        put(ts,r,0);s.first=r[2][0]
+            c+=1;heapq.heappush(q,(key(x,y,d),c,x,y,d))
+        put(ts,r,0)
         for w in(2,1,0):
             x=s.apply_all(ts,w)
             if x!=ts:
-                r=s.ev(x)
-                if r is None: continue
-                if r[3]['ok']: return f'known{w}',x
-                put(x,r,1)
-        while q and s.left()>0 and s.n<1500:
-            key,ts,r,gen,d=heapq.heappop(q);moved=False
-            for _ in range(60):
-                x=next(gen,None)
-                if x is None or s.left()<=0: break
                 y=s.ev(x)
                 if y is None: continue
+                if y[3]['ok']: return f'known{w}',x
+                put(x,y,1)
+        # one known edit at all its places
+        L=[ts[i] for i in real(ts)];one=[]
+        for l,a,bb,rr in s.pool:
+            if a and (a,bb) not in one and any(L[i:i+len(a)]==a for i in range(len(L))): one.append((a,bb))
+        for a,bb in one[:60]:
+            if s.left()<=0: break
+            keep=s.pool;s.pool=[[[],a,bb,[]]];x=s.apply_all(ts,0);s.pool=keep;y=s.ev(x)
+            if y is None: continue
+            if y[3]['ok']: return 'known one',x
+            if key(x,y,1)<key(ts,r,0): put(x,y,1)
+        while q and s.left()>0 and s.n<4000:
+            k0,_,x0,y0,d=heapq.heappop(q);got=0
+            for x in s.edits(x0,y0[2]):
+                if s.left()<=0 or got>=(500 if d==0 else 220): break
+                y=s.ev(x)
+                if y is None: continue
+                got+=1
                 if y[3]['ok']: return 'search',x
-                if y[0]<r[0] or (y[0]==r[0] and y[1]<r[1]):
-                    put(x,y,d+1);moved=True
-                    if y[0]<r[0]: break
-            else: moved=True
-            # come back to this state later, behind the ones that got further
-            if moved: 
-                c+=1;heapq.heappush(q,((key[0]+5,key[1],key[2],c),ts,r,gen,d))
+                if key(x,y,d+1)<k0: put(x,y,d+1)
         return None,None
 def main():
     f,jobs,out=sys.argv[1:4];budget=float(os.environ.get('BUDGET','120'));bed=os.environ['BED']
@@ -207,7 +239,7 @@ def main():
                 if not a['ok']:
                     rec['err']=(a['errs'] or [{}])[0].get('m','cut')[:200]
                     for nm in('pool0','pool1'):
-                        m=Mender(ask,j[nm],budget,15000);how,ts=m.go(j['old'])
+                        m=Mender(ask,j[nm],budget,15000,j.get('fresh',[]));how,ts=m.go(j['old'])
                         rec[nm]=dict(how=how,tries=m.n,s=round(time.time()-m.t0,1),text=''.join(ts) if ts else None)
                         if how: break
                 p.stdin.write('stop\n');p.stdin.flush()
