@@ -19,6 +19,7 @@ for each of them, with its tests. **Nothing here is deployed**, and the programs
   than the current stop, cannot be paid yet, and is at most a quarter of the shares left once the others in the count are paid. The request keeps its shares, date and payout cap. The next Op 7 counts it again.
 - The limit is for each request, not for their sum. Op 7 looks at all queued shares and can stop the AMM again.
 - Refusals: 502 too large, 512 nothing queued before the stop, 515 already due (Op 3 or Op 9 pays it).
+- A released request counts as made after the stop, so its owner can cancel it with Op 6.
 - No account changes its layout.
 
 **EarnTranche** (`earn.patch`, for `companions/earn-tranche/Companions/EarnTranche.lean`)
@@ -27,7 +28,7 @@ for each of them, with its tests. **Nothing here is deployed**, and the programs
 
 **Tests.** Every row fails on the devnet program and passes on the new one.
 
-    deploy/backports/ours-companions-0101/verify-core.sh /path/to/clone    # vault and matcher: 7 rows, svm-runner/src/matcher_vault_tests.rs
+    deploy/backports/ours-companions-0101/verify-core.sh /path/to/clone    # vault and matcher: 8 rows, svm-runner/src/matcher_vault_tests.rs
     deploy/backports/ours-companions-0101/verify-earn.sh                   # EarnTranche: companions/tools/scenario-harness/tests/addon_earn_pins.rs
 
 Both rebuild the two versions from source and compare the hashes. CI runs the same scripts.

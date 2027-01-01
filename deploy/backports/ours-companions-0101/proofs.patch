@@ -11,6 +11,60 @@ index aa4cda412..9e0adf517 100644
        0 < fillQ ∧ fillQ.toNat = min rawFill.toNat ammInv.toNat ∧ fillQ ≤ ammInv
      else
        (c0.exitRequestSlot ≠ 0 → c.slot < c0.exitUnlockSlot) ∧
+diff --git a/Percolator/Matchers/Proofs/OracleAmmFeed.lean b/Percolator/Matchers/Proofs/OracleAmmFeed.lean
+index 787cec61b..6fa9c39e0 100644
+--- a/Percolator/Matchers/Proofs/OracleAmmFeed.lean
++++ b/Percolator/Matchers/Proofs/OracleAmmFeed.lean
+@@ -845,11 +845,11 @@ private theorem quoteStores_exec_fill {d : Ptr} {execPrice fillQty reqSeq : UInt
+     exact hEq.trans (SvmState.readU64_writeU64_same _ (d + (AmmOff.quotesBase + 8)) fillQty)
+ 
+ theorem ammQuoteTail_exec_fill {d sPtr : Ptr}
+-    {authMag feedP lpEquity curSlot execPrice decaySlots ammInv prevSlot dt
++    {authMag cntMag feedP lpEquity curSlot execPrice decaySlots ammInv prevSlot dt
+      curVol curFlow fillQty reqSeq : UInt64} {ammSide : UInt8}
+     {s0 post : SvmState} (hD : d.toNat + 1856 < 2 ^ 64)
+     (h : (do
+-        updateAmmRewardCounters d authMag feedP lpEquity curSlot
++        updateAmmRewardCounters d cntMag feedP lpEquity curSlot
+         SolanaM.require (execPrice > 0 && execPrice <= MAX_PRICE) PErr.invalidParams
+         persistAmmInvLegacy sPtr decaySlots authMag ammInv ammSide
+         if decaySlots > 0 && authMag > 0 then do
+diff --git a/Percolator/Matchers/Proofs/OracleAmmMatcherQuoteSvm.lean b/Percolator/Matchers/Proofs/OracleAmmMatcherQuoteSvm.lean
+index 26ce7c253..48fd3978d 100644
+--- a/Percolator/Matchers/Proofs/OracleAmmMatcherQuoteSvm.lean
++++ b/Percolator/Matchers/Proofs/OracleAmmMatcherQuoteSvm.lean
+@@ -251,12 +251,12 @@ private theorem quoteStores_postQ {d : Ptr} {execPrice fillQty reqSeq : UInt64}
+     exact hEq.trans (readU32_writeU32_same t3 (d + AmmOff.status) 0)
+ 
+ private theorem quoteTail_postQ {d sPtr : Ptr}
+-    {authMag feedP lpEquity curSlot execPrice decaySlots ammInv prevSlot dt
++    {authMag cntMag feedP lpEquity curSlot execPrice decaySlots ammInv prevSlot dt
+      curVol curFlow fillQty reqSeq : UInt64} {ammSide : UInt8}
+     (hD : d.toNat + 1856 < 2 ^ 64) :
+     PostQ (quotePostQ d reqSeq fillQty)
+       (do
+-        updateAmmRewardCounters d authMag feedP lpEquity curSlot
++        updateAmmRewardCounters d cntMag feedP lpEquity curSlot
+         SolanaM.require (execPrice > 0 && execPrice <= MAX_PRICE) PErr.invalidParams
+         persistAmmInvLegacy sPtr decaySlots authMag ammInv ammSide
+         if decaySlots > 0 && authMag > 0 then do
+@@ -432,14 +432,14 @@ private def quotePostQBound (d : Ptr) (reqSeq maxQty maxFill : UInt64) (p : SvmS
+   p.readU64 (d + (AmmOff.quotesBase + 8)) ≤ maxFill
+ 
+ private theorem quoteTail_postQBound {d sPtr : Ptr}
+-    {authMag feedP lpEquity curSlot execPrice decaySlots ammInv prevSlot dt
++    {authMag cntMag feedP lpEquity curSlot execPrice decaySlots ammInv prevSlot dt
+      curVol curFlow maxQty maxFill reqSeq : UInt64} {ammSide : UInt8} {isReducing : Bool}
+     (hD : d.toNat + 1856 < 2 ^ 64) :
+     let rawFill := if maxQty < maxFill then maxQty else maxFill
+     let fillQty := if isReducing && rawFill > ammInv then ammInv else rawFill
+     PostQ (quotePostQBound d reqSeq maxQty maxFill)
+       (do
+-        updateAmmRewardCounters d authMag feedP lpEquity curSlot
++        updateAmmRewardCounters d cntMag feedP lpEquity curSlot
+         SolanaM.require (execPrice > 0 && execPrice <= MAX_PRICE) PErr.invalidParams
+         persistAmmInvLegacy sPtr decaySlots authMag ammInv ammSide
+         if decaySlots > 0 && authMag > 0 then do
 diff --git a/Percolator/Matchers/Proofs/OracleAmmMatcherRef.lean b/Percolator/Matchers/Proofs/OracleAmmMatcherRef.lean
 index b68c764f9..3d835982a 100644
 --- a/Percolator/Matchers/Proofs/OracleAmmMatcherRef.lean
@@ -158,3 +212,16 @@ index 2705a8ac7..b7b3d599d 100644
  variable (art : CheckedArtifact expectedElfSize expectedSha256Hex) {lowerPriv : Input → Ptr → Prop}
    {x : Input} {s post : SvmState} (obs : CheckedCursorRuntimeObligations art PercolatorVault.dispatch lowerPriv x s)
  
+diff --git a/Percolator/Verify/TypedOracleAmmSpecs.lean b/Percolator/Verify/TypedOracleAmmSpecs.lean
+index bfbba5275..a2241efbc 100644
+--- a/Percolator/Verify/TypedOracleAmmSpecs.lean
++++ b/Percolator/Verify/TypedOracleAmmSpecs.lean
+@@ -43,7 +43,7 @@ def AmmRiskCaps (d slot portfolio : Ptr) (feed : AccountView) (mid maxQty mark c
+     let raw := if maxQty < afterConf.readU64 (slot + AmmSlotOff.maxFillQty) then maxQty
+       else afterConf.readU64 (slot + AmmSlotOff.maxFillQty)
+     if reducing then
+-      (mode == 1 || mode == 4) = true ∧ (mode == 1 || (ramp &&& 2) == 0) = true ∧
++      (mode == 1 || mode == 4) = true ∧ (mode == 1 || (ramp &&& 3) == 0) = true ∧
+       0 < min raw.toNat inv.toNat ∧ inv.toNat - min raw.toNat inv.toNat < inv.toNat
+     else
+       ∃ capState post,

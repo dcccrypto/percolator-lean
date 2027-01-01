@@ -38,6 +38,19 @@ index 6e7402519..9807a1942 100644
  | `EwmaOracle` | `ewma_oracle.so` | `27,536` | [`TypedCertifiedEwmaOracle`](Percolator/Verify/TypedCertifiedEwmaOracle.lean) | [`certified_ewmaOracle_init_pins_authorities`](Percolator/Verify/TypedCertifiedEwmaOracle.lean#L26), [`certified_ewmaOracle_crank_sound`](Percolator/Verify/TypedCertifiedEwmaOracle.lean#L46) |
  | `Matcher` | `matcher.so` | `12,152` | [`TypedCertifiedMatcher`](Percolator/Verify/TypedCertifiedMatcher.lean) | [`certified_matcher_config_requires_authority`](Percolator/Verify/TypedCertifiedMatcher.lean#L36), [`certified_matcher_quote_bounds`](Percolator/Verify/TypedCertifiedMatcher.lean#L77) |
  | `LimitMatcher` | `limit_matcher.so` | `22,296` | [`TypedCertifiedLimitMatcher`](Percolator/Verify/TypedCertifiedLimitMatcher.lean) | [`certified_limitMatcher_cancel_clears_slot`](Percolator/Verify/TypedCertifiedLimitMatcher.lean#L28) |
+diff --git a/Percolator/Matchers/AUDIT.md b/Percolator/Matchers/AUDIT.md
+index 441da4ebd..0dbd4fce1 100644
+--- a/Percolator/Matchers/AUDIT.md
++++ b/Percolator/Matchers/AUDIT.md
+@@ -176,7 +176,7 @@ L1-L5: a successful op also keeps the context account's program owner (`ctx'.own
+ |---|---|---|---|---|
+ | A1 | Op 0 `InitOracleAmm` | `OracleAmmInitPinsPortfolioMarketsAndFrame` | `OracleAmmInitPinsPortfolioMarketsAndFrameNV` | Requires `ctx` signature, writable program-owned uninitialized 1,856 B `ctx` (`magic = 0`), `lpPfl.key ≠ Pubkey.zero`, executable external `percProg ≠ pid`, `1 ≤ nMkts ≤ 8`, `64 + nMkts * 80 ≤ ix.size`, EV+ spread/skew invariant (`1 ≤ baseSp`, `redSp ≤ baseSp ≤ BPS_DEN`, `crossB ≤ baseSp`, `maxSkew ≤ BPS_DEN`, `maxSkew + crossB ≤ baseSp + redSp`), and `1 ≤ maxUtil ≤ 20_000`. Writes `magic = MAGIC_MRET`, `status = 0`, pins `lpPfl`, `percolatorProg`, `allowedCount`, `baseSpreadBps`, `reduceSpreadBps`, `maxSkewBps`, bounded `cooldownSlots ≤ MAX_AMM_COOLDOWN`, `startSlot = c.slot`, `exitRequestSlot = 0`, and `exitUnlockSlot = 0`, and preserves every account outside `{ctx}`. |
+ | A1b | Op 0 adapter guard | `OracleAmmAdapterRejectsEwma` | ABI `#guard` in `Abi/OracleAmmMatcher.lean` | `verifyOracleAdapterPda`, the helper through which `InitOracleAmm` binds each `OracleAdapter`, succeeds only if the adapter has `ewmaAlphaBps = 0` and `FLAG_HYBRID_AH` is not set (an EWMA or hybrid after-hours mark can differ from the raw feed that open-vault exits require, #372, #375). Stated on the helper, not on the whole transaction. The `#guard` runs the real entrypoint on one market with `ewmaAlphaBps = 0` and no flags (passes), `ewmaAlphaBps = 2000` (`OErr.feedMismatch`) and `FLAG_HYBRID_AH` with `ewmaAlphaBps = 0` (`OErr.feedMismatch`). |
+-| A2 | Op 2 `OracleAmmQuote` (**permissionless**) | `OracleAmmQuoteAuthRiskReturnAndFrame` | `OracleAmmQuoteAuthRiskReturnAndFrameNV` (verifies BOTH increasing flat quote + concrete **reducing / non-flat paused** quote w/ `MatcherReturnOk` & `fillQ = leg.rawBasis = 50_000`) | Permissionless (0-signer). Requires writable program-owned initialized `ctx`, `80 ≤ ix.size`, single-leg count `ix[1] = 1`, valid mode `∈ {0, 1, 4}`, `0 < maxQty`, `0 < markP`, `1 ≤ allowedCount ≤ 8`, allowlisted market slot `mSlot < allowedCount`, pinned `lpPfl` (`lpPfl.key = ctx.lpPfl`, `owner = ctx.percolatorProg`, `size = PflOff.size`, `magic = MAGIC_PORTFOLIO`, `dex = ctx.dex`, `matcherCtx = ctx.key`), and pinned oracle feed (`feedAcc.key = slot.feedAccount`, `feedAcc.owner = slot.feedOwner`). Writes 16 B `MatcherReturnView` header `⟨MAGIC_MRET, 0, reqSeq⟩` and 16 B quote slot 0 with `0 < execP ≤ MAX_PRICE` and `fillQ ≤ min(maxQty, slot.maxFillQty)`. Enforces full **`OracleAmmQuoteContent`**: (1) Issue `#56 #2` live-leg freshness (`bankruptMark = 0`, `lastRefreshSlot = c.slot`, `(isRamping &&& 4) = 0 ∨ postOracle = 1` whenever non-flat), (2) `FeedFreshOk` AND deterministic byte-level feed decoding `decodeFeedQuote feedAcc.data slot.feedType = some (feedP, feedC)` across all 4 oracle formats (`FEED_CUSTOM`, `FEED_PYTH_V2`, `FEED_CHAINLINK`, `FEED_SWITCHBOARD`) binding `feedP` and `feedC` to the exact exponent-scaled bytes of `feedAcc.data` with `0 < feedP ≤ MAX_PRICE` and `feedC ≤ feedP * maxConfBps / BPS_DEN`, (3) exact `fillQ = if isReducing && rawFill > ammInv then ammInv else rawFill` where `rawFill = min(maxQty, maxFillQty)`, (4) `mode ≠ 1` band `markLo ≤ execP ≤ markHi`, (5) reducing fills enforce `mode ∈ {1, 4}`, `mode = 1 ∨ (isRamping &&& 2) = 0`, `0 < fillQ = min(rawFill, ammInv) ≤ ammInv`, and (6) increasing fills enforce `paused = 0`, open exit window (`exitRequestSlot ≠ 0 → c.slot < exitUnlockSlot`), `ammInv + fillQ ≤ maxInvQty`, split `maxUtilBps` cap, Issue `#59` 10% IM entry cap (`totalIm + max(linIm, minMm) ≤ equity / 10`), and LP-favorable execution side vs `max/min(markP, feedP) ± confPad`. Preserves immutable config and all 8 `allowedMarkets`, and leaves every account outside `{ctx}` untouched. |
++| A2 | Op 2 `OracleAmmQuote` (**permissionless**) | `OracleAmmQuoteAuthRiskReturnAndFrame` | `OracleAmmQuoteAuthRiskReturnAndFrameNV` (verifies BOTH increasing flat quote + concrete **reducing / non-flat paused** quote w/ `MatcherReturnOk` & `fillQ = leg.rawBasis = 50_000`) | Permissionless (0-signer). Requires writable program-owned initialized `ctx`, `80 ≤ ix.size`, single-leg count `ix[1] = 1`, valid mode `∈ {0, 1, 4}`, `0 < maxQty`, `0 < markP`, `1 ≤ allowedCount ≤ 8`, allowlisted market slot `mSlot < allowedCount`, pinned `lpPfl` (`lpPfl.key = ctx.lpPfl`, `owner = ctx.percolatorProg`, `size = PflOff.size`, `magic = MAGIC_PORTFOLIO`, `dex = ctx.dex`, `matcherCtx = ctx.key`), and pinned oracle feed (`feedAcc.key = slot.feedAccount`, `feedAcc.owner = slot.feedOwner`). Writes 16 B `MatcherReturnView` header `⟨MAGIC_MRET, 0, reqSeq⟩` and 16 B quote slot 0 with `0 < execP ≤ MAX_PRICE` and `fillQ ≤ min(maxQty, slot.maxFillQty)`. Enforces full **`OracleAmmQuoteContent`**: (1) Issue `#56 #2` live-leg freshness (`bankruptMark = 0`, `lastRefreshSlot = c.slot`, `(isRamping &&& 4) = 0 ∨ postOracle = 1` whenever non-flat), (2) `FeedFreshOk` AND deterministic byte-level feed decoding `decodeFeedQuote feedAcc.data slot.feedType = some (feedP, feedC)` across all 4 oracle formats (`FEED_CUSTOM`, `FEED_PYTH_V2`, `FEED_CHAINLINK`, `FEED_SWITCHBOARD`) binding `feedP` and `feedC` to the exact exponent-scaled bytes of `feedAcc.data` with `0 < feedP ≤ MAX_PRICE` and `feedC ≤ feedP * maxConfBps / BPS_DEN`, (3) exact `fillQ = if isReducing && rawFill > ammInv then ammInv else rawFill` where `rawFill = min(maxQty, maxFillQty)`, (4) `mode ≠ 1` band `markLo ≤ execP ≤ markHi`, (5) reducing fills enforce `mode ∈ {1, 4}`, `mode = 1 ∨ (isRamping &&& 3) = 0`, `0 < fillQ = min(rawFill, ammInv) ≤ ammInv`, and (6) increasing fills enforce `paused = 0`, open exit window (`exitRequestSlot ≠ 0 → c.slot < exitUnlockSlot`), `ammInv + fillQ ≤ maxInvQty`, split `maxUtilBps` cap, Issue `#59` 10% IM entry cap (`totalIm + max(linIm, minMm) ≤ equity / 10`), and LP-favorable execution side vs `max/min(markP, feedP) ± confPad`. Preserves immutable config and all 8 `allowedMarkets`, and leaves every account outside `{ctx}` untouched. |
+ | A3 | Ops 3 & 4 `RequestAmmExit` / `CancelAmmExit` | `OracleAmmExitControlAuthCooldownAndFrame` | `OracleAmmExitControlAuthCooldownAndFrameNV` | Requires writable program-owned initialized `ctx`, pinned `lpPfl` (`lpPfl.key = ctx.lpPfl`, `owner = ctx.percolatorProg`, `size = PflOff.size`, `magic = MAGIC_PORTFOLIO`), and `lpOwner` signature matching `lpPfl.owner`. Op 3 enforces `paused = 0`, `exitRequestSlot = 0`, non-wrapping `c.slot + cooldownSlots < 2^64`, sets `exitRequestSlot = c.slot`, `exitUnlockSlot = c.slot + cooldownSlots`, `lastRewardSlot = c.slot`, and `c0.cumActiveSlots ≤ c'.cumActiveSlots`. Op 4 enforces `exitRequestSlot ≠ 0`, zeroes `exitRequestSlot` and `exitUnlockSlot`, and sets `startSlot = c.slot` and `lastRewardSlot = c.slot`. Both preserve `magic`, `lpPfl`, `dex`, `percolatorProg`, `allowedCount`, `cooldownSlots`, `paused`, all 8 `allowedMarkets`, and every account outside `{ctx}`. `Percolator/Verify/OracleAmmExit.lean` states both ops as `ExitStepIff`: success exactly when `RequestEnabled` / `CancelEnabled` holds, then exactly the writes of `RequestEffect` / `CancelEffect`, and no change on failure. |
+ | A4 | Ops 0/2/3/4/other | `OracleAmmRejectsBadAuthOrInvalidOp` | `OracleAmmRejectsBadAuthOrInvalidOpNV` | Rejects (`oracleAmmOk = false`, `accts' = c.accts`) when Op 0 lacks `ctx` signature, Op 2 has leg count `ix[1] ≠ 1` (with `2 ≤ ix.size`) or mismatched `lpPfl.key ≠ ctx.lpPfl`, Op 3 lacks `lpOwner` signature / mismatches `lpPfl.owner` / has `exitRequestSlot ≠ 0`, Op 4 lacks `lpOwner` signature / mismatches `lpPfl.owner` / has `exitRequestSlot = 0`, or opcode `∉ {0, 2, 3, 4}`. |
+ 
 diff --git a/Percolator/Matchers/Impl/OracleAmmDsl.lean b/Percolator/Matchers/Impl/OracleAmmDsl.lean
 index d374e2bf3..fc2505f4a 100644
 --- a/Percolator/Matchers/Impl/OracleAmmDsl.lean
@@ -76,9 +89,20 @@ index d374e2bf3..fc2505f4a 100644
  
    -- Adaptive EV+ EWMA Update #2: Persist authenticated `lpPfl` inventory & Hawkes/VPIN state
 diff --git a/Percolator/PercolatorVault.lean b/Percolator/PercolatorVault.lean
-index 0be1d1265..62433d085 100644
+index 0be1d1265..e63cdab97 100644
 --- a/Percolator/PercolatorVault.lean
 +++ b/Percolator/PercolatorVault.lean
+@@ -1570,8 +1570,8 @@ def handleRequestVaultAmmExit (input : Ptr) : SolanaM Unit :=
+ 
+ /-- Op 8 (`CancelVaultAmmExit`): permissionless cancel of vault-owned LP AMM exit,
+     allowed ONLY when `armedPendingShares == 0`: every request queued before the current arm has been
+-    paid, or cancelled by Op 6 as the whole remaining snapshot (Issue #378). No deposit + cancel +
+-    trade can happen while those owners are unpaid (Issue #189).
++    paid, cancelled by Op 6 as the whole remaining snapshot (Issue #378), or released by Op 10 (small and not
++    due yet). No deposit + cancel + trade can happen while another of those owners is unpaid (Issue #189).
+     Issue #367: a request made after the arm (including a cancel and re-request) carries the current
+     `ammExitEpoch` and does not hold this gate. Op 2 rejects a deposit onto a queued receipt, so a
+     top-up cannot move a queued request's lockup. A matured pre-arm request whose owner never returns
 @@ -1689,6 +1689,24 @@ def handleSettleMaturedWithdrawVault (input : Ptr) : SolanaM Unit := do
  
    pvRequireExitGate (AccountView.dataPtr vaultPfl) payout
@@ -112,6 +136,26 @@ index 0be1d1265..62433d085 100644
    else SolanaM.fail PErr.invalidInstruction
  
  def entrypoint (input : Ptr) (s : SvmState) : UInt64 × SvmState :=
+diff --git a/Percolator/Vault/AUDIT.md b/Percolator/Vault/AUDIT.md
+index 05bbb4825..f4cd10fbd 100644
+--- a/Percolator/Vault/AUDIT.md
++++ b/Percolator/Vault/AUDIT.md
+@@ -149,7 +149,7 @@ Every audited opcode in `Percolator/PercolatorVault.lean` (`1,703 LOC`) enforces
+ - [x] **Delayed-exit queue & `#59` exit gate:** Op 5 snapshots `exitCapPayout` and enforces `pendingWithdrawShares == 0`; delayed Op 3 (`withdrawDelaySlots > 0`) and Op 9 enforce lockup elapsed, matured `withdrawUnlockSlot <= c.slot`, and `pay <= exitCap` / `#59` cap gate (while instant Op 3 with `withdrawDelaySlots == 0` pays `livePayout` directly, bypassing the delayed cap). Both Ops 3 & 9 decrement `vault.totalPendingShares` and clear or proportionally reduce residual receipt queue/cap fields on partial burn.
+ - [x] **AMM exit control & `#189` cancel guard:** Ops 7 & 8 require `ammCtx.key == vaultPfl.matcherCtx` (`507`), so neither can act on a different context of the same matcher program. Op 7 requires `AmmExitLiquidityShortfall` before CPI; Op 8 rejects whenever `vault.armedPendingShares != 0`.
+ - [x] **Issue `#367` queue pinning:** Op 2 rejects a deposit onto a queued receipt (`515`); Op 7 requires `armedPendingShares == 0`, bumps `ammExitEpoch` and snapshots `totalPendingShares`; Ops 3, 6 and 9 release armed shares only for receipts stamped before the current epoch (per the per-op proof scope in row 8b above). A *later* Op 7 snapshots whatever is queued then, so under a persisting shortfall a request queued after one arm is counted by the next one (each re-arm restarts the matcher's exit cooldown).
+-- [x] **Issue `#378` snapshot shrinking:** Op 6 rejects (`515`) a pre-arm request while other armed shares remain (`pendingWithdrawShares < armedPendingShares`). A pre-arm request then leaves the snapshot by being paid (Op 3 or Op 9), or by Op 6 when it is the whole snapshot, which lets Op 8 reopen the AMM.
++- [x] **Issue `#378` snapshot shrinking:** Op 6 rejects (`515`) a pre-arm request while other armed shares remain (`pendingWithdrawShares < armedPendingShares`). A pre-arm request then leaves the snapshot by being paid (Op 3 or Op 9), by Op 6 when it is the whole snapshot, or by Op 10 when it is small and not due yet. After Op 10 it counts as made after the arm, so Op 6 can cancel it.
+ - [x] **Issue `#194` permissionless recipient pinning (Op 9):** `destTok` must be an initialized SPL/Token-2022 account with `destTok.splOwner == receipt.owner` and `destTok.splMint == dex.quoteMint`.
+ - [x] **Full-burn receipt reaping:** On `burn == receipt.shares`, Ops 3 & 9 zero receipt bytes, transfer full rent lamports to `owner`, and reap the receipt (`accts' receipt = none`).
+ - [x] **Token program allowlist:** Accepts only `splTokenProgId` or `token2022ProgId`.
+@@ -206,5 +206,5 @@ Every Vault proof module runs `#eval LeanSVM.Verify.Hygiene.auditNamespace` at b
+ 4. **W1 Step 2 Oracle Advance:** In W1 (`DelayedExitOpenLegWithRefreshNV`), Step 2 advances `c.slot` and updates only the market oracle directly before running REAL Core Op 10 `RefreshLeg` (Step 3) and REAL Op 3 `WithdrawVault` (Step 4). Replacing Step 2 with a real Core Op 4 `UpdateOracle` transaction is left as follow-up work.
+ 5. **Remaining Half 2b Opcodes:** Op 0 `InitVault`, Op 1 `SetVaultMatcher`, and Op 4 `VaultTakeoverLiquidate` are scoped for Half 2b.
+ 6. **Held requests (#378 trade-off):** While two or more receipts hold armed shares, none of them can be cancelled, including by an owner who did not arm the exit. This also holds for a third party's dust request queued before the arm. Each must be paid (Op 3, or Op 9 by any keeper), which needs enough free liquidity; if the AMM has not unwound, a new deposit is the other source.
+-7. **Armed remnants remain reachable by paying out (#378 is closed only for Op 6):** A holder who queues about half the vault one full `withdrawDelaySlots` in advance can, in one transaction, queue dust on a second receipt, arm, pay the large request in full with Op 3, and redeposit the proceeds into a fresh receipt. Only the dust stays armed, so Op 8 returns `515` until the dust matures, and the holder keeps almost the whole stake. Measured in LiteSVM (delay 40, lockup 0): a request of 50% of the vault, `armedPendingShares = 1000` raw units afterwards, Op 8 shut with 40 slots left, 49% redeposited. Queueing the fresh receipt at once sets up the next round. A lockup longer than the delay extends the wait. No theorem rules this out and no liveness theorem bounds it.
++7. **Armed remnants remain reachable by paying out (#378 is closed only for Op 6):** A holder who queues about half the vault one full `withdrawDelaySlots` in advance can, in one transaction, queue dust on a second receipt, arm, pay the large request in full with Op 3, and redeposit the proceeds into a fresh receipt. Only the dust stays armed, so Op 8 returns `515` until the dust matures, and the holder keeps almost the whole stake. Measured in LiteSVM (delay 40, lockup 0): a request of 50% of the vault, `armedPendingShares = 1000` raw units afterwards, Op 8 shut with 40 slots left, 49% redeposited. Queueing the fresh receipt at once sets up the next round. A lockup longer than the delay extends the wait. No theorem rules this out and no liveness theorem bounds it. Op 10 (`ReleaseEarlyRequest`) lets anyone release such dust at once, so it no longer holds Op 8. A remnant above a quarter of the shares left still does. Op 10 has no theorem of its own: its rows are in `svm-runner/src/matcher_vault_tests.rs`.
+ 8. **Token-2022 Extensions:** Universal forward liveness theorems (`WithdrawVaultSettles`, `SettleMaturedWithdrawSettles`) pin classic SPL Token (`splTokenProgId` via `defaultCpiHandler`). Token-2022 `TransferFee` and transfer hooks are tracked separately under `#250`.
 diff --git a/Percolator/Vault/Impl/Layout.lean b/Percolator/Vault/Impl/Layout.lean
 index 5a30db4e8..fbe87f16d 100644
 --- a/Percolator/Vault/Impl/Layout.lean
@@ -244,10 +288,10 @@ index d0339d5b9..7e3498d8e 100644
  mod insurance_exit_tests;
 diff --git a/svm-runner/src/matcher_vault_tests.rs b/svm-runner/src/matcher_vault_tests.rs
 new file mode 100644
-index 000000000..48cc4c733
+index 000000000..d09f2530a
 --- /dev/null
 +++ b/svm-runner/src/matcher_vault_tests.rs
-@@ -0,0 +1,459 @@
+@@ -0,0 +1,470 @@
 +//! OracleAmmMatcher quotes while a market winds down or is haircut, and PercolatorVault Op 10 (`ReleaseEarlyRequest`),
 +//! on the certified ELFs.
 +use super::*;
@@ -706,4 +750,15 @@ index 000000000..48cc4c733
 +    for _ in 0..10 { v.crank(100); }
 +    v.settle(&bob).expect("paid while the position is open");
 +    assert_eq!(read_u64(&v.w.e.svm, &v.vault, PV_TOTAL_PENDING_SHARES), 0);
++}
++
++#[test]
++fn a_released_request_can_be_cancelled_by_its_owner() {
++    let (mut v, _, shares, bob) = stopped();
++    let cancel = ix_cancel_withdraw_pv(v.pv, v.vault, bob.rec, bob.kp.pubkey());
++    refused(v.w.send(&[cancel.clone()], &[&bob.kp]), 515, "held while Alice's request is in the snapshot");
++    v.release(bob.rec).expect("Op 10");
++    v.w.e.svm.expire_blockhash();
++    v.w.send(&[cancel], &[&bob.kp]).expect("Op 6");
++    assert_eq!((v.armed(), read_u64(&v.w.e.svm, &v.vault, PV_TOTAL_PENDING_SHARES)), (shares, shares), "only Alice's request is left");
 +}
