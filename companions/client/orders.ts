@@ -121,7 +121,7 @@ export function markWaits(cfg: Uint8Array, x: Parameters<typeof lossBook>[1]): "
 export const closeLineBps = (x: { book: boolean; imBps: bigint; mmBps: bigint }) => x.mmBps + (x.book && x.imBps > x.mmBps ? (x.imBps - x.mmBps) / 4n : 0n);
 /**
  * Anybody: closes the seats whose margin is under `closeLineBps` at the mark and at the source's price, up to 8 (7 in a transaction without a lookup table), and leaves out the others
- * without an error. From the end of a locked pool on (`lockEnded`) it closes any seat while mark and source are within 1 %, without the liquidation fee. On a user's market a seat that has Core's margin at the mark waits while the source is more than 1 % from the mark. The largest first: on a market with a public feed the pool must hold the other side of all of a position; on a user's market it takes contracts over, as far as its money allows. `source`: the relay's source account, as for `fastFill`. No Refresh before it.
+ * without an error. From the end of a locked pool on (`lockEnded`) it closes any seat while mark and source are within 1 %, and from a day after the end on whatever they are, without the liquidation fee. Before that, on a user's market a seat that has Core's margin at the mark waits while the source is more than 1 % from the mark. The largest first: on a market with a public feed the pool must hold the other side of all of a position; on a user's market it takes contracts over, as far as its money allows. `source`: the relay's source account, as for `fastFill`. No Refresh before it.
  */
 export const closeUnder = (p: Pool, a: { relayCfg: PublicKey; source: PublicKey; seats: { seat: PublicKey; portfolio: PublicKey }[] }) => {
   if (a.seats.length < 1 || a.seats.length > 8) throw new Error("1 to 8 seats");
@@ -131,7 +131,7 @@ const overSeats = (p: Pool, op: number, a: Parameters<typeof closeUnder>[1]) => 
     ...a.seats.flatMap((s) => [w(s.portfolio), w(s.seat), w(deriveTakerRec(p.program, p.cfg, s.portfolio)[0])])] });
 /**
  * Anybody, when `sideOver(..)` is above 0: closes a long seat against a short seat, as far as the larger side is worth more than half of the pool's money (all of it while the mark is more than 1 % from the
- * source's price; it then lands and closes less than `sideOver` says, or nothing). The pool has no part in it.
+ * source's price: it lands and closes less than `sideOver` says, or nothing. From a day after a pool's end on it is half again, docs/creator-lock.md). The pool has no part in it.
  * Price: the source's, at most 1 % from the mark; without any fee. The largest seats first. Nothing to do is no error. No Refresh before it.
  */
 export const closeTwo = (p: Pool, a: { relayCfg: PublicKey; source: PublicKey; long: { seat: PublicKey; portfolio: PublicKey }; short: { seat: PublicKey; portfolio: PublicKey } }) => overSeats(p, 23, { ...a, seats: [a.long, a.short] });
@@ -153,6 +153,8 @@ export const closeSeat = (p: Pool, a: { wallet: PublicKey; portfolio: PublicKey 
 export type Seat = { bump: number; /** a close on chain is open */ asked: boolean; /** and it is the pool's (`closeWinner`): `settleClose` fills it at once, at a price up to `maxSourceAge` of the relay old; it ends `PUSH_LIFE` slots after `askSlot`, and `closeWinner` does nothing until then */ forced: boolean; seq: bigint; wallet: PublicKey; rcfg: PublicKey; portfolio: PublicKey; /** while `forced`: what the owner asked for beside the pool's part, 0: nothing */ askQty: bigint; /** 0: any price. It never stops the pool's part */ askWorst: bigint; /** while `forced`: when the pool's close began */ askSlot: bigint; /** when the owner asked: a price fills the wish from 15 slots after it on */ ownSlot: bigint; /** the owner's wish closes only within a tenth of the mark (1052 further away): it stood beside a close by the pool, or a key was changed since */ near: boolean; askTime: bigint; /** the 64 numbers of resting orders that are valid now begin here; bit i of restUsed: filled or cancelled */ restBase: bigint; restUsed: bigint; keys: { place: number; key: PublicKey; end: bigint }[] };
 /** The slot of the owner's wish beside a close by the pool that began in slot `at`, from byte 7 of the seat: so many slots after it, or above 150 before it, one by one up to 60 and in steps of two up to 150. */
 export const wishSlot = (at: bigint, late: number) => at + BigInt(late <= 150 ? late : late <= 210 ? 150 - late : 360 - 2 * late);
+/** The time of the pool's close is over in `slot`, and no wish of the owner stands that still has time: the seat is as good as free, and the next order that goes through, an opening too, makes it so in the stored state as well (from program update 3 on; before that, an opening is refused with 1042). */
+export const markOver = (s: Pick<Seat, "forced" | "askSlot" | "askQty" | "ownSlot">, slot: bigint): boolean => s.forced && slot > s.askSlot + PUSH_LIFE && (s.askQty === 0n || slot > s.ownSlot + PUSH_LIFE);
 /** The seat of `wallet` in this pool, out of an account as an RPC node gives it: program, address and pool are checked. */
 export function parseSeat(p: Pool, wallet: PublicKey, address: PublicKey, a: { owner: PublicKey; data: Buffer | Uint8Array }): Seat {
   const s = seatFields(p.program, a);

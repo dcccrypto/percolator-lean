@@ -1,7 +1,7 @@
 # A closed dex: who is in it, and what is still possible there
 
 For traders, people who fund pools, and keeper authors. Test dollars, local simulator, Core baf7946f (percolator-lean#93) and controller 6974447d, FeedRelay 7047de28, PushFeed f93d7ae6. The numbers of the table and of 6 and 7 come from the script named beside them (`e2e/rw/`; all at once:
-`closed-page.py`), but for those that are marked. All but rows 2e, 2f and 2h assume pushers that agree on nearly every price they post. They are what we measured, **not a bound**: a pool can lose more in a way that nobody has tried.
+`closed-page.py`), but for those that are marked. All but rows 2e, 2f and 2h assume pushers that agree on nearly every price they post. They are what we measured, **not a bound**: a pool can lose more in a way that nobody has tried. All of them are of pools without an end; what is different from a day after the end that a creator has given notice for on, and what it can cost, is in `docs/creator-lock.md`.
 
 **What it is.** A Core dex can be closed when it is made (Op 0), and then for good. In it Core opens a portfolio only if the dex's own key signs. The key of our closed dex is an address of RiskController, which signs for it only to make the dex
 (its Op 26) and to open a pool or a seat (its Ops 0 and 11). So only pools and seats hold positions there. For Core this is proved, over every history: nobody gets a portfolio without the key (`Percolator/Core/Audit/ClosedDex.lean` in #93).
@@ -40,7 +40,7 @@ Whoever can push a token's price can do 1, 2, 2a, 2b, 2c, 2e, 2f and 2h again in
 **On a market of our price servers, lifting the token's price for a moment before each Op 22 does not keep a thin seat open**, as long as the pool has the money to take the position over: below Core's maintenance margin at the mark the seat is
 closed whatever the source says. The buffer paid nothing, a nearly empty market went on, and the person who tried lost money (`closed-buffer.ts`).
 
-**A pool without that money cannot take a thin seat over.** Then Op 23 closes the seat against one on the other side, if its side is worth more than half of the pool's money, or more than all of it while the mark is more than 1 % behind the price. Otherwise, or if nobody sends it, the seat stays until it is broke and the buffer pays.
+**A pool without that money cannot take a thin seat over.** Then Op 23 closes the seat against one on the other side, if its side is worth more than half of the pool's money, or more than all of it while the mark is more than 1 % behind the price (from a day after the end of a pool that its creator has given notice for, more than half of it in both cases: `docs/creator-lock.md`). Otherwise, or if nobody sends it, the seat stays until it is broke and the buffer pays.
 With a pool of $600 and $12,250 on each side, over 11 recorded jumps: nothing if the keeper sends Op 23 whenever it closes something (`saver` of keeper#612 does; so did `U_ALLY` with a pool of $150). A keeper that sends it only while the mark is within 1 % of the price leaves the buffer to pay $77 to $81 in 9 of the 11, and a buffer smaller than that ends the market (3 of 11 with $80 in it).
 
 **When the last position on a side was closed broke in Core, the market takes no new position, long or short** (`ArithmeticOverflow`), while seats on the other side hold units that are worth no contract. Core Op 13 for each of these seats opens it

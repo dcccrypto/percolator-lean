@@ -8,9 +8,10 @@
   3. `initReportKey_ok`, `initLock_ok`, `born_locked`: InitRisk, step by step from its first state to its last, ends with the lock on a market of a user, and takes no report key that looks like one.
      `userPool_ok` (in `born_locked` too): who makes such a pool is who takes the money out, and the market has `GoodTerms`: no funding that goes on without trades. `userMarket_ok`: the relay asks for the same.
   4. `only_closes_after_the_end`: after the end the gate that every fill against the pool passes (`postFillGate`) succeeds only if the seat is flat, or on its side and not larger.
-  5. `dueNow_before`, `dueNow_ok`, `duePx_ok`, `duePx_near`, `duePx_pays_at_most`: from the end on its price is at most 1 % from the mark, has no fee and never costs more than the seat has.
-  6. `half_is_carried`: a pool can carry a side that is worth half of its money.
-  7. `lockGate_free`, `openEnded_free`, `pastEnd_free`, `closeOne_before`: a pool without a lock is served as before, and so is op 22 on every pool before its end.
+  5. `endStage_ok`, `dueNow_before`, `dueNow_ok`, `dueNow_last`: whether op 22 asks no margin of a seat: never before the end, from it on only while mark and source are at most 1 % apart, from a day after it on whatever they are.
+     `duePx_ok`, `duePx_near`, `duePx_pays_at_most`: its price is at most 1 % from the mark, has no fee and never costs more than the seat has.
+  6. `half_is_carried`: a pool can carry a side that is worth half of its money, if margin and largest fee together are no more than the position (the sums only, not the compiled check). `lastShare_ok`: from that day on this is op 23's limit for a side, wherever the source is (the cut itself is not proved).
+  7. `lockGate_free`, `openEnded_free`, `pastEnd_free`, `endStage_free`, `closeOne_before`: a pool without a lock is served as before, and so is op 22 on every pool before its end.
 -/
 import Companions.PoolOrdersVerify
 import Companions.PushFeedVerify
@@ -781,7 +782,7 @@ theorem only_closes_after_the_end {c m lp td sim : Ptr} {s t : SvmState} (h : po
 
 /-! ### 5. Op 22 -/
 
-/-- **Before the end op 22 asks nothing new**: `pastEnd` is 0 then, it stands at 72 of the table, and `dueNow` says 0 without looking at a price. -/
+/-- **Before the end op 22 asks nothing new**: `endStage` is 0 then, it stands at 72 of the table, and `dueNow` says 0 without looking at a price. -/
 theorem dueNow_before {m c : UInt64} {s : SvmState} (h : s.readU64 (c + 72) = 0) : dueNow m c s = .ok 0 s := by
   unfold dueNow
   show SolanaM.bind (loadU64 c 72) _ s = _
@@ -790,14 +791,60 @@ theorem dueNow_before {m c : UInt64} {s : SvmState} (h : s.readU64 (c + 72) = 0)
   rw [h]
   rfl
 
-/-- It closes every seat only while both ends of the source's price are at most a hundredth from the mark. -/
+/-- **From `LAST_CALL` after the end on op 22 asks no margin of any seat, whatever the mark and the source's price are**: `endStage` is 2 then (`endStage_ok`), and `dueNow` says 1 without looking at a price. -/
+theorem dueNow_last {m c : UInt64} {s : SvmState} (h : s.readU64 (c + 72) = 2) : dueNow m c s = .ok 1 s := by
+  unfold dueNow
+  show SolanaM.bind (loadU64 c 72) _ s = _
+  unfold SolanaM.bind loadU64 rawLoadU64
+  dsimp only
+  rw [h]
+  rfl
+
+/-- **What stands at 72 of the table**: 0 before the end and without a lock, 1 from the end on, 2 from `LAST_CALL` after it on, and nothing is written. -/
+theorem endStage_ok {c ts r : UInt64} {s t : SvmState} (h : endStage c ts s = .ok r t) :
+    t = s ∧ (r = 0 ∧ ¬ Ended s c ts ∨ r = 1 ∧ Ended s c ts ∧ ts.toNat < (endOf s c).toNat + 86400 ∨ r = 2 ∧ Ended s c ts ∧ (endOf s c).toNat + 86400 ≤ ts.toNat) := by
+  have eL : LAST_CALL.toNat = 86400 := by decide
+  unfold endStage at h
+  obtain ⟨a, s1, h1, h⟩ := (bind_ok_iff ..).mp h
+  obtain ⟨e, ha⟩ := pastEnd_ok h1
+  subst e
+  rcases ha with ⟨ea, en⟩ | ⟨ea, en⟩
+  · subst ea
+    rw [ite_eq_right (by decide)] at h
+    split at h <;> rename_i b
+    · obtain ⟨e1, e2⟩ := bpure h
+      have b := UInt64.lt_iff_toNat_lt.mp b
+      exact ⟨e2, .inr (.inl ⟨e1, en, by omega⟩)⟩
+    · have b : LAST_CALL.toNat ≤ ts.toNat := Nat.le_of_not_lt fun x => b (UInt64.lt_iff_toNat_lt.mpr x)
+      have d := UInt64.toNat_sub_of_le ts LAST_CALL (UInt64.le_iff_toNat_le.mpr b)
+      obtain ⟨a2, s2, h2, h⟩ := (bind_ok_iff ..).mp h
+      obtain ⟨e, hb⟩ := pastEnd_ok h2
+      subst e
+      rcases hb with ⟨eb, en2⟩ | ⟨eb, en2⟩
+      · subst eb
+        rw [ite_eq_right (by decide)] at h
+        obtain ⟨e1, e2⟩ := bpure h
+        have := en2.2.2
+        exact ⟨e2, .inr (.inr ⟨e1, en, by omega⟩)⟩
+      · subst eb
+        rw [ite_eq_left (by decide)] at h
+        obtain ⟨e1, e2⟩ := bpure h
+        refine ⟨e2, .inr (.inl ⟨e1, en, Nat.lt_of_not_le fun x => en2 ⟨en.1, en.2.1, by omega⟩⟩)⟩
+  · subst ea
+    rw [ite_eq_left (by decide)] at h
+    obtain ⟨e1, e2⟩ := bpure h
+    exact ⟨e2, .inl ⟨e1, en⟩⟩
+
+/-- Before that it closes every seat only while both ends of the source's price are at most a hundredth from the mark. -/
 theorem dueNow_ok {m c r : UInt64} {s t : SvmState} (h : dueNow m c s = .ok r t) (h1 : r = 1) :
-    s.readU64 (c + 72) ≠ 0 ∧ (s.readU64 (c + 64)).toNat ≤ (s.readU64 (m + MktOff.markPrice)).toNat + (s.readU64 (m + MktOff.markPrice)).toNat * 100 / 10000 ∧
+    s.readU64 (c + 72) = 2 ∨ s.readU64 (c + 72) ≠ 0 ∧ (s.readU64 (c + 64)).toNat ≤ (s.readU64 (m + MktOff.markPrice)).toNat + (s.readU64 (m + MktOff.markPrice)).toNat * 100 / 10000 ∧
       (s.readU64 (m + MktOff.markPrice)).toNat ≤ (s.readU64 (c + 56)).toNat + (s.readU64 (m + MktOff.markPrice)).toNat * 100 / 10000 := by
   unfold dueNow at h
   replace h := SvmPeel.bind_loadU64_ok h
   split at h <;> rename_i z
   · rw [(bpure h).1] at h1; exact absurd h1 u64_not_01
+  split at h <;> rename_i z2
+  · exact .inl (by simpa using z2)
   replace h := SvmPeel.bind_loadU64_ok h
   replace h := SvmPeel.bind_loadU64_ok h
   replace h := SvmPeel.bind_loadU64_ok h
@@ -806,22 +853,48 @@ theorem dueNow_ok {m c r : UInt64} {s t : SvmState} (h : dueNow m c s = .ok r t)
   · rw [(bpure h).1] at h1; exact absurd h1 u64_not_01
   rcases markBehind_ok hb with o | ⟨-, a, b'⟩
   · exact absurd (by rw [o]; rfl) y
-  · exact ⟨by simpa using z, a, b'⟩
+  · exact .inr ⟨by simpa using z, a, b'⟩
 
-/-- **The price of such a close.** On the worse side of the mark, never past the source's price, and never further from the mark than the seat's money `can` goes. No fee is in it. -/
+/-- **From `LAST_CALL` after the end on op 23's limit for a side is half of the pool's money, whatever the mark and the source's price are**; before that `lastShare` is `pairShare`. -/
+theorem lastShare_ok {mark c : UInt64} {s : SvmState} :
+    lastShare mark c s = if s.readU64 (c + 72) = 2 then .ok POOL_SHARE s else pairShare mark (s.readU64 (c + 56)) (s.readU64 (c + 64)) s := by
+  unfold lastShare
+  show SolanaM.bind (loadU64 c 72) _ s = _
+  unfold SolanaM.bind loadU64 rawLoadU64
+  dsimp only
+  by_cases h : s.readU64 (c + 72) = 2
+  · rw [if_pos h, h]; rfl
+  · rw [if_neg h, ite_eq_right (by simpa using h)]; rfl
+
+/-- **The price of such a close.** On the worse side of the mark, never past the source's price, and never further from the mark than a hundredth of it nor than the seat's money `can` goes. No fee is in it. -/
 theorem duePx_ok {m q can qty px : UInt64} {buys : Bool} {s t : SvmState} (h : duePx m q can qty buys s = .ok px t)
     (h1 : 1 ≤ (s.readU64 (m + MktOff.markPrice)).toNat) (hM : (s.readU64 (m + MktOff.markPrice)).toNat ≤ MAX_PRICE.toNat) :
     ∃ most s1, perOne can qty s = .ok most s1 ∧
       if buys then (s.readU64 (m + MktOff.markPrice)).toNat ≤ px.toNat ∧ px.toNat ≤ max (s.readU64 (m + MktOff.markPrice)).toNat (s.readU64 (q + 8)).toNat ∧
-          px.toNat - (s.readU64 (m + MktOff.markPrice)).toNat ≤ most.toNat
+          px.toNat - (s.readU64 (m + MktOff.markPrice)).toNat ≤ min most.toNat ((s.readU64 (m + MktOff.markPrice)).toNat / 100)
       else px.toNat ≤ (s.readU64 (m + MktOff.markPrice)).toNat ∧ min (s.readU64 (m + MktOff.markPrice)).toNat (s.readU64 (q + 0)).toNat ≤ px.toNat ∧
-          (s.readU64 (m + MktOff.markPrice)).toNat - px.toNat ≤ most.toNat := by
+          (s.readU64 (m + MktOff.markPrice)).toNat - px.toNat ≤ min most.toNat ((s.readU64 (m + MktOff.markPrice)).toNat / 100) := by
+  have g1 : ORDER_GAP.toNat = 100 := by decide
+  have g2 : BPS_DEN.toNat = 10000 := by decide
   unfold duePx at h
   replace h := SvmPeel.bind_loadU64_ok h
-  obtain ⟨most, s1, hp, h2⟩ := (bind_ok_iff ..).mp h
+  obtain ⟨gap, s0, hg, h0⟩ := (bind_ok_iff ..).mp h
   clear h
+  obtain ⟨-, eg, es⟩ := (Math.mulDiv64_ok_iff ..).mp hg
+  rw [g1, g2] at eg
+  rw [es] at h0
+  obtain ⟨most, s1, hp, h1'⟩ := (bind_ok_iff ..).mp h0
+  clear h0
   refine ⟨most, s1, hp, ?_⟩
+  obtain ⟨mo, s1', hm, h2⟩ := (bind_ok_iff ..).mp h1'
+  clear h1'
+  obtain ⟨em, es⟩ := lowerOf_ok hm
+  subst es
   rw [(perOne_ok hp).1] at h2
+  have mn : mo.toNat = min most.toNat gap.toNat := by
+    rw [em]; unfold lower; split <;> rename_i x
+    · have := UInt64.lt_iff_toNat_lt.mp x; omega
+    · have : ¬ _ := fun y => x (UInt64.lt_iff_toNat_lt.mpr y); omega
   replace h2 := SvmPeel.bind_loadU64_ok h2
   replace h2 := SvmPeel.bind_loadU64_ok h2
   obtain ⟨n, s2, hn, h3⟩ := (bind_ok_iff ..).mp h2
@@ -852,19 +925,12 @@ theorem duePx_ok {m q can qty px : UInt64} {buys : Bool} {s t : SvmState} (h : d
     have : (baseU mark lo hi true).toNat ≤ max mark.toNat hi.toNat := by rcases one with o | o <;> rw [o] <;> omega
     split at pn <;> omega
 
-/-- **Never more than 1 % from the mark**, when `dueNow` let it: the table's prices are the ones that `duePx` takes. -/
-theorem duePx_near {m c can qty px : UInt64} {buys : Bool} {s t s' t' : SvmState} (h : duePx m (c + 56) can qty buys s = .ok px t) (hd : dueNow m c s' = .ok 1 t')
-    (h1 : 1 ≤ (s.readU64 (m + MktOff.markPrice)).toNat) (hM : (s.readU64 (m + MktOff.markPrice)).toNat ≤ MAX_PRICE.toNat)
-    (em : s'.readU64 (m + MktOff.markPrice) = s.readU64 (m + MktOff.markPrice)) (el : s'.readU64 (c + 56) = s.readU64 (c + 56)) (eh : s'.readU64 (c + 64) = s.readU64 (c + 64)) :
+/-- **Never more than 1 % from the mark**, whatever the source's price is. -/
+theorem duePx_near {m q can qty px : UInt64} {buys : Bool} {s t : SvmState} (h : duePx m q can qty buys s = .ok px t)
+    (h1 : 1 ≤ (s.readU64 (m + MktOff.markPrice)).toNat) (hM : (s.readU64 (m + MktOff.markPrice)).toNat ≤ MAX_PRICE.toNat) :
     px.toNat ≤ (s.readU64 (m + MktOff.markPrice)).toNat + (s.readU64 (m + MktOff.markPrice)).toNat / 100 ∧
       (s.readU64 (m + MktOff.markPrice)).toNat ≤ px.toNat + (s.readU64 (m + MktOff.markPrice)).toNat / 100 := by
-  obtain ⟨-, a, b⟩ := dueNow_ok hd rfl
-  rw [em, eh] at a
-  rw [em, el] at b
   obtain ⟨most, s1, -, w⟩ := duePx_ok h h1 hM
-  have e0 : c + 56 + 0 = c + 56 := UInt64.add_zero _
-  have e8 : c + 56 + 8 = c + 64 := by rw [UInt64.add_assoc]; rfl
-  rw [e0, e8] at w
   cases buys
   · simp only [Bool.false_eq_true, if_false] at w; omega
   · simp only [if_true] at w; omega
@@ -925,6 +991,11 @@ theorem pastEnd_free {c ts : UInt64} {s : SvmState} (h : ¬ Locked s c) : pastEn
   have b : bornLocked c s = .ok 0 s := bornLocked_free h
   unfold pastEnd
   rw [run_bind b, ite_eq_left (by decide)]
+  rfl
+
+theorem endStage_free {c ts : UInt64} {s : SvmState} (h : ¬ Locked s c) : endStage c ts s = .ok 0 s := by
+  unfold endStage
+  rw [run_bind (pastEnd_free h), ite_eq_left (by decide)]
   rfl
 
 /-- A close asks nothing of the lock. -/
