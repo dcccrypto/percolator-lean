@@ -145,8 +145,8 @@ guard("END.8", () => {
   check("END.8.the-part-of-the-fees-comes-out-of-an-empty-buffer", got === (n * k) / total && got > 0n && alice.shares() === 0n && fees(c) === 0n && covered(c) && W.conserved(), `${usd(got)} of ${usd(k)}`);
   W.send(W.claimIx(M, long.pfl)); W.send(distribute(c));
   const held = ["activeLegs", "totalPosPnl", "realizedPool", "insurance", "buffer", "rewardAccrued"].map((x) => W.of(M, x));
-  check("END.8.nothing-holds-the-market", held.join() === "0,0,0,0,0,0", held.join());
-  const r = W.send(W.closeMarketIx(M, l.creator.publicKey)); check("END.8.the-market-closes-while-something-is-kept", r.ok && W.get(M) === null && kept(c) > 0n && covered(c), `${r.code}`);
+  check("END.8.nothing-in-the-market-holds-money", held.join() === "0,0,0,0,0,0", held.join());
+  const r = W.send(W.closeMarketIx(M, l.creator.publicKey)); check("END.8.nobody-closes-the-market-while-something-is-kept", !r.ok && r.code === 111 && W.get(M) !== null && kept(c) > 0n && covered(c), `${r.code}`);
 });
 
 // ================================================================ END.9: strangers, wrong accounts, no new stake
