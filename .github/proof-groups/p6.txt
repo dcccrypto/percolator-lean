@@ -1,2 +1,0 @@
-Percolator.Audit.ProgramInstancesIncentives
-Percolator.Incentives.Proofs.Incentives
