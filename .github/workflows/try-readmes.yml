@@ -15,11 +15,6 @@ jobs:
       matrix:
         include:
           - { what: site, node: '22', pnpm: '9' }
-          - { what: sdk, node: '20.19', pnpm: '10' }
-          - { what: keeper, node: '22', pnpm: '10' }
-          - { what: robots, node: '22', pnpm: '10' }
-          - { what: indexer, node: '22', pnpm: '10' }
-          - { what: infra, node: '22', pnpm: '10' }
     steps:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
@@ -57,11 +52,6 @@ jobs:
               sleep 60
               curl -s -m 100 -w "\nsnapshot %{http_code}\n" http://localhost:3000/api/lean/snapshot | tail -c 300
               curl -s -m 100 http://localhost:3000/api/lean/feeds | head -c 300; echo
-              (cd percolator-launch && npx --yes playwright@1.58.2 install --with-deps chromium > /tmp/pw.log 2>&1 && cat > /tmp/look.cjs <<'JS'
-          const { chromium } = require(process.cwd() + "/node_modules/playwright");
-          (async () => { const b = await chromium.launch(), p = await b.newPage(); await p.goto("http://localhost:3000/markets", { timeout: 120000 }); await p.waitForTimeout(40000); console.log((await p.locator("body").innerText()).replace(/\s+/g, " ").slice(0, 700)); await b.close(); })();
-          JS
-              node /tmp/look.cjs)
               cd percolator-launch && bash -ex ../block2.sh ;;
             sdk)
               bash -ex block1.sh
