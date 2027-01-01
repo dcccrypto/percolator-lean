@@ -296,6 +296,14 @@ guard("END.19", () => {
   W.set(M, was, W.core);
   check("END.19.and-with-all-right-it-lands", leave(c, a) > 0n && W.conserved());
 });
+guard("END.19.pool", () => {
+  // A pool account with the same fields at another address: its receipt would name any share of any total.
+  const c = usedUp(), { W, l } = c, [a] = c.s, fake = Keypair.generate().publicKey, forged = Keypair.generate().publicKey; end(c); W.must(distribute(c));
+  W.set(fake, Buffer.from(W.data(l.pool)), W.insurance);
+  const rb = Buffer.from(W.data(a.receipt.publicKey)), at = rb.indexOf(l.pool.toBuffer());
+  if (at < 0) throw new Error("the receipt does not name its pool"); fake.toBuffer().copy(rb, at); W.set(forged, rb, W.insurance);
+  W.refused("END.19.only-the-markets-buffer-pool", [leaveIx(c, a, 0n, { bufPool: fake, receipt: forged })], signers(a), 911);
+});
 
 // ================================================================ END.20: asking to keep
 guard("END.20", () => {
