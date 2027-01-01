@@ -1,1 +1,1 @@
-{"kind":"tries","shards":[0,1,2],"from":"53190571420","dir":"k300b","parts":"part-*","budget":"120","secs":"30"}
+{"kind":"tries","shards":[0,1,2,3,4,5,6],"from":"53190571420","dir":"k300","parts":"part-*","budget":"120","secs":"30"}
