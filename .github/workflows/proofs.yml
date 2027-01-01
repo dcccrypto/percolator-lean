@@ -1,0 +1,40 @@
+# Builds the modules named in MODULES and keeps the build for the next run. Only on ci/proofs-0101.
+name: proofs
+on: { push: { branches: ['ci/proofs-0101'] } }
+permissions: { contents: read, actions: read }
+concurrency: { group: proofs-0101, cancel-in-progress: false }
+env:
+  LEAN_NUM_THREADS: 4
+  # The run whose build this one starts from; empty: from nothing.
+  FROM_RUN: ""
+  MODULES: >-
+    Percolator.Core.Proofs.MakerIsSafeExample Percolator.Matchers.Proofs.LimitBookTradeNV
+    Percolator.Matchers.Proofs.MatchersAll Percolator.Matchers.Proofs.PropAmmTradeExample
+    Percolator.Oracles.Proofs.PriceFromTheFeedExamplePrice Percolator.Oracles.Proofs.EwmaCrankReal
+    Percolator.Oracles.Proofs.EwmaHistory Percolator.Core.Proofs.Program
+defaults: { run: { shell: bash } }
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 1, persist-credentials: false }
+      - run: sudo fallocate -l 20G /mnt/sw && sudo chmod 600 /mnt/sw && sudo mkswap /mnt/sw && sudo swapon /mnt/sw
+      - run: curl -sSfL --retry 8 --retry-all-errors -o /tmp/e.sh https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh && sh /tmp/e.sh -y --default-toolchain none && echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - name: The build of the run before
+        if: env.FROM_RUN != ''
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          gh run download "$FROM_RUN" -R "$GITHUB_REPOSITORY" -n lake -D /tmp/prev
+          mkdir -p .lake; tar -C .lake -I zstd -xf /tmp/prev/lake.tar.zst; rm -r /tmp/prev
+      - name: Build
+        run: |
+          r=0; timeout 330m lake build $MODULES > /tmp/b.log 2>&1 || r=$?
+          grep -nE 'error:|declaration uses' -A30 /tmp/b.log | head -600 || true
+          tail -5 /tmp/b.log; df -h / | tail -1; exit $r
+      - if: always()
+        run: tar -C .lake -I 'zstd -3 -T0' -cf /tmp/lake.tar.zst . && ls -l /tmp/lake.tar.zst
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: lake, path: /tmp/lake.tar.zst, retention-days: 3, compression-level: 0 }
