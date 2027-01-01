@@ -6,7 +6,7 @@ on:
 env:
   CORE_REV: 39e23e76ab5791ab434e624874b5980b65c0cad0
   PIN: src/percolator-lean-a653dcf
-  ELF_RUN: '53134856004'   # the companions run whose other programs are used
+  ELF_RUN: '53137801999'   # the companions run whose other programs are used
 permissions:
   contents: read
   actions: read

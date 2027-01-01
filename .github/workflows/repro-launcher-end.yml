@@ -6,7 +6,7 @@ on:
 env:
   CORE_REV: 39e23e76ab5791ab434e624874b5980b65c0cad0
   PIN: src/percolator-lean-a653dcf
-  ELF_RUN: '53134856004'
+  ELF_RUN: '53137801999'
 permissions:
   contents: read
   actions: read
@@ -21,11 +21,11 @@ jobs:
           git init -q "$PIN"; git -C "$PIN" fetch -q --depth 1 https://github.com/dcccrypto/percolator-lean "$CORE_REV"
           git -C "$PIN" checkout -q FETCH_HEAD
       - uses: actions/download-artifact@v4
-        with: { name: core-elfs, path: src/percolator-lean-a653dcf/build, run-id: '53134856004', github-token: '${{ github.token }}' }
+        with: { name: core-elfs, path: src/percolator-lean-a653dcf/build, run-id: '53137801999', github-token: '${{ github.token }}' }
       - uses: actions/download-artifact@v4
-        with: { pattern: 'elf-*', path: companions/build, merge-multiple: true, run-id: '53134856004', github-token: '${{ github.token }}' }
+        with: { pattern: 'elf-*', path: companions/build, merge-multiple: true, run-id: '53137801999', github-token: '${{ github.token }}' }
       - uses: actions/download-artifact@v4
-        with: { name: his-elfs, path: his-elfs, run-id: '53134856004', github-token: '${{ github.token }}' }
+        with: { name: his-elfs, path: his-elfs, run-id: '53137801999', github-token: '${{ github.token }}' }
       - uses: actions/setup-node@v4
         with:
           node-version: 22
