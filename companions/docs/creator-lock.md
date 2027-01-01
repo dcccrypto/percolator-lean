@@ -106,7 +106,7 @@ A seat whose units are worth no contract any more is skipped by op 22: Core's op
 **App and launch tools.** They send these terms already (5, 3,600, no base rate, $0.001, a liquidation fee of 0.5 %, a least margin of 10 %; `lpAuth` is the creator). Of the 134 markets of users on devnet on 30 Dec none has a base rate, a limit over 5 or a larger least margin, and all 127 pools have one key. 92 of them have funding that does not fade, at 5: they run on, but a new one like that is refused.
 **Order servers.** Refuse an order that opens once `lockEnded(account, the chain's clock)`, before signing (#133, not in this draft). The program refuses it as well (1057), but then the server has paid for it, and must not count it against other wallets or other markets.
 
-**Putting the program back.** If the RiskController from before the lock is put back while the site stays, the site again keeps the creator's opening stake back while the market is open, also once a closing date has passed. The site goes back with the program.
+**Putting the program back.** If the RiskController from before the lock is put back while the site stays, the site again keeps the creator's opening stake back while the market is open. Once a closing date has passed it does so only while a position is open. The site goes back with the program.
 
 ## Markets that run already
 **They cannot be locked.** An older pool has no bit in byte 6, and `InitRisk` works once for a market and a creator. Changing the program leaves such a pool as it is: the creator can take money out as before, and the site must not show the promise there. Whoever wants the lock starts a new market, after this program is live. So the program should be in place before the first market with real money.
