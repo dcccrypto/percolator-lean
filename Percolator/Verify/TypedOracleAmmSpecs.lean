@@ -43,7 +43,7 @@ def AmmRiskCaps (d slot portfolio : Ptr) (feed : AccountView) (mid maxQty mark c
     let raw := if maxQty < afterConf.readU64 (slot + AmmSlotOff.maxFillQty) then maxQty
       else afterConf.readU64 (slot + AmmSlotOff.maxFillQty)
     if reducing then
-      (mode == 1 || mode == 4) = true ∧ (mode == 1 || (ramp &&& 2) == 0) = true ∧
+      (mode == 1 || mode == 4) = true ∧ (mode == 1 || (ramp &&& 3) == 0) = true ∧
       0 < min raw.toNat inv.toNat ∧ inv.toNat - min raw.toNat inv.toNat < inv.toNat
     else
       ∃ capState post,

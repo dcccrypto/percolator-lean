@@ -457,3 +457,14 @@ fn a_quarter_of_what_is_left_is_the_limit() {
     v.settle(&bob).expect("paid while the position is open");
     assert_eq!(read_u64(&v.w.e.svm, &v.vault, PV_TOTAL_PENDING_SHARES), 0);
 }
+
+#[test]
+fn a_released_request_can_be_cancelled_by_its_owner() {
+    let (mut v, _, shares, bob) = stopped();
+    let cancel = ix_cancel_withdraw_pv(v.pv, v.vault, bob.rec, bob.kp.pubkey());
+    refused(v.w.send(&[cancel.clone()], &[&bob.kp]), 515, "held while Alice's request is in the snapshot");
+    v.release(bob.rec).expect("Op 10");
+    v.w.e.svm.expire_blockhash();
+    v.w.send(&[cancel], &[&bob.kp]).expect("Op 6");
+    assert_eq!((v.armed(), read_u64(&v.w.e.svm, &v.vault, PV_TOTAL_PENDING_SHARES)), (shares, shares), "only Alice's request is left");
+}
