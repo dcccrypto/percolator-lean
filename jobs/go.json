@@ -1,1 +1,1 @@
-{"kind":"tries","shards":[0,1,2,3,4],"from":"53190571420","dir":"k300p","parts":"part-*","budget":"120","secs":"30"}
+{"kind":"mend","shards":[0,1,2,3,4,5,6],"from":"53190571420","dir":"m1","parts":"part-{base,Governance,Reward,Incentives}","budget":"120","secs":"30"}
