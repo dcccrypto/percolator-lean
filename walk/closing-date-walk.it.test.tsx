@@ -237,6 +237,14 @@ it.skipIf(!ON)("a market with a closing date, from its launch to after the date"
       await press("seat-withdraw"); await settle(40); errors(); shows(`12 ${name} after`); say(`12 ${name}: wallet ${before} -> ${usdc(k)}; seat ${show_(await seat(k))}`);
     }
   });
+  await step("13 money into the insurance fund of the ended market, by a newcomer, and back", async () => {
+    const page = async (label: string) => { h.who = who(carol); h.balance = usdc(carol); await show(<BufferBlock ctx={c} wallet={carol.publicKey} market={market} balance={usdc(carol)} open explain />); shows(label); };
+    const before = usdc(carol); await page("13 carol");
+    await type("buffer-amount", "50"); shows("13 carol, 50 typed"); await press("buffer-add-submit"); await settle(40); shows("13 after the press"); say(`13 stake: carol's wallet ${before} -> ${usdc(carol)}`);
+    await page("13 carol again"); if (await press("buffer-ask")) { await type("buffer-out-amount", "50"); await press("buffer-out-submit"); await settle(40); shows("13 asked"); }
+    for (let i = 0; i < 5_500; i += 500) { w.warp(500n); post(); }
+    await page("13 carol, after the wait"); await press("buffer-take"); await settle(40); shows("13 taken"); say(`13 stake taken back: carol's wallet ${before} -> ${usdc(carol)}`);
+  });
   say(`\nsteps that did not finish: ${threw.length ? threw.join("; ") : "none"}`);
   expect(threw).toEqual([]);
 }, 900_000);
