@@ -268,7 +268,7 @@ export const REC_RENT = 1_447_680n;
  *  Safe to send in any case: InitRec does nothing to a record that exists. */
 export function recordFirst(program: PublicKey, a: { cfg: PublicKey; payer: PublicKey; takerPortfolio: PublicKey }, rec: { owner: PublicKey; lamports: number | bigint } | null): TransactionInstruction[] {
   if (!rec || rec.owner.equals(program) || BigInt(rec.lamports) === 0n) return [];
-  // (the balance is a node's word: one below nothing is refused as `readSnapshot` does, else more than the rent would leave the payer)
+  // (the balance is a node's word: one below nothing is refused, else more than the rent would leave the payer)
   if (BigInt(rec.lamports) < 0n) throw new Error(`the node says that the record's address holds ${rec.lamports} lamports: ask another node`);
   const missing = REC_RENT - BigInt(rec.lamports), make = initRec(program, a);
   return [...(missing > 0n ? [SystemProgram.transfer({ fromPubkey: a.payer, toPubkey: deriveTakerRec(program, a.cfg, a.takerPortfolio)[0], lamports: missing })] : []), make, make]; // Allocate, then Assign
@@ -327,7 +327,7 @@ export function lpWithdrawLocked(rcfg: Buffer, mktStatus: number): boolean {
 }
 
 /** The creator's lock of a pool on a user's market (docs/creator-lock.md): nothing leaves by LpWithdraw before `end` (chain time, s; null: no notice given yet). From `end` on nobody opens, and
- *  anybody may close any seat with `closeUnder`. null: a pool without a lock (an older one, or one on a public feed). It stands where another pool has its report key. */
+ *  anybody may close any seat with `closeUnder`: while the mark is within 1 % of the source, and from a day later on however far. null: a pool without a lock (an older one, or one on a public feed). It stands where another pool has its report key. */
 export function lockOf(cfg: Uint8Array): { end: bigint | null } | null {
   const b = Buffer.from(cfg); if (b.length !== RC_CFG_SIZE || !(b[6] & LOCK_BIT) || b.readBigUInt64LE(216) !== LOCK_MARK[0] || b.readBigUInt64LE(224) !== LOCK_MARK[1]) return null;
   const end = b.readBigUInt64LE(200); return { end: end === 0xffffffffffffffffn ? null : end };
