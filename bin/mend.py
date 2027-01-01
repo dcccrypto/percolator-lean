@@ -1,6 +1,6 @@
 """mend.py FILE JOBS OUT: mend old proofs by small edits at the first error. No model, no network; Lean judges every try."""
 import re,sys,json,subprocess,os,time,heapq,collections,difflib
-TK=re.compile(r"\s+|--[^\n]*|[^\W\d][\w'!?\u2080-\u2089]*(?:\.[\w'!?\u2080-\u2089]+)*|\.(?:\d+)(?:\.\d+)*(?![\w])|\d+|[^\w\s]|\w+")
+TK=re.compile(r"\s+|--[^\n]*|:=|=>|<;>|<\|>|\|>\.|\|>|<\||&&|\|\||==|!=|<=|>=|\.\.|[^\W\d][\w'!?\u2080-\u2089]*(?:\.[\w'!?\u2080-\u2089]+)*|\.(?:\d+)(?:\.\d+)*(?![\w])|\d+|[^\w\s]|\w+")
 def tk(s): return TK.findall(s)
 def real(ts): return [i for i,t in enumerate(ts) if not t.isspace() and not t.startswith('--')]
 OPEN={'⟨':'⟩','(':')','[':']','{':'}'}
@@ -84,6 +84,29 @@ class Mender:
                 if len(a)==1 and len(bb)==1 and a[0].split('.')[-1]==m.group(1).split('.')[-1]:
                     for k in near:
                         if L[k].split('.')[-1]==a[0].split('.')[-1]: yield sub(k,1,bb)
+        # 2a what the message names: the argument that does not fit, the field that is missing
+        m=re.search(r"The argument\n\s+([\s\S]*?)\nhas type",msg) or re.search(r"Type mismatch\n\s+([\s\S]*?)\nhas type",msg)
+        if m:
+            w=[x for x in tk(m.group(1)) if not x.isspace()]
+            if w and len(w)<40:
+                hits=[k for k in range(max(0,ka-4),min(len(L),ib+40)) if L[k:k+len(w)]==w];hits.sort(key=lambda k:abs(k-ia))
+                for k in hits[:2]:
+                    e=''.join(ts[R[k]:R[k+len(w)-1]+1]);paren=len(w)>1 and L[k-1:k]==['('] and L[k+len(w):k+len(w)+1]==[')']
+                    at=lambda x:ts[:R[k]]+tk(x)+ts[R[k+len(w)-1]+1:]
+                    q='('+e+')' if len(w)>1 else e
+                    for x in(q+'.1',q+'.2',q+'.2.1',q+'.2.2','(fun _ => '+e+')','(fun _ _ => '+e+')','('+q+' _)','('+q+' _ _)',q+'.symm',q+'.mp',q+'.mpr','(.inl '+q+')','(.inr '+q+')','⟨_, '+e+'⟩','⟨'+e+', _⟩','(.of_eq '+q+')','(by simpa using '+e+')','(by simp_all)','(by omega)','(by assumption)','(by grind)','(by exact?)','(by first | exact '+e+' | (apply '+q+' <;> assumption))'): yield at(x)
+        m=re.search(r"Fields missing: ((?:`[^`]+`(?:, )?)+)",msg)
+        if m:
+            add=', '.join(f+' := by first | assumption | rfl | omega | simp_all | exact?' for f in re.findall(r'`([^`]+)`',m.group(1)))
+            for k in range(min(len(L)-1,ib+60),ia-1,-1):
+                if L[k]=='}': yield sub(k,0,[','])[:0] or tk(''.join(ts[:R[k]]).rstrip()+', '+add+' '+''.join(ts[R[k]:]));break
+        if 'Insufficient number of fields' in msg or 'nsolved goals' in msg:
+            for k in range(ia,min(len(L),ib+2)):
+                if L[k]=='⟨':
+                    j=match(L,k)
+                    if j:
+                        for many in(1,2,3): yield ts[:R[j]]+tk(', (by first | assumption | rfl | omega | simp_all | exact?)'*many)+ts[R[j]:]
+                        break
         # 2b a name that the statement has got since, or an insertion known from this change, handed on as an argument or a part
         new=list(dict.fromkeys(s.fresh+[bb[0] for l,a,bb,r in s.pool if not a and len(bb)==1 and re.match(r"[^\W\d]",bb[0])]))[:5]
         for x in new:

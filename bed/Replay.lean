@@ -232,7 +232,7 @@ unsafe def main (args : List String) : IO UInt32 := do
           let (cs, bad) := parse st text
           if bad then say [("line", idLine), ("id", c.id), ("ok", false), ("ms", 0), ("cut", false), ("err", "parse"), ("ax", Json.arr #[])]; continue
           let free := match st.scopes with
-            | sc :: r => { st with scopes := { sc with opts := sc.opts.setNat `maxHeartbeats 0 } :: r }
+            | sc :: r => { st with scopes := { sc with opts := sc.opts.set `maxHeartbeats (0 : Nat) } :: r }
             | [] => st
           let (st', cut, t) ← run (if c.id == "orig" then st else free) text cs (if c.id == "orig" then 600000 else ms)
           let mut ok := !cut && !st'.messages.hasErrors

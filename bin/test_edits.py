@@ -1,0 +1,19 @@
+"""Edits alone, without Lean: is the true repair among them, and how far down the list?"""
+import os,sys;sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)));import mend
+def offers(old,new,err,line,bad,pool=(),fresh=()):
+    m=mend.Mender(None,[list(map(list,p)) for p in pool],1,1,fresh);i=old.index(line)+line.index(bad);sq=lambda x:''.join(x.split())
+    for n,x in enumerate(m.edits(mend.tk(old),[dict(a=len(old[:i].encode()),b=len(old[:i+len(bad)].encode()),m=err)])):
+        if sq(''.join(x))==sq(new): return n
+M="Application type mismatch: The argument\n  %s\nhas type\n  A"
+C=[("one more part in a pattern",(":= by\n  obtain ⟨R, there, less⟩ := f x\n  exact g less",":= by\n  obtain ⟨R, there, less, _⟩ := f x\n  exact g less",M%"less","g less","less")),
+("one more name in a case line",("| @vote x e F proposal _ now =>\n    exact h now","| @vote x e F _ proposal _ now =>\n    exact h now","Type mismatch\n  now\nhas type","exact h now","now")),
+("one name less in a fun",(":= fun a b c => h b",":= fun a c => h b"[:0] or ":= fun b c => h b","Type mismatch","h b","h b")),
+("a new hypothesis handed on",(":= fixed_same (only k out)",":= fixed_same hR (only k out)",M%"only k out","(only k out)","only k out",(),['hR'])),
+("a missing field",(":= by\n  exact { a := h }",":= by\n  exact { a := h , tally := by first | assumption | rfl | omega | simp_all | exact? }","Fields missing: `tally`","{ a := h }","{ a := h }")),
+("a projection",(":= by\n  exact step h",":= by\n  exact step h.1",M%"h","step h","h")),
+("one more name in intro",(":= by\n  intro a b\n  exact f b",":= by\n  intro a b _\n  exact f b"," mismatch","f b","b"))]
+bad=0
+for n,a in C:
+    r=offers(*a);bad+=r is None;print(f'{n:32}',r)
+m=mend.Mender(None,[[[],['336'],['328'],[]]],1,1);x=''.join(m.apply_all(mend.tk("have all : p 336 := q\n  exact all 336"),0));print('a known number, everywhere',x=="have all : p 328 := q\n  exact all 328");bad+=x!="have all : p 328 := q\n  exact all 328"
+sys.exit(bad>0)
