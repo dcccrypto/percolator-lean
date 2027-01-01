@@ -36,6 +36,8 @@ jobs:
           one() { mkdir -p out/$1; lake build Companions.PoolOrders Companions.FeedRelay 2>&1 | grep -vE "^(info|ℹ|⚠|warning)" | tail -30
             "$S/bin/lean-svm" build Companions.PoolOrders Companions.PoolOrders.entrypoint -o out/$1/risk_controller.so | tail -3; "$S/bin/lean-svm" build Companions.FeedRelay Companions.FeedRelay.entrypoint -o out/$1/feed_relay.so | tail -3; sha256sum out/$1/*.so; }
           one back; sed -i 's/^def LEND_CALL  : UInt64 := 1/def LEND_CALL  : UInt64 := 0/' Companions/PoolBook.lean; grep -n "def LEND_CALL" Companions/PoolBook.lean; one net
+          sed -i -e 's/^def LEND_CALL  : UInt64 := 0/def LEND_CALL  : UInt64 := 1/' -e 's/^def LEND_TIMES : UInt64 := 2/def LEND_TIMES : UInt64 := 4/' -e 's/^def POOL_SHARE : UInt64 := 2/def POOL_SHARE : UInt64 := 1/' Companions/PoolBook.lean; grep -nE "def (LEND_CALL|LEND_TIMES|POOL_SHARE)" Companions/PoolBook.lean; one four
+          [ "$(sha256sum out/*/risk_controller.so | cut -c1-64 | sort -u | wc -l)" = 3 ]
       - uses: actions/cache/save@v4
         if: always()
         with: { path: "src/percolator-lean-a653dcf/.lake\ncompanions/.lake", key: "room-${{ github.run_id }}" }
@@ -47,7 +49,7 @@ jobs:
     timeout-minutes: 120
     strategy:
       fail-fast: false
-      matrix: { file: [today, net, back] }
+      matrix: { file: [today, net, back, four] }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -79,4 +81,4 @@ jobs:
       - uses: actions/checkout@v4
       - working-directory: companions/tools/room-model
         run: |
-          python3 calibrate.py | tail -1; for w in 0.1 0.4 1 8; do PROCS=1 python3 fuzz.py 75 0,2 $w > w$w.txt 2>&1 & done; wait; cat w*.txt
+          python3 calibrate.py | tail -1; (for w in 0.1 0.4 1 8; do PROCS=1 python3 fuzz.py 75 0,2 $w > w$w.txt 2>&1 & done; wait); cat w*.txt; python3 bigfuzz.py 150 0,3 0.1,0.4,1,8 4

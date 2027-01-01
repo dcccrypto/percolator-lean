@@ -28,6 +28,9 @@ class Rules:
     direct_gross: float = 1.0 # a side with crossed pairs may be worth so many times the room of today (None: no limit)
     recall: bool = False      # when somebody leaves, what the pool would hold above today's room is closed on the other side, at the same mark
     refund: bool = False      # who is called back gets the spread back on that part, from the vault
+    at_once: bool = False     # the call-back happens in the same transaction as the close that makes it due
+    line: float = None        # from how many times the pool's money on a side seats are closed against each other (op 23; None: today's, 1, or 1/2 near the price)
+    hold: float = 0.5         # the stop: the pool's own position is worth more than this part of its money
     recall_wait: bool = True  # the mark does not go against the vault while such a close is due
     fee: float = 0.001
     crowd_max: float = 0.01
@@ -92,7 +95,7 @@ class Vault:
         return max(0.0, top - mine)
 
     def past_stop(self):
-        return self.E / 5 < self.loss or abs(self.pos()) * self.P > self.E / 2 * (1 + 1e-9)
+        return self.E / 5 < self.loss or abs(self.pos()) * self.P > self.E * self.r.hold * (1 + 1e-9)
 
     # ---- trades
     def cost(self, s, q):
@@ -164,7 +167,9 @@ class Vault:
         self.E += off * q * self.P
         now = abs(self.pos())
         if self.r.recall:
-            self.due = max(self.due, now - max(before, self.room0() / self.P)) if now > before else min(self.due, now)
+            self.due = max(self.due, now - max(before - self.due, self.room0() / self.P)) if now > before else max(0.0, self.due - (before - now))   # in parts: what is due already is not what it 'held before'
+            if self.due and self.r.at_once:
+                self.recall()
         return q
 
     # ---- time
@@ -197,7 +202,7 @@ class Vault:
         # op 23 first
         for _ in range(4 * len(self.seats) + 4):
             share = 2 if abs(self.src / self.P - 1) <= 0.01 else 1
-            over = max(self.side(1), self.side(-1)) * self.P - self.E / share
+            over = max(self.side(1), self.side(-1)) * self.P - (self.E / share if self.r.line is None else self.E * self.r.line)
             if over <= 1e-6:
                 break
             a = max(self.seats, key=lambda x: x.q)

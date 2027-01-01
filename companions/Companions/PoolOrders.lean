@@ -589,7 +589,8 @@ def handleSeatWithdraw (input : Ptr) : SolanaM Unit := do
     if (← loadU64 sim Sim.opening) != 0 then return ()
     let eq ← freshEquity mData lpData (← loadU64 sim Sim.mid)
     let room ← sideMost cData mData eq (← loadU64 mData MktOff.markPrice)
-    let due ← overOr0 has (if was < room then room else was)
+    let base ← overOr0 was old -- somebody who leaves in parts: what is due already is not what the pool held before
+    let due ← overOr0 has (if base < room then room else base)
     storeU64 cData CfgOff.nFloorAtoms (LENT_SEEN + (if old < due then due else old))
 
 /-- After the fill: the pool's rules, the ceiling, the record. -/
