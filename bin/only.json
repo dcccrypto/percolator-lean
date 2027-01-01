@@ -1,0 +1,29 @@
+{
+ "ten5": [
+  "Percolator/Governance/Proofs/Close.lean"
+ ],
+ "ten6": [
+  "Percolator/Incentives/Proofs/VetoRateWorks.lean"
+ ],
+ "ten7": [
+  "Percolator/Incentives/Proofs/ClaimAllowed.lean"
+ ],
+ "ten13": [
+  "Percolator/Core/Proofs/TradeSigned.lean",
+  "Percolator/Core/Proofs/TradeSignedBefore.lean"
+ ],
+ "ten15": [
+  "Percolator/Oracles/Proofs/EwmaInit.lean"
+ ],
+ "ten17": [
+  "Percolator/Core/Proofs/TradeWithMatcher.lean",
+  "Percolator/Core/Proofs/TradeWithMatcherBefore.lean",
+  "Percolator/Core/Proofs/TradeWithMatcherRead.lean"
+ ],
+ "ten18": [
+  "Percolator/Core/Proofs/Claim.lean"
+ ],
+ "ten19": [
+  "Percolator/Core/Proofs/Resolve.lean"
+ ]
+}

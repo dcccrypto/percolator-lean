@@ -16,11 +16,11 @@ jobs:
     needs: plan
     strategy:
       fail-fast: false
-      max-parallel: 6
+      max-parallel: ${{ fromJson(fromJson(needs.plan.outputs.p).parallel || '6') }}
       matrix: { shard: '${{ fromJson(needs.plan.outputs.shards) }}' }
     runs-on: ubuntu-latest
     timeout-minutes: 340
-    env: { BUDGET: '${{ fromJson(needs.plan.outputs.p).budget }}' }
+    env: { BUDGET: '${{ fromJson(needs.plan.outputs.p).budget }}', MENDER: '${{ fromJson(needs.plan.outputs.p).mender }}', ONLY: '${{ fromJson(needs.plan.outputs.p).only }}' }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4

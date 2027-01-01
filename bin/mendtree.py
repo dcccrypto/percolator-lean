@@ -2,7 +2,7 @@
 repair is shown and counted as paid. Afterwards every touched file is compiled again by plain `lean`. Run inside the source tree."""
 import re,sys,os,json,subprocess,collections,time,difflib,threading
 from concurrent.futures import ThreadPoolExecutor,wait,FIRST_COMPLETED
-sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)));import mend
+sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)));import importlib;mend=importlib.import_module(os.environ.get('MENDER') or 'mend')
 C,OUT=sys.argv[1],sys.argv[2];BUD=float(os.environ.get('BUDGET','120'));BED=os.environ['BED'];W=int(os.environ.get('WORKERS','3'))
 LIB='.lake/build/lib/lean/'
 def sh(*a,**k): return subprocess.run(a,capture_output=True,text=True,**k)
@@ -53,6 +53,14 @@ import functools
 def dirty(m): return m in changed or (SYN is not None and M[m]==SYN['file']) or any(dirty(x) for x in imp[m])
 ROOT=os.environ.get('ROOTS','').split(',')
 todo={m for m in M if isp(M[m]) and dirty(m) and (ROOT==[''] or M[m].split('/')[1] in ROOT)}
+ONLY=json.load(open(os.path.dirname(os.path.abspath(__file__))+'/only.json')).get(C) if os.environ.get('ONLY') else None
+if ONLY:
+    def deep(m,o):
+        if m in todo and m not in o:
+            o.add(m)
+            for x in imp[m]: deep(x,o)
+        return o
+    todo=set().union(*[deep(mod(f),set()) for f in ONLY])
 new_in_truth={f for s,f in diff if isp(f) and s=='A'}
 def compile_(m):
     f=M[m];o=LIB+f[:-5]+'.olean';os.makedirs(os.path.dirname(o),exist_ok=True)
@@ -123,7 +131,7 @@ def work(m):
             if not r['ok']: note(file=f,name=n,what='his repair fails here',err=(r['errs'] or [{}])[0].get('m','')[:200])
         with lock: learned.update(hunks(t,x if not paid else tr.get(n,x)))
         edits.append((j['from'],j['to'],x if not (SYN and paid) else t[:len(t.encode()[:j['val']].decode())]+':= sorry'))
-        note(file=f,name=n,what='paid' if paid else 'mended',how=how,thm=thm,stmt=bool(thm and j['errs'] and j['errs'][0]['a']<j['val']),tries=M_.n,s=round(time.time()-t1,1),err=err,same_as_his=' '.join(x.split())==' '.join(tr.get(n,'').split()),text=x if not paid else None)
+        note(file=f,name=n,what='paid' if paid else 'mended',how=how,thm=thm,stmt=bool(thm and j['errs'] and j['errs'][0]['a']<j['val']),tries=M_.n,s=round(time.time()-t1,1),err=err,same_as_his=' '.join(x.split())==' '.join(tr.get(n,'').split()),text=x if not paid else None,best=getattr(M_,'best',None) if paid else None)
     rc=p.wait()
     for a,z,x in sorted(edits,reverse=True): b=b[:a]+x.encode()+b[z:]
     open(f,'wb').write(b);r=compile_(m)

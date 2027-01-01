@@ -1,5 +1,5 @@
 """Edits alone, without Lean: is the true repair among them, and how far down the list?"""
-import os,sys;sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)));import mend
+import os,sys;sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)));import importlib;mend=importlib.import_module(os.environ.get('MENDER') or 'mend')
 def offers(old,new,err,line,bad,pool=(),fresh=()):
     m=mend.Mender(None,[list(map(list,p)) for p in pool],1,1,fresh);i=old.index(line)+line.index(bad);sq=lambda x:''.join(x.split())
     for n,x in enumerate(m.edits(mend.tk(old),[dict(a=len(old[:i].encode()),b=len(old[:i+len(bad)].encode()),m=err)])):
@@ -15,6 +15,10 @@ C=[("one more part in a pattern",(":= by\n  obtain ⟨R, there, less⟩ := f x\n
 ("two parts of a pattern swapped",(":= by\n  obtain ⟨a, h1, h2, b⟩ := f\n  exact g h1",":= by\n  obtain ⟨a, h2, h1, b⟩ := f\n  exact g h1",M%"h1","g h1","h1")),
 ("swapped where bound and where used",(":= by\n  rintro ⟨a, h1, h2⟩\n  exact ⟨a, p h1, p h2⟩",":= by\n  rintro ⟨a, h2, h1⟩\n  exact ⟨a, p h2, p h1⟩",M%"h1","p h1","h1")),
 ("one more name in intro",(":= by\n  intro a b\n  exact f b",":= by\n  intro a b _\n  exact f b"," mismatch","f b","b"))]
+if os.environ.get('MENDER'): C+=[
+("two lines change places",(":= by\n  refine ⟨p, ?_⟩\n  refine ⟨q _, ?_⟩\n  exact h",":= by\n  refine ⟨q _, ?_⟩\n  refine ⟨p, ?_⟩\n  exact h",M%"p","refine ⟨p","p")),
+("two pairs of lines",(":= by\n  obtain ⟨_, h1, h⟩ := i h; have a := c h1\n  obtain ⟨s, h1, h⟩ := i h; cases h1\n  obtain ⟨_, h1, h⟩ := i h; have b := c h1\n  obtain ⟨r, h1, h⟩ := j h; cases h1\n  exact f a",":= by\n  obtain ⟨_, h1, h⟩ := i h; have b := c h1\n  obtain ⟨s, h1, h⟩ := i h; cases h1\n  obtain ⟨_, h1, h⟩ := i h; have a := c h1\n  obtain ⟨r, h1, h⟩ := j h; cases h1\n  exact f a",M%"a","exact f a","a")),
+("the same pair at two places at once",(":= by\n  constructor\n  · rintro ⟨l, d, a⟩\n    exact ⟨l, d, a⟩\n  · exact g ⟨l, d, a⟩",":= by\n  constructor\n  · rintro ⟨l, a, d⟩\n    exact ⟨l, d, a⟩\n  · exact g ⟨l, a, d⟩",M%"d","exact ⟨l, d","d"))]
 bad=0
 for n,a in C:
     r=offers(*a);bad+=r is None;print(f'{n:32}',r)
