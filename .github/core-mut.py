@@ -29,6 +29,8 @@ MUT = [
  ('V11', V, STAMP, '0 < a.pending'), ('V12', V, STAMP, 'a.stamp < a.epoch'), ('V13', V, STAMP, 'a.stamp <= a.epoch && 0 < a.pending'),
  ('V14', V, Q, 'rest <= rest'), ('V15', V, Q, Q[:-1] + '3'), ('V16', V, Q, Q.replace('<=', '<')),
  ('V01', V, OUT, PURE % 'pending'), # the limit for each request alone
+ ('V26', V, 'require (old <= slot)', 'require (old <= old)'), ('V27', V, 'require (old <= slot)', 'require (old < slot)'),
+ ('V28', V, 'RELEASE_MIN_AGE : UInt64 := 150', 'RELEASE_MIN_AGE : UInt64 := 149'),
  ('V17', V, REST, PURE % 'total'),
  ('V18', V, '  if armed >= pending then armed - pending else 0\n', '  if armed >= pending then armed else 0\n'),
  ('V19', V, DUE, 'slot < a.unlock'), ('V20', V, DUE, 'slot < lockEnd'), ('V21', V, DUE, 'slot <= lockEnd || slot < a.unlock'),

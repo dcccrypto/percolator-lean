@@ -19,9 +19,9 @@ jobs:
       - name: The kept build and its programs
         env: { GH_TOKEN: "${{ github.token }}" }
         run: |
-          gh run download 53171299901 -R "$GITHUB_REPOSITORY" -n lake-programs -D /tmp/prev
+          gh run download 53215763084 -R "$GITHUB_REPOSITORY" -n lake-programs -D /tmp/prev
           mkdir -p .lake build; tar -C .lake -I zstd -xf /tmp/prev/lake.tar.zst; rm -r /tmp/prev
-          gh run download 53171299901 -R "$GITHUB_REPOSITORY" -n programs -D build; sha256sum build/{percolator,oracle_adapter,oracle_amm_matcher,percolator_vault}.so
+          gh run download 53215763084 -R "$GITHUB_REPOSITORY" -n programs -D build; sha256sum build/{percolator,oracle_adapter,oracle_amm_matcher,percolator_vault}.so
       - run: python3 -B .github/core-mut.py ${{ matrix.shard }} 6
   earn:
     runs-on: ubuntu-latest

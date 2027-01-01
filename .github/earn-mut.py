@@ -5,7 +5,7 @@ F = 'Companions/EarnTranche.lean'; H = '../tools/scenario-harness'; T = H + '/te
 MUT = [('E00', '', ''),
  ('E01', '  SolanaM.require (bump.toUInt64 == (← requireCanonicalPins pins progId)) TErr.badPins\n', ''),
  ('E02', '  let _ ← requireCanonicalPins pins progId\n', ''),
- ('E03', '  SolanaM.require (← pubkeyEq addrOut (AccountView.keyPtr pins)) TErr.badPins\n', ''),
+ ('E03', 'SolanaM.require (← pubkeyEq addrOut (AccountView.keyPtr pins)) TErr.badPins', 'let _ ← pubkeyEq addrOut (AccountView.keyPtr pins)'),
  ('E04', 'SolanaM.require (bump.toUInt64 == (← requireCanonicalPins pins progId)) TErr.badPins', 'let _ ← requireCanonicalPins pins progId')]
 def sh(c, **k): return subprocess.run(c, shell=True, capture_output=True, text=True, **k)
 def sha(p): return hashlib.sha256(open(p, 'rb').read()).hexdigest()
