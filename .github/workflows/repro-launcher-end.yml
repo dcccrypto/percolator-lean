@@ -42,7 +42,7 @@ jobs:
           done; done
           for s in bufferend exits buffer-model; do
             { head $s; KEEP=1 node_modules/.bin/tsx e2e/litesvm/$s.ts 2>&1; } > out/$s-keep1.log || true
-            echo "== $s"; grep -E "^FAIL" out/$s-keep1.log | cut -c1-300 | head -30; tail -3 out/$s-keep1.log | cut -c1-300
+            echo "== $s"; { grep -E "^FAIL" out/$s-keep1.log || true; } | cut -c1-300 | tail -30; tail -3 out/$s-keep1.log | cut -c1-300
           done
           for f in out/vcheck*.log; do echo "== $f"; cut -c1-220 $f; done
       - uses: actions/upload-artifact@v4

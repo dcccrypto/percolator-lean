@@ -51,6 +51,7 @@ function rest(c: Case, s: Staker, tag: string): bigint {
   if (C.parseModuleInsReceipt(W.data(s.receipt.publicKey)).pendingWithdrawShares === 0n) { W.wait(151); const a = W.send(s.ask(s.shares()), [s.k]); say(`    ${tag}: pool RequestWithdraw ${res(a)}`); if (a.ok) W.wait(1501); }
   const n = s.shares(), r = !BASE && W.of(c.M, "status") === BigInt(RESOLVED) ? W.send(leaveIx(c, s, n), [s.k]) : W.send(s.take(n), [s.k]);
   say(`    ${tag}: ${!BASE && W.of(c.M, "status") === BigInt(RESOLVED) ? "Launcher Leave(all)" : "pool Withdraw(all)"} ${res(r)}`);
+  if (!r.ok && !BASE && W.of(c.M, "status") === BigInt(RESOLVED)) say(`    ${tag}: then the pool's own Withdraw(all) ${res(W.send(s.take(n), [s.k]))}`);
   return W.balance(s.tok) - had;
 }
 
