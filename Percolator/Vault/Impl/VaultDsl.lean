@@ -435,6 +435,7 @@ structure ReleaseRead where
   lastDeposit : UInt64
   lockup : UInt64
   unlock : UInt64
+  asked : UInt64
   epoch : UInt64
   armed : UInt64
   stamp : UInt64
@@ -458,10 +459,11 @@ open ReleasePos LeanSVM.Verify.Query in
   let lastDeposit ← word receipt PvRecOff.lastDepositSlot
   let lockup ← word vault PvOff.lockupSlots
   let unlock ← word receipt PvRecOff.withdrawUnlockSlot
+  let asked ← word receipt PvRecOff.withdrawRequestSlot
   let epoch ← word vault PvOff.ammExitEpoch
   let armed ← word vault PvOff.armedPendingShares
   let word0 ← word receipt PvRecOff.magic
-  return ⟨pending, queued, total, lastDeposit, lockup, unlock, epoch, armed, pvStampOf word0⟩
+  return ⟨pending, queued, total, lastDeposit, lockup, unlock, asked, epoch, armed, pvStampOf word0⟩
 
 structure ReleasePlan where
   newArmed : UInt64
@@ -470,6 +472,10 @@ structure ReleasePlan where
 @[inline] def releaseOthers (armed pending : UInt64) : UInt64 :=
   if armed >= pending then armed - pending else 0
 
+/-- Slots a request must be old before Op 10 takes it: with a lockup no longer than the delay, whatever is queued after
+    the release is due at least this much later. -/
+def RELEASE_MIN_AGE : UInt64 := 150
+
 /-- Takes a request queued before the arm that cannot be paid yet, if all queued shares outside the snapshot (made after
     the arm, released before, and this one) are at most a quarter of the shares left once the other requests of the
     snapshot are paid. Anything payable is settled by Op 9; anything larger keeps its place in the snapshot. -/
@@ -477,6 +483,8 @@ structure ReleasePlan where
     LeanSVM.Verify.Query.Scalar ReleasePlan :=
   (LeanSVM.Verify.Query.Scalar.require (a.stamp < a.epoch && 0 < a.pending)
     VErr.withdrawNotRequested).bind fun _ =>
+  (LeanSVM.Verify.Query.Scalar.add a.asked RELEASE_MIN_AGE).bind fun old =>
+  (LeanSVM.Verify.Query.Scalar.require (old <= slot) VErr.withdrawTimerActive).bind fun _ =>
   (LeanSVM.Verify.Query.Scalar.sub a.queued (releaseOthers a.armed a.pending)).bind fun outside =>
   (LeanSVM.Verify.Query.Scalar.sub a.total (releaseOthers a.armed a.pending)).bind fun rest =>
   (LeanSVM.Verify.Query.Scalar.require (outside <= rest / 4) VErr.capExceeded).bind fun _ =>
