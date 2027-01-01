@@ -26,6 +26,8 @@ export function tickOf(x: { at?: unknown; px: string; long?: string | null; shor
   return px > 0n && short > 0n && short <= px && px <= long && long <= MOST ? { at: Math.min(x.at, now), px, long, short } : undefined;
 }
 const MOST = (1n << 64n) - 1n;
+/** Is this price the next one of its market? Not one that is older than the last. `last` later than `now`: this machine's clock has been set back since, and the prices go on from the first one that is stamped (`stamp`, as the feed wrote it) by the clock as it is now */
+export const follows = (stamp: number, at: number, last: number, now: number) => (last > now ? stamp <= now : at >= last);
 /** The pool's limit as the feed says it. The transaction holds 64 bits, and with a limit below nothing the servers would find each other's words useless, for closes too: such a line opens nothing, and closing goes on */
 export const capOf = (x: string | number) => { let c = 0n; try { c = BigInt(x); } catch {} return c < 0n ? 0n : c > MOST ? MOST : c; };
 const PNL_DEN = POS_SCALE * K_SCALE;
@@ -37,6 +39,8 @@ export function moneyIn(f: Pick<Portfolio, "capital" | "totalLockedMm"> & { legs
 }
 /** a read did not find the seat (`fresh`): so often in a row. Two answers within half a second say one thing, for a node that errs errs for a moment, and the reads of a seat alone and of all that a fill needs can leave together */
 export const missed = (y: { gone?: number; missed?: number }, now: number) => { if (!y.gone || now - (y.missed ?? 0) >= 500) { y.gone = (y.gone ?? 0) + 1; y.missed = now; } return y.gone; };
+/** the wish of the owner that stands beside a close by the pool was there no later than that close: then it is the owner's that an opening meets */
+export const wishFirst = (y: Pick<ord.Seat, "forced" | "askQty" | "askSlot" | "ownSlot">) => y.forced && y.askQty !== 0n && y.ownSlot <= y.askSlot;
 /** has money gone since? With another position by now (the pool, or a wish on chain, has closed some of it) that can not be said */
 export const gone = (had: Money, x: Money | undefined) => !!x && x.held === had.held && x.cash + had.few + x.few < had.cash;
 /** why this server will never sign an order (docs/pool-orders.md); the text is for people */
@@ -175,7 +179,7 @@ export class Slots {
   /** ms a slot takes: the longer one of the last 5 s and the last 20 s; undefined: not known yet, or no slot for 3 s */
   ms(now: number): number | undefined { const over = (span: number) => { const x = this.was.find((w) => this.at - w.at <= span); return x && this.at - x.at >= span * 0.6 ? (this.at - x.at) / Number(this.slot - x.slot) : undefined; }; if (now - this.at > 3_000) return; const a = over(5_000), b = over(20_000); return a === undefined ? undefined : Math.max(a, b ?? 0); }
   hear(s: bigint, now: number) { if (s <= this.slot) return false; const far = this.slot ? s - this.slot - BigInt(Math.floor(Math.max(0, now - this.at) / 100)) : 0n; if (far > 50n) return false;
-    if (far > 10n) { const o = this.odd; if (s === o.slot) return false; this.odd = { slot: s, n: o.n && s > o.slot && s - o.slot <= 10n ? o.n + 1 : 1 }; if (this.odd.n < 3) return false; } this.odd.n = 0; this.slot = s; this.at = now; this.was.push({ slot: s, at: now }); while (now - this.was[0].at > 21_000) this.was.shift(); return true; }
+    if (far > 10n) { const o = this.odd; if (s === o.slot) return false; this.odd = { slot: s, n: o.n && s > o.slot && s - o.slot <= 10n ? o.n + 1 : 1 }; if (this.odd.n < 3) return false; } this.odd.n = 0; if (now < this.at) this.was = []; /* the clock has been set back: how long a slot takes is measured anew, as after a start */ this.slot = s; this.at = now; this.was.push({ slot: s, at: now }); while (now - this.was[0].at > 21_000) this.was.shift(); return true; }
 }
 
 /** A trader who lets his own fills fail after seeing where the price went (a new number, no money) has an option for nothing. So each of them costs the seat a wait before its next opening: 10 s, a minute, five, then a quarter of an hour each
@@ -200,7 +204,7 @@ export class Spoilt {
  * Refused openings cost the servers' keys, and whoever sends them pays a quarter of that. So a market has so many a day (`day`), at most `most` at once; what is on its way holds one until it is known what became of it. There is no debt: when they are
  * used up, the next one comes after 86400 / `day` seconds. A seat that has not earned its place stops for a day after its `EACH`th refusal of a kind that it could have caused. One that has earned it (five filled openings, and ten for each such refusal) does not wait for the others'.
  */
-/** Was a refused opening the seat's own doing, for its allowance of the day? Not when the number is used because a fill of the same order has gone through: both servers send, and the second one is refused */
+/** Does a refused opening count for the seat's allowance of the day? Not when the number is used because a fill of the same order has gone through: both servers send, and the second one is refused. 1042 counts at once and is looked up then (server.ts, `landed`) */
 export const ownRefusal = (code: number, filled: boolean): boolean => { const w = REFUSED[code]?.whose; return w === "seat" || (w === "look" && !(filled && code === 1045)); };
 export class Budget {
   private left: number; private at: number; private by = new Map<string, { good: number; bad: number; at: number }>(); /** orders that are on their way */ private out = new Map<string, number>();
@@ -211,6 +215,7 @@ export class Budget {
   private earned(seat: string) { const x = this.by.get(seat); return !!x && x.good >= 5 && x.good >= 10 * x.bad; }
   /** an opening with a whole signature has left */ sent(seat: string, id: string, now: number) { if (!this.earned(seat)) this.out.set(id, now); }
   /** `own`: by something that the seat's owner can do (`REFUSED`) */ refused(seat: string, now: number, id: string, own: boolean) { this.fill(now); this.out.delete(id); this.left = Math.max(0, this.left - 1); if (own) { const x = this.of(seat); x.bad++; x.at = now; } }
+  /** a refusal that was counted as its own and was not: looked up (`byTrader`) */ spare(seat: string) { const x = this.by.get(seat); if (x && x.bad > 0) x.bad--; }
   landed(seat: string, id: string) { this.out.delete(id); this.of(seat).good++; }
   /** why this seat may not open now: undefined, it may */
   may(seat: string, now: number, /** the order that asks; one that is on its way already has its place */ id = ""): "seat" | "market" | undefined {
