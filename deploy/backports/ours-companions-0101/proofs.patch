@@ -1,0 +1,160 @@
+diff --git a/Percolator/Matchers/Audit/OracleAmmMatcher.lean b/Percolator/Matchers/Audit/OracleAmmMatcher.lean
+index aa4cda412..9e0adf517 100644
+--- a/Percolator/Matchers/Audit/OracleAmmMatcher.lean
++++ b/Percolator/Matchers/Audit/OracleAmmMatcher.lean
+@@ -119,7 +119,7 @@ def OracleAmmQuoteContent (c : Chain) (ctxData feedData lpData : ByteArray) (mSl
+     fillQ = (if isReducing && rawFill > ammInv then ammInv else rawFill) ∧
+     (mode ≠ 1 → markLo ≤ execP.toNat ∧ execP.toNat ≤ markHi) ∧
+     if isReducing = true then
+-      (mode = 1 ∨ mode = 4) ∧ (mode = 1 ∨ (isRamping &&& 2) = 0) ∧
++      (mode = 1 ∨ mode = 4) ∧ (mode = 1 ∨ (isRamping &&& 3) = 0) ∧
+       0 < fillQ ∧ fillQ.toNat = min rawFill.toNat ammInv.toNat ∧ fillQ ≤ ammInv
+     else
+       (c0.exitRequestSlot ≠ 0 → c.slot < c0.exitUnlockSlot) ∧
+diff --git a/Percolator/Matchers/Proofs/OracleAmmMatcherRef.lean b/Percolator/Matchers/Proofs/OracleAmmMatcherRef.lean
+index b68c764f9..3d835982a 100644
+--- a/Percolator/Matchers/Proofs/OracleAmmMatcherRef.lean
++++ b/Percolator/Matchers/Proofs/OracleAmmMatcherRef.lean
+@@ -138,16 +138,17 @@ open Percolator.OracleAdapter
+   let execPrice ←
+     if isReducing then do
+       -- Always-on inventory reduction (even during ramps or pause!): capped at `ammInv` so it never flips!
+-      -- Reject `mode == 4` (netted flip) while ADL is active (`(isRamping &&& 2) != 0`, where
+-      -- `rawBasis > effectiveQty` could flip a paused Liquidation Vault or ramping AMM into `mode = 0`!).
++      -- Reject `mode == 4` (netted flip) while ADL is active (bit 1, where `rawBasis > effectiveQty` could flip a
++      -- paused Liquidation Vault or ramping AMM into `mode = 0`!) and while the mark is stale or winding down (bit 0).
+       SolanaM.require (mode == 1 || mode == 4) PErr.invalidParams
+-      SolanaM.require (mode == 1 || (isRamping &&& 2) == 0) AErr.paused
++      SolanaM.require (mode == 1 || (isRamping &&& 3) == 0) AErr.paused
+       SolanaM.require (fillQty > 0) PErr.invalidParams
+       -- C-3: after ADL `rawBasis` overstates effective exposure (`rawSide > oiSide`), the matcher cannot see
+-      -- `oi*`, so neutralize the raw-inflated inventory rebate while ADL is active.
++      -- `oi*`, so neutralize the raw-inflated inventory rebate while ADL is active. Bit 0: a mark that no longer moves
++      -- earns no rebate either.
+       let effInvR := if ammInv < maxInv then ammInv else maxInv
+       let rawSkew ← mulDiv64 effInvR maxSkew maxInv
+-      let skewBps := if (isRamping &&& 2) != 0 then 0 else if rawSkew < maxSkew then rawSkew else maxSkew
++      let skewBps := if (isRamping &&& 3) != 0 then 0 else if rawSkew < maxSkew then rawSkew else maxSkew
+       let redSp   ← loadU64 d AmmOff.reduceSpreadBps
+       if isBuying then do
+         let refP ← checkedAdd64 (if markP > feedP then markP else feedP) confPad
+@@ -301,7 +302,8 @@ open Percolator.OracleAdapter
+ 
+   -- `lastAmmInv`/`lastAmmSide` are persisted on EVERY authenticated fill (any `ewmaDecaySlots`), so
+   -- `authMag` fires once per real inventory change and can never be re-spoofed by repeated unchanged quotes.
+-  updateAmmRewardCounters d authMag feedP lpEquity curSlot
++  -- While ADL is active `rawBasis` moves in raw units and the ratio is not in the request: the counters stand still.
++  updateAmmRewardCounters d (if (isRamping &&& 2) != 0 then 0 else authMag) feedP lpEquity curSlot
+   SolanaM.require (execPrice > 0 && execPrice <= MAX_PRICE) PErr.invalidParams
+ 
+   -- Adaptive EV+ EWMA Update #2: Persist authenticated `lpPfl` inventory & Hawkes/VPIN state
+diff --git a/Percolator/Matchers/Proofs/OracleAmmQuote.lean b/Percolator/Matchers/Proofs/OracleAmmQuote.lean
+index 776dd19f2..9a7f540a0 100644
+--- a/Percolator/Matchers/Proofs/OracleAmmQuote.lean
++++ b/Percolator/Matchers/Proofs/OracleAmmQuote.lean
+@@ -756,7 +756,7 @@ theorem oracleAmmQuoteBody_content_svm
+         fillQ = (if isReducing && rawFill > ammInv then ammInv else rawFill) ∧
+         (mode ≠ 1 → markLo ≤ execP.toNat ∧ execP.toNat ≤ markHi) ∧
+         if isReducing = true then
+-          (mode = 1 ∨ mode = 4) ∧ (mode = 1 ∨ (isRamping &&& 2) = 0) ∧
++          (mode = 1 ∨ mode = 4) ∧ (mode = 1 ∨ (isRamping &&& 3) = 0) ∧
+           0 < fillQ ∧ fillQ.toNat = min rawFill.toNat ammInv.toNat ∧ fillQ ≤ ammInv
+         else
+           (s.readU64 (d + AmmOff.exitRequestSlot) ≠ 0 →
+@@ -1007,7 +1007,7 @@ theorem oracleAmmQuoteBody_content_svm
+       fillQ = (if isReducing && rawFill > ammInv then ammInv else rawFill) ∧
+       (mode ≠ 1 → markLo.toNat ≤ execP.toNat ∧ execP.toNat ≤ markHi.toNat) ∧
+       if isReducing = true then
+-        (mode = 1 ∨ mode = 4) ∧ (mode = 1 ∨ (isRamping &&& 2) = 0) ∧
++        (mode = 1 ∨ mode = 4) ∧ (mode = 1 ∨ (isRamping &&& 3) = 0) ∧
+         0 < fillQ ∧ fillQ.toNat = min rawFill.toNat ammInv.toNat ∧ fillQ ≤ ammInv
+       else
+         (s.readU64 (d + AmmOff.exitRequestSlot) ≠ 0 →
+@@ -1049,7 +1049,7 @@ theorem oracleAmmQuoteBody_content_svm
+         exact hb
+       rw [ReadOnly.require _ _ hRM] at hExec
+       obtain ⟨_, _, hRR, hExec⟩ := step_bind hExec
+-      have hRamp : mode = 1 ∨ (isRamping &&& 2) = 0 := by
++      have hRamp : mode = 1 ∨ (isRamping &&& 3) = 0 := by
+         have hb := (ammRequireOk hRR).1
+         simp only [Bool.or_eq_true, beq_iff_eq] at hb
+         exact hb
+diff --git a/Percolator/Verify/TypedCertifiedIndex.lean b/Percolator/Verify/TypedCertifiedIndex.lean
+index 4d66c6c60..3e39972a7 100644
+--- a/Percolator/Verify/TypedCertifiedIndex.lean
++++ b/Percolator/Verify/TypedCertifiedIndex.lean
+@@ -65,13 +65,13 @@ def CertifiedTarget.entry : CertifiedTarget → String
+ /-- Pinned ELF byte size (`expectedElfSize`) for each certified target. -/
+ def CertifiedTarget.expectedSize : CertifiedTarget → Nat
+   | .core => 134240
+-  | .percolatorVault => 74480
++  | .percolatorVault => 76208
+   | .insuranceModule => 32464
+   | .rewardModule => 38136
+   | .governanceModule => 29312
+   | .incentivesModule => 39936
+   | .oracleAdapter => 26680
+-  | .oracleAmmMatcher => 35928
++  | .oracleAmmMatcher => 36008
+   | .ewmaOracle => 27536
+   | .matcher => 12152
+   | .limitMatcher => 22296
+@@ -80,13 +80,13 @@ def CertifiedTarget.expectedSize : CertifiedTarget → Nat
+ /-- Pinned lowercase FIPS 180-4 SHA-256 hex digest (`expectedSha256Hex`) for each target. -/
+ def CertifiedTarget.expectedDigest : CertifiedTarget → String
+   | .core => "84839615b68bcf70cf7e57a2fa3b7e80a14518e59a11cc38554b3fc4d6bcb405"
+-  | .percolatorVault => "f0e07408e7b7145f8bf0cee6b6ea0fb8cde92b606cc0d27bfe193cf080fc85a9"
++  | .percolatorVault => "95ecb67173f4dc0c2c89224a83e5bcd389eb6207d34cd7cb1768289da99c1991"
+   | .insuranceModule => "da656a1c37731cb10324aaf9ec57f46e4b375f66c96f60e2ddf6b5a65bafec38"
+   | .rewardModule => "cc861695513c5fe6db1a8be2cd844d9c61c6bb6108f7b8d6e084f3f02080bb16"
+   | .governanceModule => "ff51883430be21ddf846eb0868dc40a0b1a201f2a1d535a4753027065eb35afa"
+   | .incentivesModule => "958846372bac6e3b8abc10b4ea2fceaefd5f1915712e1151cc76cfbdd9d5fc46"
+   | .oracleAdapter => "14576ba97cdceac5af316d1aa96083ff65d48099348017f071797380c1739cb4"
+-  | .oracleAmmMatcher => "767549734d3f9ecfc237cc0936a9c65d2fc69ec99903e1e779cf34cc4e068636"
++  | .oracleAmmMatcher => "580eeece1aaf591cbb1b7412c15308503d7c0b25e234cdbf63d47f1fa6894bd1"
+   | .ewmaOracle => "663523d5b0b81f6eff5dc932885dcfec6fe3580dde402be1536d10b9399d1649"
+   | .matcher => "5a29230225059d291fa97180012ebd263a885ae7937ce6b0505461ad834c4426"
+   | .limitMatcher => "8d988dc79ca1c371a599259597b7e3001ba3a119e2d09f99ad0cfd5f1f13f458"
+diff --git a/Percolator/Verify/TypedCertifiedOracleAmmMatcher.lean b/Percolator/Verify/TypedCertifiedOracleAmmMatcher.lean
+index db7e95e61..88d4a3688 100644
+--- a/Percolator/Verify/TypedCertifiedOracleAmmMatcher.lean
++++ b/Percolator/Verify/TypedCertifiedOracleAmmMatcher.lean
+@@ -10,8 +10,8 @@ namespace Percolator.Verify.TypedCertifiedOracleAmmMatcher
+ open LeanSVM LeanSVM.Input LeanSVM.Verify LeanSVM.Verify.DoStep LeanSVM.AccountView
+ open Percolator Percolator.OracleAdapter Percolator.OracleAmmMatcher
+ open LeanSVM.Verify.CheckedDispatch Percolator.Verify.TypedOracleAmmSpecs
+-def expectedElfSize : Nat := 35928
+-def expectedSha256Hex : String := "767549734d3f9ecfc237cc0936a9c65d2fc69ec99903e1e779cf34cc4e068636"
++def expectedElfSize : Nat := 36008
++def expectedSha256Hex : String := "580eeece1aaf591cbb1b7412c15308503d7c0b25e234cdbf63d47f1fa6894bd1"
+ theorem entry_ok_iff {input : Ptr} {s post : SvmState} :
+     OracleAmmMatcher.entrypoint input s = (0, post) ↔
+       OracleAmmMatcher.dispatch input s = .ok () post :=
+diff --git a/Percolator/Verify/TypedCertifiedPercolatorVault.lean b/Percolator/Verify/TypedCertifiedPercolatorVault.lean
+index 2705a8ac7..b7b3d599d 100644
+--- a/Percolator/Verify/TypedCertifiedPercolatorVault.lean
++++ b/Percolator/Verify/TypedCertifiedPercolatorVault.lean
+@@ -7,18 +7,19 @@ namespace Percolator.Verify.TypedCertifiedPercolatorVault
+ open LeanSVM LeanSVM.Input LeanSVM.Verify LeanSVM.Verify.MathSpecs
+ open Percolator Percolator.PercolatorVault LeanSVM.Verify.CheckedDispatch
+ open Percolator.Verify.AbstractCompanionSuite (percolatorVault_deposit_withdraw_nav_bounds)
+-def expectedElfSize : Nat := 74480
+-def expectedSha256Hex : String := "f0e07408e7b7145f8bf0cee6b6ea0fb8cde92b606cc0d27bfe193cf080fc85a9"
++def expectedElfSize : Nat := 76208
++def expectedSha256Hex : String := "95ecb67173f4dc0c2c89224a83e5bcd389eb6207d34cd7cb1768289da99c1991"
+ def rows : OpcodeRows :=
+   [(0, handleInitVault), (1, handleSetVaultMatcher),
+     (2, handleDepositVault), (3, handleWithdrawVault),
+     (4, handleVaultTakeoverLiquidate), (5, handleRequestWithdrawVault),
+     (6, handleCancelWithdrawVault), (7, handleRequestVaultAmmExit),
+-    (8, handleCancelVaultAmmExit), (9, handleSettleMaturedWithdrawVault)]
++    (8, handleCancelVaultAmmExit), (9, handleSettleMaturedWithdrawVault),
++    (10, handleReleaseEarlyRequest)]
+ checked_dispatch dispatch_eq_of_opcode for PercolatorVault.dispatch with rows else PErr.invalidInstruction
+   cursor_replay certified_percolatorVault_full_cursor_replay_chain_commit
+     at expectedElfSize expectedSha256Hex
+-  reject_from 10 as certified_percolatorVault_unknown_opcode_rejects
++  reject_from 11 as certified_percolatorVault_unknown_opcode_rejects
+ variable (art : CheckedArtifact expectedElfSize expectedSha256Hex) {lowerPriv : Input → Ptr → Prop}
+   {x : Input} {s post : SvmState} (obs : CheckedCursorRuntimeObligations art PercolatorVault.dispatch lowerPriv x s)
+ 

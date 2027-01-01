@@ -1,0 +1,40 @@
+diff --git a/companions/earn-tranche/Companions/EarnTranche.lean b/companions/earn-tranche/Companions/EarnTranche.lean
+index afbefc092..4e33fd96c 100644
+--- a/companions/earn-tranche/Companions/EarnTranche.lean
++++ b/companions/earn-tranche/Companions/EarnTranche.lean
+@@ -1992,11 +1992,27 @@ def key4Eq (p q : Ptr) : SolanaM Bool := do
+   if (← loadU8 p 30) != (← loadU8 q 30) then return false
+   return (← loadU8 p 31) == (← loadU8 q 31)
+ 
++/-- The pins account is the PDA of `["etpn"]` with the canonical bump (the first valid one from 255 down), so a tranche program has
++    one pins address. Returns that bump, widened to `UInt64` (`BufferTranche.requireCanonicalPins` says why). -/
++@[noinline] def requireCanonicalPins (pins : AccountView) (progId : Ptr) : SolanaM UInt64 := do
++  let buf ← stackAlloc 72
++  let seedsArr := buf + 8
++  let addrOut  := buf + 24
++  let bumpOut  := buf + 56
++  storeU32 buf 0 TAG_ETPN
++  storeU64 seedsArr 0 buf
++  storeU64 seedsArr 8 4
++  let rc ← tryFindProgramAddress seedsArr 1 progId addrOut bumpOut
++  SolanaM.require (rc == 0) TErr.badPins
++  SolanaM.require (← pubkeyEq addrOut (AccountView.keyPtr pins)) TErr.badPins
++  return (← loadU8 bumpOut 0).toUInt64
++
+ /-- The initialised pins singleton (owned by this program, 72 B, magic "ETPN"; written by `InitPins`, which the
+     upgrade authority signs: rows S0.pins, P2.re-pin-refused). `percProg` and `pvProg` must be the pinned ids (council r1 #6). -/
+ @[noinline] def checkPins (pins percProg pvProg : AccountView) (progId : Ptr) : SolanaM Unit := do
+   SolanaM.require (← pubkeyEq (AccountView.ownerPtr pins) progId) TErr.badPins
+   SolanaM.require ((← AccountView.dataLen pins) == PinsOff.size) TErr.badPins
++  let _ ← requireCanonicalPins pins progId
+   let d := AccountView.dataPtr pins
+   SolanaM.require ((← loadU32 d PinsOff.magic) == MAGIC_ETPN) TErr.badPins
+   requireKeyEq (d + PinsOff.percProg) (AccountView.keyPtr percProg) TErr.badPins
+@@ -3070,6 +3086,7 @@ def handleSweep (input : Ptr) : SolanaM Unit := do
+   SolanaM.require ((← AccountView.dataLen pins) == 0) Err.accountAlreadyInitialized
+   SolanaM.require (← pubkeyEq (AccountView.ownerPtr pins) (AccountView.keyPtr sysProg)) Err.accountAlreadyInitialized
+   let bump ← loadU8 ix.ptr 1
++  SolanaM.require (bump.toUInt64 == (← requireCanonicalPins pins progId)) TErr.badPins
+   let curLam ← AccountView.lamports pins
+   if curLam < PINS_RENT then
+     systemTransfer sysProg authority pins (PINS_RENT - curLam)
