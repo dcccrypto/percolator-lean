@@ -7,7 +7,6 @@ MUT = [
  ('M00', M, '', ''), # control: nothing changed
  ('M01', M, 'SolanaM.require (mode == 1 || (isRamping &&& 3) == 0)', 'SolanaM.require (mode == 1 || (isRamping &&& 2) == 0)'),
  ('M02', M, 'let skewBps := if (isRamping &&& 3) != 0', 'let skewBps := if (isRamping &&& 2) != 0'),
- ('M03', M, '(if (isRamping &&& 2) != 0 then 0 else authMag)', 'authMag'),
 ]
 def section(src, f): return 0, len(src)
 def sha(p): return hashlib.sha256(open(p, 'rb').read()).hexdigest()

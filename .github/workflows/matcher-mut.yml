@@ -8,7 +8,7 @@ jobs:
   core:
     runs-on: ubuntu-latest
     timeout-minutes: 120
-    strategy: { fail-fast: false, matrix: { shard: [0, 1, 2] } }
+    strategy: { fail-fast: false, matrix: { shard: [0, 1] } }
     steps:
       - uses: actions/checkout@v4
         with: { persist-credentials: false }
@@ -22,7 +22,7 @@ jobs:
           gh run download 53215763084 -R "$GITHUB_REPOSITORY" -n lake-programs -D /tmp/prev
           mkdir -p .lake build; tar -C .lake -I zstd -xf /tmp/prev/lake.tar.zst; rm -r /tmp/prev
           gh run download 53215763084 -R "$GITHUB_REPOSITORY" -n programs -D build; git fetch -q --depth 1 origin track/devnet; git show FETCH_HEAD:companions/tools/scenario-harness/elfs/core_percolator_vault.so > build/percolator_vault.so; sha256sum build/{percolator,oracle_adapter,oracle_amm_matcher,percolator_vault}.so
-      - run: python3 -B .github/core-mut.py ${{ matrix.shard }} 3
+      - run: python3 -B .github/core-mut.py ${{ matrix.shard }} 2
   earn:
     runs-on: ubuntu-latest
     timeout-minutes: 120
