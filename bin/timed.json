@@ -76,5 +76,17 @@
  ],
  "ten7": [
   "Percolator/Incentives/Proofs/ClaimAllowed.lean"
+ ],
+ "ten20": [
+  "Percolator/Incentives/Proofs/OpenCheckpoint.lean",
+  "Percolator/Incentives/Proofs/Submit.lean"
+ ],
+ "ten27": [
+  "Percolator/Reward/Proofs/SubmitBidChecks.lean",
+  "Percolator/Reward/Proofs/SubmitBidWorks.lean"
+ ],
+ "ten25": [
+  "Percolator/Reward/Proofs/SettleEpochChecks.lean",
+  "Percolator/Reward/Proofs/SettleEpochWorks.lean"
  ]
 }
