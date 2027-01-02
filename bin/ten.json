@@ -208,5 +208,75 @@
    "check ((← ixLen) == 1) Err.invalidInstructionData",
    "check (← same (.owner prop) (IncentiveConfig.q.govProgram cfg)) notOwner"
   ]
+ },
+ {
+  "file": "Percolator/Core/Impl/Portfolio.lean",
+  "replace": [
+   "lock == 0 || lock < least",
+   "lock < least || lock == 0"
+  ]
+ },
+ {
+  "file": "Percolator/Incentives/Impl/Submit.lean",
+  "swap": [
+   "check (← same (EpochPool.q.cfg pool) (.account cfg)) notOwner",
+   "check (← same (EpochPool.q.target pool) (.account target)) notOwner"
+  ]
+ },
+ {
+  "file": "Percolator/LimitBook/Impl/Handlers.lean",
+  "swap": [
+   "Query.check (← Query.same (.owner 1) (Head.q.percolatorProg 0)) LErr.wrongCaller",
+   "Query.check (← Query.same (.field 1 Rec.Portfolio.dexOff) (Head.q.dex 0)) PErr.dexMismatch"
+  ]
+ },
+ {
+  "file": "Percolator/BufferPools/Impl/Forfeit.lean",
+  "swap": [
+   "check (shares > 0) PErr.insufficientFunds",
+   "check (shares <= total) PErr.nonzeroState"
+  ]
+ },
+ {
+  "file": "Percolator/LimitBook/Impl/Quote.lean",
+  "replace": [
+   "price == 0 || price > MAX_PRICE",
+   "price > MAX_PRICE || price == 0"
+  ]
+ },
+ {
+  "file": "Percolator/BufferPools/Impl/Deposit.lean",
+  "swap": [
+   "check ((← Percolator.Rec.Market.q.status mkt) == STATUS_ACTIVE) PErr.invalidStatus",
+   "check (← keyEqConst (.account token) poolTokenProg) PErr.invalidTokenProg"
+  ]
+ },
+ {
+  "file": "Percolator/Oracle/Impl/Ewma.lean",
+  "swap": [
+   "Query.check (← Query.same (.account 4) (.field 0 Rec.Oracle.percProgOff)) OErr.progMismatch",
+   "Query.check (← Query.same (.account 1) (.field 0 Rec.Oracle.marketOff)) PErr.marketMismatch"
+  ]
+ },
+ {
+  "file": "Percolator/Core/Impl/WithdrawCollateral.lean",
+  "swap": [
+   "Query.check (← same (Portfolio.q.owner pfl) (.account owner)) PErr.ownerMismatch",
+   "Query.check (← same (Dex.q.quoteMint dex) (.account mint)) PErr.mintMismatch"
+  ]
+ },
+ {
+  "file": "Percolator/Incentives/Impl/AddFirst.lean",
+  "swap": [
+   "Scalar.require (reserve <= 10000) refused",
+   "Scalar.require (v.last <= 1) Err.invalidInstructionData"
+  ]
+ },
+ {
+  "file": "Percolator/PropAmm/Impl/Handlers.lean",
+  "replace": [
+   "market2 != market0 && market2 != market1",
+   "market2 != market1 && market2 != market0"
+  ]
  }
 ]
