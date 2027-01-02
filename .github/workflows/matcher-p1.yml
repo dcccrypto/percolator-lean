@@ -20,7 +20,7 @@ jobs:
           mkdir -p .lake; df -h . /mnt | cat
           for x in 53209907191:p1 53226613212:p6 53226613212:p5 53226613212:p3 53226613212:p4 53226613212:p2; do
             gh run download "${x%:*}" -R "$GITHUB_REPOSITORY" -n "lake-${x#*:}" -D /tmp/prev
-            tar -C .lake --keep-newer-files --warning=none -I zstd -xf /tmp/prev/lake.tar.zst; rm -r /tmp/prev; done
+            mkdir /tmp/one; tar -C /tmp/one -I zstd -xf /tmp/prev/lake.tar.zst; rsync -au /tmp/one/ .lake/; rm -rf /tmp/prev /tmp/one; done
           df -h . | cat
       - name: p1
         timeout-minutes: 320
