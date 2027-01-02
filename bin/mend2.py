@@ -565,7 +565,7 @@ def main():
                 a=ask(j['old'],60000)
                 rec['passes']=a['ok'];rec['oldms']=a['ms']
                 if not a['ok']:
-                    rec['err']=(a['errs'] or [{}])[0].get('m','cut')[:200]
+                    rec['err']=(a['errs'] or [{}])[0].get('m','cut')[:200];rec['errs']=[e['m'] for e in a['errs'][:3]]
                     for nm in('pool0','pool1'):
                         m=Mender(ask,j[nm],budget,int(min(15000,max(4000,5*a['ms']))),j.get('fresh',[]),j.get('names',[]) if nm=='pool1' else [],j.get('defs',[]));how,ts=m.go(j['old'])
                         rec[nm]=dict(how=how,tries=m.n,s=round(time.time()-m.t0,1),text=''.join(ts) if ts else None)

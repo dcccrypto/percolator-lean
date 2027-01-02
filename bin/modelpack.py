@@ -14,6 +14,7 @@ for i,(src,r,m) in enumerate(S):
     p=P[(src,r['name'],r['commit'])];c=p['commit'];prog=src.split('/')[1]
     d=g('diff','-U1',c+'^',c,'--',':(glob)Percolator/**/*.lean',':(exclude,glob)**/Proofs/**')
     parts=d.split('\ndiff --git ');parts.sort(key=lambda x:f'/{prog}/' not in x[:200]);d='\ndiff --git '.join(parts)[:9000]
+    E='\n\n'.join(r.get('errs') or [r['err']])
     n=f"{'m' if m else 'u'}{i:02}";idx.append(dict(id=n,file=src,line=r['line'],name=r['name'],commit=c,mended=m,lines=p['old'].count('\n')+1))
-    open(f'{sys.argv[2]}/{n}.md','w').write(f"# {n}: `{r['name']}` in {src}\n\n## What changed in the program and its pages\n```diff\n{d}\n```\n\n## Statement before\n```lean\ntheorem {p['name']}{p['old_stmt']}\n```\n\n## Statement now\n```lean\ntheorem {p['name']}{p['stmt']}\n```\n\n## Proof before (it fails now)\n```lean\n{p['old']}\n```\n\n## First error of Lean\n```\n{r['err']}\n```\n")
+    open(f'{sys.argv[2]}/{n}.md','w').write(f"# {n}: `{r['name']}` in {src}\n\n## What changed in the program and its pages\n```diff\n{d}\n```\n\n## Statement before\n```lean\ntheorem {p['name']}{p['old_stmt']}\n```\n\n## Statement now\n```lean\ntheorem {p['name']}{p['stmt']}\n```\n\n## Proof before (it fails now)\n```lean\n{p['old']}\n```\n\n## What Lean says\n```\n{E}\n```\n")
 json.dump(idx,open(sys.argv[2]+'/index.json','w'),indent=1);print(len(X),'broken;',len(S),'drawn;',sum(x[2] for x in S),'mended by the tool')
