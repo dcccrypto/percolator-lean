@@ -10,7 +10,7 @@ for each of them, with its tests. **Nothing here is deployed**, and the programs
 
 **OracleAmmMatcher** (`Percolator/Matchers/Impl/OracleAmmDsl.lean`)
 - `mode = 4` and the skew rebate follow one rule in a wind-down, on a stale market and under ADL: `mode = 4` answers 600, and a close is filled without the rebate.
-- Not in this change: #95, the inventory cap and the volume counters under ADL. The matcher would need the ADL ratio, and Core does not send it. The counters are not meant to be paid by.
+- Not in this change: #95, the inventory cap and the volume counters under ADL. The matcher would need the ADL ratio, and Core does not send it.
 
 **PercolatorVault** stays as it is; `verify-core.sh` rebuilds it with the changed source and compares the hash with the devnet program. #96 is not part of this change.
 
