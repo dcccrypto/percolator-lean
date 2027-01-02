@@ -1,4 +1,4 @@
-//! OracleAmmMatcher quotes while a market winds down or is haircut, on the certified ELFs.
+//! OracleAmmMatcher quotes while a market winds down, on the certified ELFs.
 use super::*;
 
 const PYTH: Address = Address::from_str_const("rec5EKMGg6MxZYaMdyBfgwp4d5rB9T1VQH5pJv5LtFJ");
@@ -178,57 +178,4 @@ fn a_close_in_a_wind_down_goes_through_at_no_cost_to_the_lp() {
     i.w.send(&[close], &[&i.holder.1]).expect("a holder can close in a wind-down");
     assert_eq!(read_u64(&i.w.e.svm, &holder, PFL_TOTAL_LOCKED_MM_AT), 0, "the position is closed");
     assert!(i.w.value(lp) >= before, "the LP had {before} and has {}", i.w.value(lp));
-}
-
-#[test]
-fn volume_counters_stand_still_while_a_market_is_haircut() {
-    let volume = |w: &World, ctx: Address| (read_u64(&w.e.svm, &ctx, AMM_TOTAL_VOLUME_QTY), read_u64(&w.e.svm, &ctx, AMM_TOTAL_VOLUME_NOTIONAL));
-    let spread = || Spread { base: 20, reduce: 5, skew: 25, max_inv: 10 * USD };
-    let mut w = World::new(500, 10);
-
-    // Control: without a haircut a fill of 2 is counted as 2 by the next quote.
-    let lp = w.e.create_trader(50_000 * USD, 50_000 * USD);
-    let ctx = w.amm(lp.pfl, spread());
-    let bind = ix_set_portfolio_matcher(w.e.prog_id, lp.pfl, lp.kp.pubkey(), Some(ctx));
-    w.send(&[bind], &[&lp.kp]).unwrap();
-    let taker = w.e.create_trader(5_000 * USD, 5_000 * USD);
-    let t = (taker.pfl, taker.kp.pubkey());
-    let ix = w.trade(t, lp.pfl, ctx, 0, false, 2 * USD);
-    w.send(&[ix], &[&taker.kp]).unwrap();
-    let ix = w.trade(t, lp.pfl, ctx, 1, false, 2 * USD);
-    w.send(&[ix], &[&taker.kp]).unwrap();
-    assert_eq!(volume(&w, ctx), (2 * USD, 200 * USD));
-
-    // A bankrupt short of 90 out of 100 is closed against the longs, and the buffer keeps the market open: 10 of 100.
-    let funder = Keypair::new();
-    w.e.svm.airdrop(&funder.pubkey(), 1_000_000_000).unwrap();
-    let tok = create_tok_acc(&mut w.e.svm, &w.e.mint, &funder.pubkey(), 2_000 * USD);
-    let ix = ix_deposit_buffer(w.e.prog_id, w.e.dex, w.mkt, funder.pubkey(), tok, w.e.mint, w.e.dex_vault, TOKEN_PROGRAM_ID, 2_000 * USD);
-    w.send(&[ix], &[&funder]).unwrap();
-    let long = w.e.create_trader(50_000 * USD, 50_000 * USD);
-    let thin = w.e.create_trader(1_050 * USD, 1_050 * USD);
-    let wide = w.e.create_trader(50_000 * USD, 50_000 * USD);
-    for (short, qty) in [(&thin, 90 * USD), (&wide, 10 * USD)] {
-        let ix = ix_trade(w.e.prog_id, w.e.dex, w.mkt, long.pfl, long.kp.pubkey(), short.pfl, short.kp.pubkey(), 0, qty);
-        w.send(&[ix], &[&long.kp, &short.kp]).unwrap();
-    }
-    while read_u64(&w.e.svm, &w.mkt, MKT_MARK_PRICE) < 120 * USD { w.crank(2, 120 * USD); }
-    let keep = create_tok_acc(&mut w.e.svm, &w.e.mint, &w.e.payer.pubkey(), 0);
-    let ix = ix_liquidate(w.e.prog_id, w.e.dex, w.mkt, thin.pfl, keep, w.e.mint, w.e.dex_vault, TOKEN_PROGRAM_ID);
-    w.send(&[ix], &[]).unwrap();
-    assert_eq!(w.e.svm.get_account(&w.mkt).unwrap().data[MKT_STATUS], 0);
-    assert_eq!((read_u64(&w.e.svm, &w.mkt, MKT_OI_LONG), read_u64(&w.e.svm, &w.mkt, MKT_RAW_BASIS_LONG)), (10 * USD, 100 * USD));
-
-    // The matcher still opens and closes; what it adds to the counters is never more than what was traded.
-    let lp = w.e.create_trader(50_000 * USD, 50_000 * USD);
-    let ctx = w.amm(lp.pfl, spread());
-    let bind = ix_set_portfolio_matcher(w.e.prog_id, lp.pfl, lp.kp.pubkey(), Some(ctx));
-    w.send(&[bind], &[&lp.kp]).unwrap();
-    let taker = w.e.create_trader(5_000 * USD, 5_000 * USD);
-    let t = (taker.pfl, taker.kp.pubkey());
-    for (mode, qty) in [(0, 2 * USD), (1, USD), (1, USD)] {
-        let ix = w.trade(t, lp.pfl, ctx, mode, false, qty);
-        w.send(&[ix], &[&taker.kp]).expect("the matcher keeps quoting");
-    }
-    assert_eq!(volume(&w, ctx), (0, 0), "counted while haircut");
 }

@@ -302,8 +302,7 @@ open Percolator.OracleAdapter
 
   -- `lastAmmInv`/`lastAmmSide` are persisted on EVERY authenticated fill (any `ewmaDecaySlots`), so
   -- `authMag` fires once per real inventory change and can never be re-spoofed by repeated unchanged quotes.
-  -- While ADL is active `rawBasis` moves in raw units and the ratio is not in the request: the counters stand still.
-  updateAmmRewardCounters d (if (isRamping &&& 2) != 0 then 0 else authMag) feedP lpEquity curSlot
+  updateAmmRewardCounters d authMag feedP lpEquity curSlot
   SolanaM.require (execPrice > 0 && execPrice <= MAX_PRICE) PErr.invalidParams
 
   -- Adaptive EV+ EWMA Update #2: Persist authenticated `lpPfl` inventory & Hawkes/VPIN state
