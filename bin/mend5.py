@@ -11,8 +11,8 @@ class Mender(T.Mender):
         for x in super().edits(tokens,errs): s.parent.setdefault(''.join(x),(o,s.now));yield x
     def find(s,old):
         how,x=super().find(old);s.way=[]
-        t=''.join(x) if x else None
-        while t in s.parent: t,k=s.parent[t];s.way.append(k)
+        t=''.join(x) if x else None;seen=set()
+        while t in s.parent and t not in seen: seen.add(t);t,k=s.parent[t];s.way.append(k)
         s.way.append('' if how=='search' else str(how));return how,x
 def kind(k):
     f=getattr(T.Mender,k)
