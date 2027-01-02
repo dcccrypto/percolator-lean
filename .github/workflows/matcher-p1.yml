@@ -1,0 +1,43 @@
+# Only on ci/matcher-p1-0102: proof part p1 (Percolator.Verify.HygieneCheck) from the builds of the other parts, with a guard against running out of memory.
+name: matcher-p1
+on: { push: { branches: ['ci/matcher-p1-0102'] } }
+permissions: { contents: read, actions: read }
+concurrency: { group: matcher-p1-0102, cancel-in-progress: true }
+defaults: { run: { shell: bash } }
+jobs:
+  p1:
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - run: |
+          sudo fallocate -l 24G /mnt/sw && sudo chmod 600 /mnt/sw && sudo mkswap /mnt/sw && sudo swapon /mnt/sw
+          curl -sSfL --retry 8 --retry-all-errors -o /tmp/e.sh https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh && sh /tmp/e.sh -y --default-toolchain none && echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - name: The kept builds, for each file the newest one
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          mkdir -p .lake; df -h . /mnt | cat
+          for x in 53209907191:p1 53226613212:p6 53226613212:p5 53226613212:p3 53226613212:p4 53226613212:p2; do
+            gh run download "${x%:*}" -R "$GITHUB_REPOSITORY" -n "lake-${x#*:}" -D /tmp/prev
+            tar -C .lake --keep-newer-files --warning=none -I zstd -xf /tmp/prev/lake.tar.zst; rm -r /tmp/prev; done
+          df -h . | cat
+      - name: p1
+        timeout-minutes: 320
+        run: |
+          guard() { while sleep 5; do
+            a=$(awk '/MemAvailable|SwapFree/{s+=$2} END{print int(s/1024)}' /proc/meminfo); m=$(awk '/MemAvailable/{print int($2/1024)}' /proc/meminfo)
+            n=$((${n:-0}+1)); [ $((n%24)) = 0 ] && echo "$(date -u +%T) free $m MB, with swap $a MB: $(ps -C lean -o rss=,args= --sort=-rss | head -4 | awk '{for(i=2;i<=NF;i++) if($i ~ /\.lean$/) f=$i; printf "%d MB %s; ", $1/1024, f}')"
+            if [ "$a" -lt 9000 ]; then p=$(ps -C lean -o pid= --sort=-rss | head -1); echo "STOPPED by the guard: $(ps -o rss=,args= -p $p | cut -c1-300)"; kill -9 $p; sleep 20; fi; done; }
+          guard & g=$!
+          for t in 3 2 1; do r=0
+            LEAN_NUM_THREADS=$t lake build --wfail $(cat .github/proof-groups/p1.txt) > /tmp/p.log 2>&1 || r=$?
+            echo "threads $t: exit $r"; [ $r = 0 ] && break; grep -qE 'error: [^ ]*\.lean:[0-9]+' /tmp/p.log && break; done
+          kill $g || true
+          { grep -nE 'error:|warning:|declaration uses|sorryAx' -A30 /tmp/p.log || true; } | head -500
+          echo "warnings: $(grep -c 'warning:' /tmp/p.log || true)"; tail -5 /tmp/p.log; exit $r
+      - if: always()
+        run: tar -C .lake -I 'zstd -3 -T0' -cf /tmp/lake.tar.zst . && ls -l /tmp/lake.tar.zst
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: lake-p1, path: /tmp/lake.tar.zst, retention-days: 3, compression-level: 0 }
