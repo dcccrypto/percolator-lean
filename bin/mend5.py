@@ -1,6 +1,7 @@
 """mend5.py FILE JOBS OUT: the engine of tool/mend.py on single theorems of today's tree (replayed by bed/Replay.lean), with the kinds of edit that led to each mend."""
 import importlib.util,json,os,subprocess,sys,time
 H=os.path.dirname(os.path.abspath(__file__));sp=importlib.util.spec_from_file_location('mendtool',os.environ.get('TOOL') or H+'/../tool/mend.py');T=importlib.util.module_from_spec(sp);sp.loader.exec_module(T)
+tk=T.tokenize;templates=T.templates
 KINDS=[k for k in('known_edits neighbours_change_places names_change_places line_groups_change_places unknown_names named_argument missing_fields one_more_argument more_tuple_fields similar_names opened_definitions wider_patterns new_names case_line_names intro_names pattern_parts library_lookup projections one_word_more_or_less fewer_rewrite_rules automation').split() if hasattr(T.Mender,k)]
 class Mender(T.Mender):
     """the same search; `way` remembers which kind of edit made which text"""

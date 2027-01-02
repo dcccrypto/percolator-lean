@@ -62,57 +62,32 @@ NOT_BEFORE_HOLE = frozenset(("by", "at", "with", ":=", "=>"))
 NOT_DELETED = frozenset("by at with exact rw simp refine obtain have fun".split())
 
 # tactics that may finish a step alone
-LEAF = [
-    "omega",
-    "assumption",
-    "simp_all",
-    "grind",
-    "rfl",
-    "decide",
-    "(intros; simp_all; done)",
-    "(constructor <;> assumption)",
-]
+LEAF = re.split(
+    r"\s*;;\s*",
+    """omega ;; assumption ;; simp_all ;; grind ;; rfl ;; decide ;; (intros; simp_all; done) ;;
+(constructor <;> assumption)""",
+)
 
 
 # proofs that may replace `Iff.rfl` when the facts stand in another order
-REORDER_PROOFS = (
-    "(by simp only [and_comm, and_left_comm, and_assoc])",
-    "(by constructor <;> (intro h; simp_all))",
-    "(by grind)",
-    "(by constructor <;> (intro h; grind))",
+REORDER_PROOFS = re.split(
+    r"\s*;;\s*",
+    """(by simp only [and_comm, and_left_comm, and_assoc]) ;; (by constructor <;> (intro h; simp_all)) ;; (by grind) ;;
+(by constructor <;> (intro h; grind))""",
 )
 # other forms of a pair of facts {e} that Lean says does not fit
-PAIR_WRAPPERS = (
-    "⟨({e}).2, ({e}).1⟩",
-    "(by have := {e}; simp_all)",
-    "(by have := {e}; grind)",
-    "(by have := {e}; simpa [and_comm, and_left_comm, and_assoc, Bool.or_comm, Bool.and_comm] using this)",
+PAIR_WRAPPERS = re.split(
+    r"\s*;;\s*",
+    """⟨({e}).2, ({e}).1⟩ ;; (by have := {e}; simp_all) ;; (by have := {e}; grind) ;;
+(by have := {e}; simpa [and_comm, and_left_comm, and_assoc, Bool.or_comm, Bool.and_comm] using this)""",
 )
 # other forms of an argument {e} that Lean names; {q} is the same in brackets when it has more than one word
-ARGUMENT_WRAPPERS = (
-    "{q}.1",
-    "{q}.2",
-    "{q}.2.1",
-    "{q}.2.2",
-    "(fun _ => {e})",
-    "(fun _ _ => {e})",
-    "({q} _)",
-    "({q} _ _)",
-    "{q}.symm",
-    "{q}.mp",
-    "{q}.mpr",
-    "(.inl {q})",
-    "(.inr {q})",
-    "⟨_, {e}⟩",
-    "⟨{e}, _⟩",
-    "(.of_eq {q})",
-    "(by simpa using {e})",
-    "(by simp_all)",
-    "(by omega)",
-    "(by assumption)",
-    "(by grind)",
-    "(by exact?)",
-    "(by first | exact {e} | (apply {q} <;> assumption))",
+ARGUMENT_WRAPPERS = re.split(
+    r"\s*;;\s*",
+    """{q}.1 ;; {q}.2 ;; {q}.2.1 ;; {q}.2.2 ;; (fun _ => {e}) ;; (fun _ _ => {e}) ;; ({q} _) ;; ({q} _ _) ;;
+{q}.symm ;; {q}.mp ;; {q}.mpr ;; (.inl {q}) ;; (.inr {q}) ;; ⟨_, {e}⟩ ;; ⟨{e}, _⟩ ;; (.of_eq {q}) ;;
+(by simpa using {e}) ;; (by simp_all) ;; (by omega) ;; (by assumption) ;; (by grind) ;; (by exact?) ;;
+(by first | exact {e} | (apply {q} <;> assumption))""",
 )
 
 ARGUMENT_MISMATCH = r"The argument\n\s+([\s\S]*?)\nhas type"
