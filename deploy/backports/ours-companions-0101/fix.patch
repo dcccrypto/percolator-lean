@@ -55,7 +55,7 @@ index d0339d5b9..9305648b0 100644
  mod insurance_exit_tests;
 diff --git a/svm-runner/src/matcher_tests.rs b/svm-runner/src/matcher_tests.rs
 new file mode 100644
-index 000000000..c7d64e9df
+index 000000000..af07b4aa4
 --- /dev/null
 +++ b/svm-runner/src/matcher_tests.rs
 @@ -0,0 +1,181 @@
@@ -228,7 +228,7 @@ index 000000000..c7d64e9df
 +}
 +
 +#[test]
-+fn a_close_in_a_wind_down_goes_through_at_no_cost_to_the_lp() {
++fn mode1_close_in_a_wind_down() {
 +    let mut i = inventory();
 +    i.wind_down();
 +    let (lp, holder) = (i.lp, i.holder.0);
@@ -238,5 +238,5 @@ index 000000000..c7d64e9df
 +    let close = i.w.trade((holder, i.holder.1.pubkey()), lp, i.ctx, 1, false, 10 * USD);
 +    i.w.send(&[close], &[&i.holder.1]).expect("a holder can close in a wind-down");
 +    assert_eq!(read_u64(&i.w.e.svm, &holder, PFL_TOTAL_LOCKED_MM_AT), 0, "the position is closed");
-+    assert!(i.w.value(lp) >= before, "the LP had {before} and has {}", i.w.value(lp));
++    assert!(i.w.value(lp) >= before, "value {before} -> {}", i.w.value(lp));
 +}

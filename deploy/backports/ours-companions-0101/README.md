@@ -1,7 +1,7 @@
 # OracleAmmMatcher, EarnTranche: follow-ups to #94 and #97
 
-Two programs of an older devnet set. Neither belongs to the current set (`deploy/`), and the site offers neither of them. This folder records a change
-for each of them, with its tests. **Nothing here is deployed**, and the programs in `companions/tools/scenario-harness/elfs` stay the ones on devnet.
+Two programs of an older devnet set; the site offers neither of them. `deploy/release.json` and `deploy/devnet-track.json` still list both, without the change recorded here, so a release made from those files does not contain it.
+This folder records a change for each of them, with its tests. **Nothing here is deployed**, and the programs in `companions/tools/scenario-harness/elfs` stay the ones on devnet.
 
 | | devnet | bytes | with this change | bytes |
 |---|---|---|---|---|
@@ -18,7 +18,7 @@ for each of them, with its tests. **Nothing here is deployed**, and the programs
 - `InitPins` and every read of the pins account accept one address, the PDA of `["etpn"]` with the canonical bump, as in `BufferTranche`. Anything else answers 1103.
 - It is a patch and not an edit, so that the source in this branch stays the source of the program on devnet.
 
-**Tests.** Every row fails on the devnet program and passes on the new one.
+**Tests.** Each row tells the two versions apart.
 
     deploy/backports/ours-companions-0101/verify-core.sh /path/to/clone    # matcher: 2 rows, svm-runner/src/matcher_tests.rs
     deploy/backports/ours-companions-0101/verify-earn.sh                   # EarnTranche: companions/tools/scenario-harness/tests/addon_earn_pins.rs
