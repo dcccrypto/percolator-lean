@@ -1,0 +1,57 @@
+"""mend5.py FILE JOBS OUT: the engine of tool/mend.py on single theorems of today's tree (replayed by bed/Replay.lean), with the kinds of edit that led to each mend."""
+import importlib.util,json,os,subprocess,sys,time
+H=os.path.dirname(os.path.abspath(__file__));sp=importlib.util.spec_from_file_location('mendtool',os.environ.get('TOOL') or H+'/../tool/mend.py');T=importlib.util.module_from_spec(sp);sp.loader.exec_module(T)
+KINDS=[k for k in('known_edits neighbours_change_places names_change_places line_groups_change_places unknown_names named_argument missing_fields one_more_argument more_tuple_fields similar_names opened_definitions wider_patterns new_names case_line_names intro_names pattern_parts library_lookup projections one_word_more_or_less fewer_rewrite_rules automation').split() if hasattr(T.Mender,k)]
+class Mender(T.Mender):
+    """the same search; `way` remembers which kind of edit made which text"""
+    def __init__(s,*a,**k): super().__init__(*a,**k);s.parent={};s.now=None
+    def edits(s,tokens,errs):
+        o=''.join(tokens)
+        for x in super().edits(tokens,errs): s.parent.setdefault(''.join(x),(o,s.now));yield x
+    def find(s,old):
+        how,x=super().find(old);s.way=[]
+        t=''.join(x) if x else None
+        while t in s.parent: t,k=s.parent[t];s.way.append(k)
+        s.way.append('' if how=='search' else str(how));return how,x
+def kind(k):
+    f=getattr(T.Mender,k)
+    def g(s,step):
+        it=f(s,step)
+        while True:
+            s.now=k
+            try: x=next(it)
+            except StopIteration: return
+            s.now=k;yield x
+    return g
+for k in KINDS: setattr(Mender,k,kind(k))
+def main():
+    f,jobs,out=sys.argv[1:4];budget=float(os.environ.get('BUDGET','60'));bed=os.environ['BED']
+    J={j['line']:j for j in map(json.loads,open(jobs))};todo=out+'.ask';done={json.loads(l)['line'] for l in open(out)} if os.path.exists(out) else set();J={k:v for k,v in J.items() if k not in done}
+    if not J: return
+    open(todo,'w').write(''.join(json.dumps(dict(line=l,cands=[dict(id='ask',text='')]))+'\n' for l in sorted(J)))
+    p=subprocess.Popen(['lean','--run',bed+'/Replay.lean',f,todo,out+'.x','30'],stdin=subprocess.PIPE,stdout=subprocess.PIPE,text=True,bufsize=1)
+    def ask(t,ms,lint=False,stop=False):
+        p.stdin.write(json.dumps(dict(text=t,ms=int(ms),stop=stop))+'\n');p.stdin.flush();l=p.stdout.readline()
+        if not l: raise EOFError
+        return json.loads(l)
+    with open(out,'a') as h:
+        for l in p.stdout:
+            if not l.startswith('{"ask"'):
+                if ': error' in l: sys.stderr.write(l)
+                continue
+            ln=json.loads(l)['ask'];j=J[ln];rec=dict(line=ln,name=j['name'],commit=j['commit'])
+            try:
+                a=ask(j['old'],60000);rec['passes']=a['ok'];rec['oldms']=a['ms']
+                if not a['ok']:
+                    rec['err']=(a['errs'] or [{}])[0].get('m','cut')[:200];rec['errs']=[e['m'] for e in a['errs'][:3]]
+                    for nm in('pool0','pool1'):
+                        m=Mender(ask,j[nm],budget,int(min(20000,max(4000,5*a['ms']))),j.get('fresh',[]),j.get('names',[]) if nm=='pool1' else [],j.get('defs',[]));how,ts=m.go(j['old'])
+                        rec[nm]=dict(how=how,way=getattr(m,'way',None),tries=m.n,s=round(time.time()-m.t0,1),text=''.join(ts) if ts else None)
+                        if how: break
+                p.stdin.write('stop\n');p.stdin.flush()
+            except EOFError: rec['crash']=True
+            h.write(json.dumps(rec,ensure_ascii=False)+'\n');h.flush()
+            if rec.get('crash'): break
+    p.stdin.close();rc=p.wait();n=len({json.loads(l)['line'] for l in open(out)})
+    if rc or n<len(J)+len(done): sys.exit(f'{f}: harness ended with {rc}, {n} of {len(J)+len(done)} theorems answered')
+if __name__=='__main__': main()

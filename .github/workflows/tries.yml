@@ -40,6 +40,10 @@ jobs:
           case ${{ matrix.shard }} in ten*) ;; *) git checkout -q ${{ matrix.shard }};; esac; export LEAN_PATH="$(lake env printenv LEAN_PATH)"
           env ${{ fromJson(needs.plan.outputs.p).env }} python3 $GITHUB_WORKSPACE/bin/mendtree.py ${{ matrix.shard }} /tmp/out/${{ matrix.shard }}.jsonl
           git diff HEAD > /tmp/out/${{ matrix.shard }}.diff
+      - if: fromJson(needs.plan.outputs.p).kind == 'real'
+        run: |
+          mkdir -p /tmp/out; export ELAN_TOOLCHAIN=leanprover/lean4:v4.36.0; cd /w/src
+          python3 $GITHUB_WORKSPACE/bin/real.py ${{ matrix.shard }} /tmp/out/${{ matrix.shard }}.jsonl; git add -A Percolator; git diff --cached HEAD -- 'Percolator/**/Proofs/**' > /tmp/out/${{ matrix.shard }}.diff
       - if: fromJson(needs.plan.outputs.p).kind == 'cli'
         run: bash bin/runcli.sh ${{ matrix.shard }} "${{ fromJson(needs.plan.outputs.p).roots }}"
       - uses: actions/upload-artifact@v4

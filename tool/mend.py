@@ -1773,6 +1773,7 @@ def task(lean, file, source, job, name, mender):
         error=first["m"],
         header=source[: len(source.encode()[: job["from"]].decode())],
         statement=statement,
+        old=text,
         hint="\n\n".join(hint),
     )
 

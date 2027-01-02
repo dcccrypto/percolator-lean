@@ -1,1 +1,1 @@
-{"kind": "replay", "shards": ["06bd6edd"], "from": "53190571420", "dir": "-", "parts": "part-*", "roots": "", "budget": "120", "secs": "30", "mender": "mend3", "parallel": "5", "n": 19}
+{"kind": "real", "shards": ["ad329ec0", "acbd2162", "d2c656e8", "ten25", "ten20", "ten21"], "from": "53190571420", "dir": "-", "parts": "part-*", "budget": "60", "secs": "30", "parallel": "6", "n": 20}
