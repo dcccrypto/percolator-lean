@@ -19,6 +19,7 @@ structure Tried where
   errs : Array (Nat × Nat × String)
   hints : Array String := #[]
   warns : Array (Nat × Nat × String) := #[]
+  goal : Option String := none
 
 /-- An earlier try: Lean takes up a proof again at the first step that differs, as it does in the editor. -/
 structure Kept where
@@ -47,9 +48,17 @@ partial def failed (t : SnapshotTree) : BaseIO Bool := do
       if ← failed c.task.get then return true
   return false
 
+/-- The goals in front of byte `at_` of the text. -/
+def goalsAt (st : Command.State) (map : FileMap) (at_ : Nat) : IO (Option String) := do
+  for tree in st.infoState.trees do
+    if let g :: _ := tree.goalsAt? map ⟨at_⟩ then
+      let ci := { g.ctxInfo with mctx := g.tacticInfo.mctxBefore }
+      return some (← ci.ppGoals g.tacticInfo.goalsBefore).pretty
+  return none
+
 /-- Every command of `text`, one after the other. With `keep` the first one starts from the closest earlier try. -/
 partial def try_ (st0 : Command.State) (text : String) (ms : Nat) (lint := false) (keep : Option (IO.Ref (Array Kept)) := none)
-    (stop := false) : IO Tried := do
+    (stop := false) (goal := false) (many := false) : IO Tried := do
   let ictx := Parser.mkInputContext text "<cand>"
   let tk ← IO.CancelToken.new
   let done ← IO.mkRef false
@@ -63,7 +72,7 @@ partial def try_ (st0 : Command.State) (text : String) (ms : Nat) (lint := false
         if ← IO.hasFinished prom1.result! then
           if ← failed (toSnapshotTree prom1.result!.get) then early.set true; tk.set; break
       IO.sleep 10
-  let mut st := { st0 with messages := {}, infoState := { enabled := lint } }
+  let mut st := { st0 with messages := {}, infoState := { enabled := lint || goal } }
   let mut ps : Parser.ModuleParserState := {}
   let mut parse := false; let mut thrown := false; let mut first := true; let mut more : Array Message := #[]
   let mut errs : Array (Nat × Nat × String) := #[]
@@ -74,6 +83,8 @@ partial def try_ (st0 : Command.State) (text : String) (ms : Nat) (lint := false
     if msgs.hasErrors then parse := true; errs := errs.push (ps'.pos.byteIdx, ps'.pos.byteIdx, "parse"); break
     ps := ps'
     if Parser.isTerminalCommand stx then break
+    -- a mend is one command, never two
+    if !first && !many then parse := true; errs := errs.push (ps'.pos.byteIdx, ps'.pos.byteIdx, "parse"); break
     let prom : IO.Promise DynamicSnapshot ← if first then pure prom1 else IO.Promise.new
     let kept := if first then keep else none
     let old ← match kept with
@@ -113,14 +124,15 @@ partial def try_ (st0 : Command.State) (text : String) (ms : Nat) (lint := false
       let s ← m.data.toString
       if (s.splitOn "Try this").length > 1 then hints := hints.push s
   errs := errs.qsort (fun a b => a.1 < b.1)
-  return { st := { st with messages := {}, infoState := { enabled := false } }, warns, ok := errs.isEmpty && !cut && !(← early.get) && !thrown && !parse, cut, parse, ms := (← IO.monoMsNow) - t0, errs, hints }
+  let goal ← if goal then goalsAt st ictx.fileMap ((errs[0]?.map (·.1)).getD 0) else pure none
+  return { st := { st with messages := {}, infoState := { enabled := false } }, warns, goal, ok := errs.isEmpty && !cut && !(← early.get) && !thrown && !parse, cut, parse, ms := (← IO.monoMsNow) - t0, errs, hints }
 
 def spans (a : Array (Nat × Nat × String)) : Json :=
   Json.arr ((a.toList.take 6).map fun (a, b, m) => Json.mkObj [("a", a), ("b", b), ("m", m)]).toArray
 
 def report (kind : String) (r : Tried) (extra : List (String × Json) := []) : Json :=
   Json.mkObj ([("kind", Json.str kind), ("ok", r.ok), ("cut", r.cut), ("parse", r.parse), ("ms", r.ms), ("hints", toJson r.hints),
-    ("errs", spans r.errs), ("warns", spans r.warns)] ++ extra)
+    ("errs", spans r.errs), ("warns", spans r.warns)] ++ (r.goal.map fun g => ("goal", Json.str g)).toList ++ extra)
 
 unsafe def main (args : List String) : IO UInt32 := do
   let [file, mod] := args | IO.eprintln "FILE MODULE"; return 2
@@ -130,7 +142,6 @@ unsafe def main (args : List String) : IO UInt32 := do
   let ictx := Parser.mkInputContext src file
   let (header, ps0, msgs) ← Parser.parseHeader ictx
   let opts : Options := ({} : Options).setBool `Elab.async false
-  let opts := if (← IO.getEnv "MEND_TRACE").isSome then opts.setBool `trace.Elab.reuse true else opts
   let (env, msgs) ← processHeader header opts msgs ictx (leakEnv := true) (mainModule := mod.toName)
   if msgs.hasErrors then
     for m in msgs.toList do IO.eprintln (← m.toString)
@@ -141,33 +152,30 @@ unsafe def main (args : List String) : IO UInt32 := do
   say (Json.mkObj [("kind", "start"), ("at", ps0.pos.byteIdx)])
   repeat
     let sc := st.scopes.head!
-    let from_ := ps.pos
-    let (stx, ps', _) := Parser.parseCommand ictx
+    let (stx, ps', msgs) := Parser.parseCommand ictx
       { env := st.env, options := sc.opts, currNamespace := sc.currNamespace, openDecls := sc.openDecls } ps {}
     ps := ps'
     if Parser.isTerminalCommand stx then break
     let some b := stx.getPos? | continue
     let some e := stx.getTailPos? | continue
-    let whole := String.Pos.Raw.extract src b e
+    let whole := String.Pos.Raw.extract ictx.fileMap.source b e
     let r ← try_ st whole 600000
+    let r := if msgs.hasErrors then { r with ok := false, errs := #[(0, 0, "does not parse")] } else r
     if r.ok then st := r.st; continue
-    let val := ((theoremVal? stx).bind (·.getPos?)).map fun v => v.byteIdx - b.byteIdx
+    let val := if msgs.hasErrors then none else ((theoremVal? stx).bind (·.getPos?)).map fun v => v.byteIdx - b.byteIdx
     say (report "broken" r [("from", b.byteIdx), ("to", e.byteIdx), ("line", (ictx.fileMap.toPosition b).line),
       ("text", whole), ("val", match val with | some v => toJson v | none => Json.null)])
-    let _ := from_
     let keep ← IO.mkRef (#[] : Array Kept)
-    let slow := (← IO.getEnv "MEND_FRESH").isSome
     repeat
       let .ok j := Json.parse (← inp.getLine) | IO.eprintln "no answer"; return 4
       let .ok t := j.getObjValAs? String "text" | IO.eprintln "no text"; return 4
-      let r ← try_ st t ((j.getObjValAs? Nat "ms").toOption.getD 600000)
-        ((j.getObjValAs? Bool "lint").toOption.getD false)
-        -- what is taken, and the last look at a text, are run from the beginning
-        (if slow || (j.getObjValAs? Bool "fresh").toOption.getD false || (j.getObjValAs? Bool "lint").toOption.getD false || (j.getObjValAs? Bool "take").toOption.getD false then none
-          else some keep)
-        -- `stop`: the first error is enough
-        ((j.getObjValAs? Bool "stop").toOption.getD false)
+      let flag := fun (name : String) => (j.getObjValAs? Bool name).toOption.getD false
+      let take := flag "take"
+      -- what is taken, and the last look at a text, are run from the beginning
+      let fresh := flag "fresh" || flag "lint" || flag "goal" || take
+      let r ← try_ st t ((j.getObjValAs? Nat "ms").toOption.getD 600000) (lint := flag "lint")
+        (keep := if fresh then none else some keep) (stop := flag "stop") (goal := flag "goal") (many := take)
       say (report "try" r)
-      if (j.getObjValAs? Bool "take").toOption.getD false then st := r.st; break
+      if take then st := r.st; break
   say (Json.mkObj [("kind", "end")])
   return 0

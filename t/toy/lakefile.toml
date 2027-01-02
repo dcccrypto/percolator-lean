@@ -1,0 +1,4 @@
+name = "toy"
+defaultTargets = ["Percolator"]
+[[lean_lib]]
+name = "Percolator"

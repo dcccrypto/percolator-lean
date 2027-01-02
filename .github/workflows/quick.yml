@@ -2,7 +2,7 @@ name: quick
 on:
   push:
     branches: [ci/batch-0101]
-    paths: ['bed/**', 't/**', 'bin/smoke.sh', '.github/workflows/quick.yml']
+    paths: ['bed/**', 't/**', 'tool/**', 'bin/smoke.sh', '.github/workflows/quick.yml']
 permissions: { contents: read }
 jobs:
   quick:
@@ -16,4 +16,6 @@ jobs:
       - run: |
           export LEAN_PATH=$PWD/bed ELAN_TOOLCHAIN=leanprover/lean4:v4.36.0
           lean bed/Mend.lean | head -60; lean bed/Replay.lean | head -30; python3 t/kept.py
+      - if: always()
+        run: ELAN_TOOLCHAIN=leanprover/lean4:v4.36.0 python3 t/test_mend.py
       - run: bash bin/smoke.sh || { head -c 1500 /tmp/smoke2; exit 1; }
