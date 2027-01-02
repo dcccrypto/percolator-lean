@@ -47,6 +47,8 @@ WILD = "\x00"
 
 # where one side of an operator ends; for `∨` and `∧` an `=` is still part of the side
 OPERAND_STOPS = frozenset("⟨ ⟩ ( ) [ ] { } , ; := => ↔ → : || && ∨ ∧ <;> = by fun have exact show ·".split())
+# words that are not names, when two names may change places
+NOT_SWAPPED = frozenset("by at with fun from exact have refine trivial".split())
 # words that are not names, when a function may take one thing more
 NOT_ARGUMENTS = frozenset(
     "by at with fun from exact have refine rw simp only intro obtain show apply cases if then else let rintro rfl "
@@ -492,6 +494,7 @@ class Mender:
             return
         yield from self.known_edits(step)
         yield from self.neighbours_change_places(step)
+        yield from self.names_change_places(step)
         yield from self.line_groups_change_places(step)
         yield from self.named_argument(step)
         yield from self.one_more_argument(step)
@@ -778,6 +781,29 @@ class Mender:
                     yield step.replace(pos, last, tokenize(wrapper.format(e=source)))
                 break
 
+    # 1d
+    def names_change_places(self, step):
+        """two names change places where they are used in the same way: `f 8 a .. f 8 b`"""
+        line, first = step.words, step.first
+        used = [
+            pos
+            for pos in range(max(1, step.start - 40), min(len(line), step.last + 60))
+            if is_name(line[pos]) and line[pos] not in NOT_SWAPPED
+        ]
+        found = []
+        for x in used:
+            for y in used:
+                if (
+                    x < y <= x + 60
+                    and line[x] != line[y]
+                    and line[x - 1] == line[y - 1]
+                    and line[x + 1 : x + 2] == line[y + 1 : y + 2]
+                    and line[x - 1] not in ("⟨", ",")
+                ):
+                    found.append((abs(x - first) + abs(y - first), x, y))
+        for _, x, y in sorted(found)[:40]:
+            yield swap_tokens(step.tokens, step.positions, x, y)
+
     # 1c
     def line_groups_change_places(self, step):
         """groups of lines change places: here, and where the names of this step were bound"""
@@ -868,6 +894,9 @@ class Mender:
                     for many in (1, 2, 3):
                         extra = tokenize(", (by first | assumption | rfl | omega | simp_all)" * many)
                         yield step.tokens[:at] + extra + step.tokens[at:]
+                    # a new field that is data, in an example
+                    for value in ("false", "true", "0", "none"):
+                        yield step.tokens[:at] + [",", " ", value] + step.tokens[at:]
                     break
 
     # 2ac

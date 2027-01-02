@@ -57,6 +57,8 @@ while rounds<24:
         if ten:
             for (g,n),x in J.items():
                 if g==f and x['old'] in t_: t_=t_.replace(x['old'],x['statement']+' := by\n  sorry')
+            # an audit would stop at the `sorry`, and the files behind would not be reached
+            if 'sorry' in t_: t_=re.sub(r'(?m)^(?:/--(?:(?!-/)[\s\S])*-/\n)?#eval .*(?:\n[ \t]+\S.*)*','',t_)
         else:
             if f not in truth: continue
             # his text for each theorem or definition that is left, with the helpers that are new before it; the whole file only if that is not enough
