@@ -1,0 +1,80 @@
+{
+ "ten4": [
+  "Percolator/Governance/Proofs/Vote.lean"
+ ],
+ "ten0": [
+  "Percolator/BufferPools/Proofs/CancelRun.lean"
+ ],
+ "ten9": [
+  "Percolator/Oracles/Proofs/AdapterInit.lean"
+ ],
+ "ten8": [
+  "Percolator/Reward/Proofs/ClaimQuoteChecks.lean",
+  "Percolator/Reward/Proofs/ClaimQuoteWorks.lean"
+ ],
+ "ten1": [
+  "Percolator/BufferPools/Proofs/RequestRun.lean"
+ ],
+ "ten14": [
+  "Percolator/Oracles/Proofs/AdapterCrankPromises.lean"
+ ],
+ "ad329ec0": [
+  "Percolator/Oracles/Proofs/AdapterRead.lean",
+  "Percolator/Oracles/Proofs/AdapterReadU128.lean",
+  "Percolator/Oracles/Proofs/EwmaCrankReal.lean",
+  "Percolator/Oracles/Proofs/EwmaHistory.lean",
+  "Percolator/Oracles/Proofs/EwmaRuns.lean"
+ ],
+ "ten11": [
+  "Percolator/Reward/Proofs/StartEpochChecks.lean",
+  "Percolator/Reward/Proofs/StartEpochWorks.lean"
+ ],
+ "be20f92b": [
+  "Percolator/Reward/Proofs/CollectRun.lean"
+ ],
+ "ten10": [
+  "Percolator/BufferPools/Proofs/RequestRun.lean"
+ ],
+ "acbd2162": [
+  "Percolator/Oracles/Proofs/AdapterRead.lean",
+  "Percolator/Oracles/Proofs/EwmaCrankReal.lean",
+  "Percolator/Oracles/Proofs/EwmaHistory.lean",
+  "Percolator/Oracles/Proofs/EwmaRuns.lean"
+ ],
+ "2a977e7c": [
+  "Percolator/Matchers/Proofs/LimitBookTradeNV.lean",
+  "Percolator/Matchers/Proofs/LimitHistory.lean",
+  "Percolator/Matchers/Proofs/LimitLinks.lean",
+  "Percolator/Matchers/Proofs/LimitSentences.lean"
+ ],
+ "ten12": [
+  "Percolator/Core/Proofs/TradeWithMatcherBefore.lean",
+  "Percolator/Core/Proofs/TradeWithMatcherRead.lean"
+ ],
+ "ten13": [
+  "Percolator/Core/Proofs/TradeSignedBefore.lean",
+  "Percolator/Core/Proofs/TradeSignedRead.lean"
+ ],
+ "ten16": [
+  "Percolator/Core/Proofs/PotPayout.lean"
+ ],
+ "d2c656e8": [
+  "Percolator/Matchers/Proofs/PropAmmExample.lean",
+  "Percolator/Matchers/Proofs/PropAmmHistory.lean",
+  "Percolator/Oracles/Proofs/AdapterCrank.lean",
+  "Percolator/Oracles/Proofs/AdapterRead.lean",
+  "Percolator/Oracles/Proofs/EwmaCrankHandler.lean"
+ ],
+ "ten15": [
+  "Percolator/Oracles/Proofs/EwmaInit.lean"
+ ],
+ "ten18": [
+  "Percolator/Core/Proofs/Claim.lean"
+ ],
+ "ten19": [
+  "Percolator/Core/Proofs/Resolve.lean"
+ ],
+ "ten7": [
+  "Percolator/Incentives/Proofs/ClaimAllowed.lean"
+ ]
+}
