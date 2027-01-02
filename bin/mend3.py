@@ -437,7 +437,7 @@ class Mender:
             s.ask=inner
         how,ts=s.found(old)
         if how and (how!='passes' or s.changed):
-            x=s.polish(''.join(ts));how,ts=(how,[x]) if x else (None,None)
+            x=s.polish(''.join(ts),old);how,ts=(how,[x]) if x else (None,None)
         s.ask=ask
         return ('statement' if how=='passes' and s.changed else how),([pre]+ts if how else ts)
     def statement(s,pre,holds):
@@ -450,7 +450,7 @@ class Mender:
             if x in seen: continue
             seen.add(x);s.n+=1
             if holds(x): return x
-    def polish(s,t):
+    def polish(s,t,old=''):
         """`first | a | b` becomes the alternative that closes it, and what the linter says is cleaned"""
         i=0
         while True:
@@ -473,6 +473,17 @@ class Mender:
                 x=''.join(T[:a])+w+''.join(T[z:]);s.n+=1
                 if s.ask(x,30000)['ok']: t=x;hit=True;break
             if not hit: i+=1
+        # no more than is needed: spaces are tidied, and a changed line goes back to what it was where the proof holds without
+        was=old.split('\n');now=t.split('\n')
+        tidy=[l if l in was else re.match(r'\s*',l).group(0)+re.sub(r' {2,}(?!--)',' ',l.strip()).replace(' ,',',') for l in now]
+        if tidy!=now and s.ask('\n'.join(tidy),30000)['ok']: now=tidy
+        if len(was)==len(now):
+            d=[i for i in range(len(was)) if was[i]!=now[i]]
+            if len(d)>1:
+                for i in d[:16]:
+                    x=now[:i]+[was[i]]+now[i+1:];s.n+=1
+                    if s.ask('\n'.join(x),30000)['ok']: now=x
+        t='\n'.join(now)
         for _ in range(8):
             r=s.ask(t,60000,lint=True)
             # the last word has a run from the beginning, without anything kept from earlier tries
