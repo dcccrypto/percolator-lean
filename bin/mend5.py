@@ -32,14 +32,17 @@ def main():
     if not J: return
     open(todo,'w').write(''.join(json.dumps(dict(line=l,cands=[dict(id='ask',text='')]))+'\n' for l in sorted(J)))
     p=subprocess.Popen(['lean','--run',bed+'/Replay.lean',f,todo,out+'.x','30'],stdin=subprocess.PIPE,stdout=subprocess.PIPE,text=True,bufsize=1)
-    last=[0]
+    last=[0];cnt=[0]
     def TR(t,r):
         # which question makes Lean grow?
         if not os.environ.get('TRACE'): return
         try: m=int(next(l for l in open(f'/proc/{p.pid}/status') if l.startswith('VmRSS')).split()[1])//1024
         except Exception: m=-1
         if r is None or m>last[0]+150 or r['ms']>3000: open(out+'.trace','a').write(json.dumps(dict(mb=m,was=last[0],ms=r and r['ms'],cut=r and r['cut'],text=t),ensure_ascii=False)+'\n')
-        last[0]=max(m,0)
+        last[0]=max(m,0);cnt[0]+=1
+        if cnt[0]%200==0:
+            S=dict(x.split(':',1) for x in open(f'/proc/{p.pid}/status'));A=next(x for x in open('/proc/meminfo') if 'MemAvail' in x).split()[1]
+            open(out+'.trace','a').write(json.dumps(dict(asks=cnt[0],rss=int(S['VmRSS'].split()[0])//1024,anon=int(S['RssAnon'].split()[0])//1024,data=int(S['VmData'].split()[0])//1024,threads=int(S['Threads']),free=int(A)//1024))+'\n')
     def ask(t,ms,lint=False,stop=False):
         p.stdin.write(json.dumps(dict(text=t,ms=int(ms),stop=stop))+'\n');p.stdin.flush();l=p.stdout.readline()
         if not l: TR(t,None);raise EOFError
