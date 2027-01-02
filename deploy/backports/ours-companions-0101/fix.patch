@@ -1,29 +1,3 @@
-diff --git a/INVARIANTS.md b/INVARIANTS.md
-index 5eefa69e4..c1e26895a 100644
---- a/INVARIANTS.md
-+++ b/INVARIANTS.md
-@@ -136,7 +136,7 @@ Full explanation and theorem links: [`PROOFS.md` §5.1](PROOFS.md#51-certificati
- | `GovernanceModule` | `governance_module.so` | `29,312` | [`TypedCertifiedGovernanceModule`](Percolator/Verify/TypedCertifiedGovernanceModule.lean) | cursor scratch |
- | `IncentivesModule` | `incentives_module.so` | `39,936` | [`TypedCertifiedIncentivesModule`](Percolator/Verify/TypedCertifiedIncentivesModule.lean) | cursor scratch |
- | `OracleAdapter` | `oracle_adapter.so` | `25,216` | [`TypedCertifiedOracleAdapter`](Percolator/Verify/TypedCertifiedOracleAdapter.lean) | cursor scratch |
--| `OracleAmmMatcher` | `oracle_amm_matcher.so` | `35,928` | [`TypedCertifiedOracleAmmMatcher`](Percolator/Verify/TypedCertifiedOracleAmmMatcher.lean) | cursor scratch |
-+| `OracleAmmMatcher` | `oracle_amm_matcher.so` | `36,008` | [`TypedCertifiedOracleAmmMatcher`](Percolator/Verify/TypedCertifiedOracleAmmMatcher.lean) | cursor scratch |
- | `EwmaOracle` | `ewma_oracle.so` | `27,536` | [`TypedCertifiedEwmaOracle`](Percolator/Verify/TypedCertifiedEwmaOracle.lean) | cursor scratch |
- | `Matcher` | `matcher.so` | `12,152` | [`TypedCertifiedMatcher`](Percolator/Verify/TypedCertifiedMatcher.lean) | cursor scratch |
- | `LimitMatcher` | `limit_matcher.so` | `22,296` | [`TypedCertifiedLimitMatcher`](Percolator/Verify/TypedCertifiedLimitMatcher.lean) | cursor scratch |
-diff --git a/PROOFS.md b/PROOFS.md
-index 6e7402519..b9f8eccf8 100644
---- a/PROOFS.md
-+++ b/PROOFS.md
-@@ -605,7 +605,7 @@ machine outcome with the literal type of one Layer 0 theorem, so it is exactly a
- | `GovernanceModule` | `governance_module.so` | `29,312` | [`TypedCertifiedGovernanceModule`](Percolator/Verify/TypedCertifiedGovernanceModule.lean) | [`certified_governanceModule_castVote_sound`](Percolator/Verify/TypedCertifiedGovernanceModule.lean#L69), [`certified_governanceModule_lock_sound`](Percolator/Verify/TypedCertifiedGovernanceModule.lean#L42), [`certified_governanceModule_unlock_sound`](Percolator/Verify/TypedCertifiedGovernanceModule.lean#L55) |
- | `IncentivesModule` | `incentives_module.so` | `39,936` | [`TypedCertifiedIncentivesModule`](Percolator/Verify/TypedCertifiedIncentivesModule.lean) | [`certified_incentivesModule_claimEpoch_sound`](Percolator/Verify/TypedCertifiedIncentivesModule.lean#L28) |
- | `OracleAdapter` | `oracle_adapter.so` | `25,216` | [`TypedCertifiedOracleAdapter`](Percolator/Verify/TypedCertifiedOracleAdapter.lean) | [`certified_oracleAdapter_init_sound`](Percolator/Verify/TypedCertifiedOracleAdapter.lean#L34), [`certified_oracleAdapter_crank_sound`](Percolator/Verify/TypedCertifiedOracleAdapter.lean#L24) |
--| `OracleAmmMatcher` | `oracle_amm_matcher.so` | `35,928` | [`TypedCertifiedOracleAmmMatcher`](Percolator/Verify/TypedCertifiedOracleAmmMatcher.lean) | [`certified_oracleAmm_quote_sound`](Percolator/Verify/TypedCertifiedOracleAmmMatcher.lean#L29) (the program has no config opcode, so there is no reconfiguration theorem) |
-+| `OracleAmmMatcher` | `oracle_amm_matcher.so` | `36,008` | [`TypedCertifiedOracleAmmMatcher`](Percolator/Verify/TypedCertifiedOracleAmmMatcher.lean) | [`certified_oracleAmm_quote_sound`](Percolator/Verify/TypedCertifiedOracleAmmMatcher.lean#L29) (the program has no config opcode, so there is no reconfiguration theorem) |
- | `EwmaOracle` | `ewma_oracle.so` | `27,536` | [`TypedCertifiedEwmaOracle`](Percolator/Verify/TypedCertifiedEwmaOracle.lean) | [`certified_ewmaOracle_init_pins_authorities`](Percolator/Verify/TypedCertifiedEwmaOracle.lean#L26), [`certified_ewmaOracle_crank_sound`](Percolator/Verify/TypedCertifiedEwmaOracle.lean#L46) |
- | `Matcher` | `matcher.so` | `12,152` | [`TypedCertifiedMatcher`](Percolator/Verify/TypedCertifiedMatcher.lean) | [`certified_matcher_config_requires_authority`](Percolator/Verify/TypedCertifiedMatcher.lean#L36), [`certified_matcher_quote_bounds`](Percolator/Verify/TypedCertifiedMatcher.lean#L77) |
- | `LimitMatcher` | `limit_matcher.so` | `22,296` | [`TypedCertifiedLimitMatcher`](Percolator/Verify/TypedCertifiedLimitMatcher.lean) | [`certified_limitMatcher_cancel_clears_slot`](Percolator/Verify/TypedCertifiedLimitMatcher.lean#L28) |
 diff --git a/Percolator/Matchers/AUDIT.md b/Percolator/Matchers/AUDIT.md
 index 441da4ebd..0dbd4fce1 100644
 --- a/Percolator/Matchers/AUDIT.md
@@ -38,7 +12,7 @@ index 441da4ebd..0dbd4fce1 100644
  | A4 | Ops 0/2/3/4/other | `OracleAmmRejectsBadAuthOrInvalidOp` | `OracleAmmRejectsBadAuthOrInvalidOpNV` | Rejects (`oracleAmmOk = false`, `accts' = c.accts`) when Op 0 lacks `ctx` signature, Op 2 has leg count `ix[1] ≠ 1` (with `2 ≤ ix.size`) or mismatched `lpPfl.key ≠ ctx.lpPfl`, Op 3 lacks `lpOwner` signature / mismatches `lpPfl.owner` / has `exitRequestSlot ≠ 0`, Op 4 lacks `lpOwner` signature / mismatches `lpPfl.owner` / has `exitRequestSlot = 0`, or opcode `∉ {0, 2, 3, 4}`. |
  
 diff --git a/Percolator/Matchers/Impl/OracleAmmDsl.lean b/Percolator/Matchers/Impl/OracleAmmDsl.lean
-index d374e2bf3..fc2505f4a 100644
+index d374e2bf3..edee9443f 100644
 --- a/Percolator/Matchers/Impl/OracleAmmDsl.lean
 +++ b/Percolator/Matchers/Impl/OracleAmmDsl.lean
 @@ -213,16 +213,17 @@ structure QuoteOut where
@@ -64,29 +38,6 @@ index d374e2bf3..fc2505f4a 100644
        let redSp   ← loadU64 d AmmOff.reduceSpreadBps
        if isBuying then do
          let refP ← checkedAdd64 (if markP > feedP then markP else feedP) confPad
-@@ -376,7 +377,8 @@ structure QuoteOut where
- 
-   -- `lastAmmInv`/`lastAmmSide` are persisted on EVERY authenticated fill (any `ewmaDecaySlots`), so
-   -- `authMag` fires once per real inventory change and can never be re-spoofed by repeated unchanged quotes.
--  updateAmmRewardCounters d authMag feedP lpEquity curSlot
-+  -- While ADL is active `rawBasis` moves in raw units and the ratio is not in the request: the counters stand still.
-+  updateAmmRewardCounters d (if (isRamping &&& 2) != 0 then 0 else authMag) feedP lpEquity curSlot
-   SolanaM.require (execPrice > 0 && execPrice <= MAX_PRICE) PErr.invalidParams
- 
-   -- Adaptive EV+ EWMA Update #2: Persist authenticated `lpPfl` inventory & Hawkes/VPIN state
-diff --git a/README.md b/README.md
-index e816a5610..1284d2690 100644
---- a/README.md
-+++ b/README.md
-@@ -33,7 +33,7 @@ modules have **zero `Percolator.Core` imports**, and every proof checks strictly
- | **EwmaOracle** | `ewma_oracle.so` | `27,536` | [`Oracles/AUDIT.md`](Percolator/Oracles/AUDIT.md) | Real `dispatch` + `Abi/` (`#262` closed, `3,066` thms) | Smoothing/terminal state & bound market updates (no cash) |
- | **Matcher** | `matcher.so` | `12,152` | [`Matchers/AUDIT.md`](Percolator/Matchers/AUDIT.md) | Real `dispatch` + `Abi/` | Zero custody; quotes only for delegated LP portfolio |
- | **LimitMatcher** | `limit_matcher.so` | `22,296` | [`Matchers/AUDIT.md`](Percolator/Matchers/AUDIT.md) | Ops 0/3/4 on `VerifiedHandlerEv`, Op 1 on `Query`/`DslPostStage`, Ops 2/5 final write on DSL | Zero custody; personal 8-slot orderbook for delegated LP |
--| **OracleAmmMatcher** | `oracle_amm_matcher.so` | `35,928` | [`Matchers/AUDIT.md`](Percolator/Matchers/AUDIT.md) | Real `dispatch` + `Abi/` | Zero custody; EV+ oracle AMM for delegated LP |
-+| **OracleAmmMatcher** | `oracle_amm_matcher.so` | `36,008` | [`Matchers/AUDIT.md`](Percolator/Matchers/AUDIT.md) | Real `dispatch` + `Abi/` | Zero custody; EV+ oracle AMM for delegated LP |
- | **EvilMatcher** *(test)* | `evil_matcher.so` | `1,776` | [`TypedCertifiedEvilMatcher`](Percolator/Verify/TypedCertifiedEvilMatcher.lean) | Direct-ABI test fixture | Test fixture only — **do not deploy** |
- | **Noop** *(test)* | `noop.so` | — | `Examples.Noop` (`lean-svm`) | Test fixture | No custody or protocol state |
- 
 diff --git a/svm-runner/src/boring_tests.rs b/svm-runner/src/boring_tests.rs
 index d0339d5b9..9305648b0 100644
 --- a/svm-runner/src/boring_tests.rs
@@ -104,11 +55,11 @@ index d0339d5b9..9305648b0 100644
  mod insurance_exit_tests;
 diff --git a/svm-runner/src/matcher_tests.rs b/svm-runner/src/matcher_tests.rs
 new file mode 100644
-index 000000000..0f82f198f
+index 000000000..c7d64e9df
 --- /dev/null
 +++ b/svm-runner/src/matcher_tests.rs
-@@ -0,0 +1,234 @@
-+//! OracleAmmMatcher quotes while a market winds down or is haircut, on the certified ELFs.
+@@ -0,0 +1,181 @@
++//! OracleAmmMatcher quotes while a market winds down, on the certified ELFs.
 +use super::*;
 +
 +const PYTH: Address = Address::from_str_const("rec5EKMGg6MxZYaMdyBfgwp4d5rB9T1VQH5pJv5LtFJ");
@@ -288,57 +239,4 @@ index 000000000..0f82f198f
 +    i.w.send(&[close], &[&i.holder.1]).expect("a holder can close in a wind-down");
 +    assert_eq!(read_u64(&i.w.e.svm, &holder, PFL_TOTAL_LOCKED_MM_AT), 0, "the position is closed");
 +    assert!(i.w.value(lp) >= before, "the LP had {before} and has {}", i.w.value(lp));
-+}
-+
-+#[test]
-+fn volume_counters_stand_still_while_a_market_is_haircut() {
-+    let volume = |w: &World, ctx: Address| (read_u64(&w.e.svm, &ctx, AMM_TOTAL_VOLUME_QTY), read_u64(&w.e.svm, &ctx, AMM_TOTAL_VOLUME_NOTIONAL));
-+    let spread = || Spread { base: 20, reduce: 5, skew: 25, max_inv: 10 * USD };
-+    let mut w = World::new(500, 10);
-+
-+    // Control: without a haircut a fill of 2 is counted as 2 by the next quote.
-+    let lp = w.e.create_trader(50_000 * USD, 50_000 * USD);
-+    let ctx = w.amm(lp.pfl, spread());
-+    let bind = ix_set_portfolio_matcher(w.e.prog_id, lp.pfl, lp.kp.pubkey(), Some(ctx));
-+    w.send(&[bind], &[&lp.kp]).unwrap();
-+    let taker = w.e.create_trader(5_000 * USD, 5_000 * USD);
-+    let t = (taker.pfl, taker.kp.pubkey());
-+    let ix = w.trade(t, lp.pfl, ctx, 0, false, 2 * USD);
-+    w.send(&[ix], &[&taker.kp]).unwrap();
-+    let ix = w.trade(t, lp.pfl, ctx, 1, false, 2 * USD);
-+    w.send(&[ix], &[&taker.kp]).unwrap();
-+    assert_eq!(volume(&w, ctx), (2 * USD, 200 * USD));
-+
-+    // A bankrupt short of 90 out of 100 is closed against the longs, and the buffer keeps the market open: 10 of 100.
-+    let funder = Keypair::new();
-+    w.e.svm.airdrop(&funder.pubkey(), 1_000_000_000).unwrap();
-+    let tok = create_tok_acc(&mut w.e.svm, &w.e.mint, &funder.pubkey(), 2_000 * USD);
-+    let ix = ix_deposit_buffer(w.e.prog_id, w.e.dex, w.mkt, funder.pubkey(), tok, w.e.mint, w.e.dex_vault, TOKEN_PROGRAM_ID, 2_000 * USD);
-+    w.send(&[ix], &[&funder]).unwrap();
-+    let long = w.e.create_trader(50_000 * USD, 50_000 * USD);
-+    let thin = w.e.create_trader(1_050 * USD, 1_050 * USD);
-+    let wide = w.e.create_trader(50_000 * USD, 50_000 * USD);
-+    for (short, qty) in [(&thin, 90 * USD), (&wide, 10 * USD)] {
-+        let ix = ix_trade(w.e.prog_id, w.e.dex, w.mkt, long.pfl, long.kp.pubkey(), short.pfl, short.kp.pubkey(), 0, qty);
-+        w.send(&[ix], &[&long.kp, &short.kp]).unwrap();
-+    }
-+    while read_u64(&w.e.svm, &w.mkt, MKT_MARK_PRICE) < 120 * USD { w.crank(2, 120 * USD); }
-+    let keep = create_tok_acc(&mut w.e.svm, &w.e.mint, &w.e.payer.pubkey(), 0);
-+    let ix = ix_liquidate(w.e.prog_id, w.e.dex, w.mkt, thin.pfl, keep, w.e.mint, w.e.dex_vault, TOKEN_PROGRAM_ID);
-+    w.send(&[ix], &[]).unwrap();
-+    assert_eq!(w.e.svm.get_account(&w.mkt).unwrap().data[MKT_STATUS], 0);
-+    assert_eq!((read_u64(&w.e.svm, &w.mkt, MKT_OI_LONG), read_u64(&w.e.svm, &w.mkt, MKT_RAW_BASIS_LONG)), (10 * USD, 100 * USD));
-+
-+    // The matcher still opens and closes; what it adds to the counters is never more than what was traded.
-+    let lp = w.e.create_trader(50_000 * USD, 50_000 * USD);
-+    let ctx = w.amm(lp.pfl, spread());
-+    let bind = ix_set_portfolio_matcher(w.e.prog_id, lp.pfl, lp.kp.pubkey(), Some(ctx));
-+    w.send(&[bind], &[&lp.kp]).unwrap();
-+    let taker = w.e.create_trader(5_000 * USD, 5_000 * USD);
-+    let t = (taker.pfl, taker.kp.pubkey());
-+    for (mode, qty) in [(0, 2 * USD), (1, USD), (1, USD)] {
-+        let ix = w.trade(t, lp.pfl, ctx, mode, false, qty);
-+        w.send(&[ix], &[&taker.kp]).expect("the matcher keeps quoting");
-+    }
-+    assert_eq!(volume(&w, ctx), (0, 0), "counted while haircut");
 +}
