@@ -131,7 +131,7 @@ export class Answers {
   /** the same for an order that never got as far as `take`; false: no room to remember it, so nobody may be told that it is dead. A second copy of an order that waits here
    *  says nothing about the first one: that one goes on, and it may be signed. `strange`: by a key that is not the seat's; those get half of the room. One key gets a hundredth of it, and what makes way for the next order with its number (`take`) finds as much room again */
   bury(s: Signed, why: No, at: number, gave = false, strange = false, room = strange ? this.mostBuried / 2 : this.mostBuried) {
-    const k = whole(s), e = this.open.get(idOf(s.o)), key = s.key.toBase58(), n = this.by.get(key) ?? 0; if (this.buried.has(k) || (e && !e.dead && same(e.s, s))) return true;
+    const k = whole(s), e = this.open.get(idOf(s.o)), key = s.key.toBase58(), n = this.by.get(key) ?? 0, b = this.buried.get(k); if (b) { b.gave ||= gave; return true; } if (e && !e.dead && same(e.s, s)) return true;
     if (this.buried.size >= room || n >= this.eachBuried * (room > this.mostBuried ? 2 : 1)) return false; this.buried.set(k, { no: why, last: s.o.lastSlot, at, gave, key }); this.by.set(key, n + 1); return true;
   }
   /** this server signs it: no other order may have its number here while this can land. Any two pairs of three servers share one, so with honest servers two
