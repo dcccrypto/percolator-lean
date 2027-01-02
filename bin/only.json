@@ -25,5 +25,12 @@
  ],
  "ten19": [
   "Percolator/Core/Proofs/Resolve.lean"
+ ],
+ "ten20": [
+  "Percolator/Incentives/Proofs/OpenCheckpoint.lean",
+  "Percolator/Incentives/Proofs/Submit.lean"
+ ],
+ "ten23": [
+  "Percolator/Oracles/Proofs/AdapterCrank.lean"
  ]
 }
