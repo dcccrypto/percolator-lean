@@ -392,7 +392,7 @@ class Mender:
 
     def __init__(self, ask, pool, budget, tryms, fresh=(), names=(), defs=(), tpl=(), gone=None):
         """`ask` sends a text to Lean, `pool` are the edits the change teaches, `budget` is seconds for this theorem.
-        `gone`: names that the program does not have any more, with their new names."""
+        `gone`: names that the change replaced, each with its one new name."""
         self.gone = dict(gone or {})
         self.changed = None
         self.forced = True
@@ -1239,13 +1239,19 @@ class Mender:
             used = {part for word in tokenize(statement) if is_name(word) for part in word.split(".")}
             strict = "set_option autoImplicit false in\n" if used & set(self.gone) else ""
 
-            def holds(candidate):
-                """Does this statement elaborate, with `sorry` as its proof?"""
+            def ask_statement(candidate):
+                """Ask about a statement with `sorry` as its proof."""
                 reply = ask(strict + candidate + ":= sorry", 30000)
+                shift = len(strict.encode())
+                return dict(reply, errs=[dict(e, a=e["a"] - shift, b=e["b"] - shift) for e in reply["errs"]])
+
+            def holds(candidate):
+                """Does this statement elaborate?"""
+                reply = ask_statement(candidate)
                 return not reply.get("cut") and all("declaration uses" in e["m"] for e in reply["errs"])
 
             if not holds(statement):
-                self.changed = self.statement(statement, holds)
+                self.changed = self.statement(statement, ask_statement, holds)
                 if self.changed is None:
                     return None, None
                 statement = self.changed
@@ -1271,29 +1277,32 @@ class Mender:
             how = "statement"
         return how, ([statement] + tokens if how else tokens)
 
-    def statement(self, statement, holds):
-        """Make a statement elaborate again. `forced`: only names changed that the program does not have any more.
-        Anything else is a proposal for the user, never more."""
+    def statement(self, statement, ask, holds):
+        """Make a statement elaborate again. `forced`: only where Lean says that a name does not exist any more, and the
+        program has one new name for it. Anything else is a proposal for the user, never more."""
         head = DECLARATION.search(statement)
         head = head.end() if head else 0
-        tokens = tokenize(statement[head:])
-
-        def renamed(names):
-            """The statement with these names of the program in place of the ones that are gone."""
-            parts = [
-                ".".join([self.gone[x] if x in names else x for x in t.split(".")]) if is_name(t) else t for t in tokens
-            ]
-            return statement[:head] + "".join(parts)
-
-        here = [name for name in self.gone if any(name in t.split(".") for t in tokens if is_name(t))]
         self.forced = True
-        if here and holds(renamed(here)):
-            # no name more than is needed
-            for name in list(here):
-                fewer = [x for x in here if x != name]
-                if fewer and self.left() > 0 and holds(renamed(fewer)):
-                    here = fewer
-            return renamed(here)
+        renamed = statement
+        for _ in range(24):
+            errs = [e for e in ask(renamed)["errs"] if "declaration uses" not in e["m"]]
+            if not errs:
+                return renamed if renamed != statement else None
+            missing = re.search(r"(?:Invalid field|nknown identifier|nknown constant) `([^`]+)`", errs[0]["m"])
+            name = missing.group(1).split(".")[-1] if missing else None
+            tokens = tokenize(renamed)
+            at = None
+            place = 0
+            for i, token in enumerate(tokens):
+                place += len(token.encode())
+                if name in self.gone and place > max(errs[0]["a"], head) and name in token.split("."):
+                    at = i
+                    break
+            if at is None or self.left() < 0:
+                break
+            tokens[at] = ".".join([self.gone[name] if x == name else x for x in tokens[at].split(".")])
+            renamed = "".join(tokens)
+        tokens = tokenize(statement[head:])
         self.forced = False
         candidates = [self.apply_all(tokens, context) for context in (2, 1, 0)] + self.learned(tokens)
         keep = self.pool
@@ -1580,11 +1589,6 @@ def definition_names(text):
     return {m.group(2) for m in DECLARATION.finditer(text) if m.group(1) in ("def", "abbrev")}
 
 
-def name_parts(text):
-    """Every part of every dotted name in a text."""
-    return {part for word in words(text) if is_name(word) for part in word.split(".")}
-
-
 class Tree:
     """What the change teaches: edits of the program, repairs that you made already, and the repairs found on the way."""
 
@@ -1601,7 +1605,6 @@ class Tree:
         changed = [(how, file) for how, file in changed if file.endswith(".lean") and how != "D"]
         program = [(how, file) for how, file in changed if "/Proofs/" not in file]
         renames = collections.defaultdict(set)
-        known = set()
         for how, file in changed:
             old = run("git", "show", f"{since}:{file}").stdout if how == "M" else ""
             with open(file) as source:
@@ -1612,7 +1615,6 @@ class Tree:
             found = hunks(old, new, 40)
             few = len(program) == 1
             self.edits.update(h for h in found if h[1] and h[2] and (few or len(h[1]) <= 3 and len(h[2]) <= 3))
-            known |= name_parts(new)
             for _, was, now, _ in found:
                 if len(was) == len(now) == 1 and is_name(was[0]) and is_name(now[0]):
                     pairs = list(zip(was[0].split("."), now[0].split(".")))
@@ -1622,8 +1624,8 @@ class Tree:
             if how == "M":
                 self.tpl.update(templates(old, new))
             self.defs += sorted(definition_names(new) - definition_names(old))
-        # a name that the program does not have any more, with one new name only
-        self.gone = {x: next(iter(ys)) for x, ys in renames.items() if len(ys) == 1 and x not in known and len(x) > 1}
+        # a name that the change replaced by one new name only; whether it is gone at some place, Lean says
+        self.gone = {x: next(iter(ys)) for x, ys in renames.items() if len(ys) == 1 and len(x) > 1}
         self.empty = not program
 
     def learn(self, old, new):
