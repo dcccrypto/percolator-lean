@@ -1,0 +1,242 @@
+diff --git a/Percolator/Matchers/AUDIT.md b/Percolator/Matchers/AUDIT.md
+index 441da4ebd..0dbd4fce1 100644
+--- a/Percolator/Matchers/AUDIT.md
++++ b/Percolator/Matchers/AUDIT.md
+@@ -176,7 +176,7 @@ L1-L5: a successful op also keeps the context account's program owner (`ctx'.own
+ |---|---|---|---|---|
+ | A1 | Op 0 `InitOracleAmm` | `OracleAmmInitPinsPortfolioMarketsAndFrame` | `OracleAmmInitPinsPortfolioMarketsAndFrameNV` | Requires `ctx` signature, writable program-owned uninitialized 1,856 B `ctx` (`magic = 0`), `lpPfl.key ≠ Pubkey.zero`, executable external `percProg ≠ pid`, `1 ≤ nMkts ≤ 8`, `64 + nMkts * 80 ≤ ix.size`, EV+ spread/skew invariant (`1 ≤ baseSp`, `redSp ≤ baseSp ≤ BPS_DEN`, `crossB ≤ baseSp`, `maxSkew ≤ BPS_DEN`, `maxSkew + crossB ≤ baseSp + redSp`), and `1 ≤ maxUtil ≤ 20_000`. Writes `magic = MAGIC_MRET`, `status = 0`, pins `lpPfl`, `percolatorProg`, `allowedCount`, `baseSpreadBps`, `reduceSpreadBps`, `maxSkewBps`, bounded `cooldownSlots ≤ MAX_AMM_COOLDOWN`, `startSlot = c.slot`, `exitRequestSlot = 0`, and `exitUnlockSlot = 0`, and preserves every account outside `{ctx}`. |
+ | A1b | Op 0 adapter guard | `OracleAmmAdapterRejectsEwma` | ABI `#guard` in `Abi/OracleAmmMatcher.lean` | `verifyOracleAdapterPda`, the helper through which `InitOracleAmm` binds each `OracleAdapter`, succeeds only if the adapter has `ewmaAlphaBps = 0` and `FLAG_HYBRID_AH` is not set (an EWMA or hybrid after-hours mark can differ from the raw feed that open-vault exits require, #372, #375). Stated on the helper, not on the whole transaction. The `#guard` runs the real entrypoint on one market with `ewmaAlphaBps = 0` and no flags (passes), `ewmaAlphaBps = 2000` (`OErr.feedMismatch`) and `FLAG_HYBRID_AH` with `ewmaAlphaBps = 0` (`OErr.feedMismatch`). |
+-| A2 | Op 2 `OracleAmmQuote` (**permissionless**) | `OracleAmmQuoteAuthRiskReturnAndFrame` | `OracleAmmQuoteAuthRiskReturnAndFrameNV` (verifies BOTH increasing flat quote + concrete **reducing / non-flat paused** quote w/ `MatcherReturnOk` & `fillQ = leg.rawBasis = 50_000`) | Permissionless (0-signer). Requires writable program-owned initialized `ctx`, `80 ≤ ix.size`, single-leg count `ix[1] = 1`, valid mode `∈ {0, 1, 4}`, `0 < maxQty`, `0 < markP`, `1 ≤ allowedCount ≤ 8`, allowlisted market slot `mSlot < allowedCount`, pinned `lpPfl` (`lpPfl.key = ctx.lpPfl`, `owner = ctx.percolatorProg`, `size = PflOff.size`, `magic = MAGIC_PORTFOLIO`, `dex = ctx.dex`, `matcherCtx = ctx.key`), and pinned oracle feed (`feedAcc.key = slot.feedAccount`, `feedAcc.owner = slot.feedOwner`). Writes 16 B `MatcherReturnView` header `⟨MAGIC_MRET, 0, reqSeq⟩` and 16 B quote slot 0 with `0 < execP ≤ MAX_PRICE` and `fillQ ≤ min(maxQty, slot.maxFillQty)`. Enforces full **`OracleAmmQuoteContent`**: (1) Issue `#56 #2` live-leg freshness (`bankruptMark = 0`, `lastRefreshSlot = c.slot`, `(isRamping &&& 4) = 0 ∨ postOracle = 1` whenever non-flat), (2) `FeedFreshOk` AND deterministic byte-level feed decoding `decodeFeedQuote feedAcc.data slot.feedType = some (feedP, feedC)` across all 4 oracle formats (`FEED_CUSTOM`, `FEED_PYTH_V2`, `FEED_CHAINLINK`, `FEED_SWITCHBOARD`) binding `feedP` and `feedC` to the exact exponent-scaled bytes of `feedAcc.data` with `0 < feedP ≤ MAX_PRICE` and `feedC ≤ feedP * maxConfBps / BPS_DEN`, (3) exact `fillQ = if isReducing && rawFill > ammInv then ammInv else rawFill` where `rawFill = min(maxQty, maxFillQty)`, (4) `mode ≠ 1` band `markLo ≤ execP ≤ markHi`, (5) reducing fills enforce `mode ∈ {1, 4}`, `mode = 1 ∨ (isRamping &&& 2) = 0`, `0 < fillQ = min(rawFill, ammInv) ≤ ammInv`, and (6) increasing fills enforce `paused = 0`, open exit window (`exitRequestSlot ≠ 0 → c.slot < exitUnlockSlot`), `ammInv + fillQ ≤ maxInvQty`, split `maxUtilBps` cap, Issue `#59` 10% IM entry cap (`totalIm + max(linIm, minMm) ≤ equity / 10`), and LP-favorable execution side vs `max/min(markP, feedP) ± confPad`. Preserves immutable config and all 8 `allowedMarkets`, and leaves every account outside `{ctx}` untouched. |
++| A2 | Op 2 `OracleAmmQuote` (**permissionless**) | `OracleAmmQuoteAuthRiskReturnAndFrame` | `OracleAmmQuoteAuthRiskReturnAndFrameNV` (verifies BOTH increasing flat quote + concrete **reducing / non-flat paused** quote w/ `MatcherReturnOk` & `fillQ = leg.rawBasis = 50_000`) | Permissionless (0-signer). Requires writable program-owned initialized `ctx`, `80 ≤ ix.size`, single-leg count `ix[1] = 1`, valid mode `∈ {0, 1, 4}`, `0 < maxQty`, `0 < markP`, `1 ≤ allowedCount ≤ 8`, allowlisted market slot `mSlot < allowedCount`, pinned `lpPfl` (`lpPfl.key = ctx.lpPfl`, `owner = ctx.percolatorProg`, `size = PflOff.size`, `magic = MAGIC_PORTFOLIO`, `dex = ctx.dex`, `matcherCtx = ctx.key`), and pinned oracle feed (`feedAcc.key = slot.feedAccount`, `feedAcc.owner = slot.feedOwner`). Writes 16 B `MatcherReturnView` header `⟨MAGIC_MRET, 0, reqSeq⟩` and 16 B quote slot 0 with `0 < execP ≤ MAX_PRICE` and `fillQ ≤ min(maxQty, slot.maxFillQty)`. Enforces full **`OracleAmmQuoteContent`**: (1) Issue `#56 #2` live-leg freshness (`bankruptMark = 0`, `lastRefreshSlot = c.slot`, `(isRamping &&& 4) = 0 ∨ postOracle = 1` whenever non-flat), (2) `FeedFreshOk` AND deterministic byte-level feed decoding `decodeFeedQuote feedAcc.data slot.feedType = some (feedP, feedC)` across all 4 oracle formats (`FEED_CUSTOM`, `FEED_PYTH_V2`, `FEED_CHAINLINK`, `FEED_SWITCHBOARD`) binding `feedP` and `feedC` to the exact exponent-scaled bytes of `feedAcc.data` with `0 < feedP ≤ MAX_PRICE` and `feedC ≤ feedP * maxConfBps / BPS_DEN`, (3) exact `fillQ = if isReducing && rawFill > ammInv then ammInv else rawFill` where `rawFill = min(maxQty, maxFillQty)`, (4) `mode ≠ 1` band `markLo ≤ execP ≤ markHi`, (5) reducing fills enforce `mode ∈ {1, 4}`, `mode = 1 ∨ (isRamping &&& 3) = 0`, `0 < fillQ = min(rawFill, ammInv) ≤ ammInv`, and (6) increasing fills enforce `paused = 0`, open exit window (`exitRequestSlot ≠ 0 → c.slot < exitUnlockSlot`), `ammInv + fillQ ≤ maxInvQty`, split `maxUtilBps` cap, Issue `#59` 10% IM entry cap (`totalIm + max(linIm, minMm) ≤ equity / 10`), and LP-favorable execution side vs `max/min(markP, feedP) ± confPad`. Preserves immutable config and all 8 `allowedMarkets`, and leaves every account outside `{ctx}` untouched. |
+ | A3 | Ops 3 & 4 `RequestAmmExit` / `CancelAmmExit` | `OracleAmmExitControlAuthCooldownAndFrame` | `OracleAmmExitControlAuthCooldownAndFrameNV` | Requires writable program-owned initialized `ctx`, pinned `lpPfl` (`lpPfl.key = ctx.lpPfl`, `owner = ctx.percolatorProg`, `size = PflOff.size`, `magic = MAGIC_PORTFOLIO`), and `lpOwner` signature matching `lpPfl.owner`. Op 3 enforces `paused = 0`, `exitRequestSlot = 0`, non-wrapping `c.slot + cooldownSlots < 2^64`, sets `exitRequestSlot = c.slot`, `exitUnlockSlot = c.slot + cooldownSlots`, `lastRewardSlot = c.slot`, and `c0.cumActiveSlots ≤ c'.cumActiveSlots`. Op 4 enforces `exitRequestSlot ≠ 0`, zeroes `exitRequestSlot` and `exitUnlockSlot`, and sets `startSlot = c.slot` and `lastRewardSlot = c.slot`. Both preserve `magic`, `lpPfl`, `dex`, `percolatorProg`, `allowedCount`, `cooldownSlots`, `paused`, all 8 `allowedMarkets`, and every account outside `{ctx}`. `Percolator/Verify/OracleAmmExit.lean` states both ops as `ExitStepIff`: success exactly when `RequestEnabled` / `CancelEnabled` holds, then exactly the writes of `RequestEffect` / `CancelEffect`, and no change on failure. |
+ | A4 | Ops 0/2/3/4/other | `OracleAmmRejectsBadAuthOrInvalidOp` | `OracleAmmRejectsBadAuthOrInvalidOpNV` | Rejects (`oracleAmmOk = false`, `accts' = c.accts`) when Op 0 lacks `ctx` signature, Op 2 has leg count `ix[1] ≠ 1` (with `2 ≤ ix.size`) or mismatched `lpPfl.key ≠ ctx.lpPfl`, Op 3 lacks `lpOwner` signature / mismatches `lpPfl.owner` / has `exitRequestSlot ≠ 0`, Op 4 lacks `lpOwner` signature / mismatches `lpPfl.owner` / has `exitRequestSlot = 0`, or opcode `∉ {0, 2, 3, 4}`. |
+ 
+diff --git a/Percolator/Matchers/Impl/OracleAmmDsl.lean b/Percolator/Matchers/Impl/OracleAmmDsl.lean
+index d374e2bf3..edee9443f 100644
+--- a/Percolator/Matchers/Impl/OracleAmmDsl.lean
++++ b/Percolator/Matchers/Impl/OracleAmmDsl.lean
+@@ -213,16 +213,17 @@ structure QuoteOut where
+   let execPrice ←
+     if isReducing then do
+       -- Always-on inventory reduction (even during ramps or pause!): capped at `ammInv` so it never flips!
+-      -- Reject `mode == 4` (netted flip) while ADL is active (`(isRamping &&& 2) != 0`, where
+-      -- `rawBasis > effectiveQty` could flip a paused Liquidation Vault or ramping AMM into `mode = 0`!).
++      -- Reject `mode == 4` (netted flip) while ADL is active (bit 1, where `rawBasis > effectiveQty` could flip a
++      -- paused Liquidation Vault or ramping AMM into `mode = 0`!) and while the mark is stale or winding down (bit 0).
+       SolanaM.require (mode == 1 || mode == 4) PErr.invalidParams
+-      SolanaM.require (mode == 1 || (isRamping &&& 2) == 0) AErr.paused
++      SolanaM.require (mode == 1 || (isRamping &&& 3) == 0) AErr.paused
+       SolanaM.require (fillQty > 0) PErr.invalidParams
+       -- C-3: after ADL `rawBasis` overstates effective exposure (`rawSide > oiSide`), the matcher cannot see
+-      -- `oi*`, so neutralize the raw-inflated inventory rebate while ADL is active.
++      -- `oi*`, so neutralize the raw-inflated inventory rebate while ADL is active. Bit 0: a mark that no longer moves
++      -- earns no rebate either.
+       let effInvR := if ammInv < maxInv then ammInv else maxInv
+       let rawSkew ← mulDiv64 effInvR maxSkew maxInv
+-      let skewBps := if (isRamping &&& 2) != 0 then 0 else if rawSkew < maxSkew then rawSkew else maxSkew
++      let skewBps := if (isRamping &&& 3) != 0 then 0 else if rawSkew < maxSkew then rawSkew else maxSkew
+       let redSp   ← loadU64 d AmmOff.reduceSpreadBps
+       if isBuying then do
+         let refP ← checkedAdd64 (if markP > feedP then markP else feedP) confPad
+diff --git a/svm-runner/src/boring_tests.rs b/svm-runner/src/boring_tests.rs
+index d0339d5b9..9305648b0 100644
+--- a/svm-runner/src/boring_tests.rs
++++ b/svm-runner/src/boring_tests.rs
+@@ -22796,6 +22796,10 @@ mod unfunded_companion_tests;
+ #[path = "insurance_deposit_tests.rs"]
+ mod insurance_deposit_tests;
+ 
++#[cfg(test)]
++#[path = "matcher_tests.rs"]
++mod matcher_tests;
++
+ #[cfg(test)]
+ #[path = "insurance_exit_tests.rs"]
+ mod insurance_exit_tests;
+diff --git a/svm-runner/src/matcher_tests.rs b/svm-runner/src/matcher_tests.rs
+new file mode 100644
+index 000000000..af07b4aa4
+--- /dev/null
++++ b/svm-runner/src/matcher_tests.rs
+@@ -0,0 +1,181 @@
++//! OracleAmmMatcher quotes while a market winds down, on the certified ELFs.
++use super::*;
++
++const PYTH: Address = Address::from_str_const("rec5EKMGg6MxZYaMdyBfgwp4d5rB9T1VQH5pJv5LtFJ");
++const FEED_ID: [u8; 32] = [0x5a; 32];
++const USD: u64 = POS_SCALE;
++const PFL_TOTAL_LOCKED_MM_AT: usize = 16;
++const PFL_CAPITAL_AT: usize = 88;
++
++fn elf(name: &str) -> Vec<u8> {
++    std::fs::read(repo_root().join("build").join(name))
++        .unwrap_or_else(|e| panic!("build/{name} missing ({e}), run ./scripts/build-and-test.sh first"))
++}
++
++struct Spread { base: u64, reduce: u64, skew: u64, max_inv: u64 }
++
++/// One market at $100 whose price comes through the OracleAdapter from a Pyth account.
++struct World {
++    e: BoringEnv,
++    adp_prog: Address,
++    amm_prog: Address,
++    adp: Address,
++    orac: Address,
++    feed: Address,
++    mkt: Address,
++    id: u64,
++}
++
++impl World {
++    fn new(max_stale: u64, fee_bps: u64) -> World {
++        let mut e = BoringEnv::new(&elf("percolator.so"));
++        let (adp_prog, amm_prog) = (Keypair::new().pubkey(), Keypair::new().pubkey());
++        e.svm.add_program(adp_prog, &elf("oracle_adapter.so")).unwrap();
++        e.svm.add_program(amm_prog, &elf("oracle_amm_matcher.so")).unwrap();
++        let mut clk: Clock = e.svm.get_sysvar();
++        clk.unix_timestamp = clk.unix_timestamp.max(1_760_000_000);
++        e.svm.set_sysvar(&clk);
++        let adp_kp = create_prog_acc_kp(&mut e.svm, &adp_prog, ADP_SIZE);
++        let adp = adp_kp.pubkey();
++        let (orac, bump) = Address::find_program_address(&[b"orac", adp.as_ref()], &adp_prog);
++        let feed = create_prog_acc(&mut e.svm, &PYTH, 133);
++        let mkt = create_prog_acc(&mut e.svm, &e.prog_id, MKT_SIZE);
++        let ix = ix_create_market(e.prog_id, e.dex, mkt, e.mint, orac, e.admin.pubkey(), 100 * USD, 200, max_stale, 1000,
++            500, 50, fee_bps, 75, 1_000_000 * USD);
++        send_ok(&mut e.svm, ix, &e.payer, &[&e.payer, &e.admin]);
++        e.markets.push(mkt);
++        let id = read_u64(&e.svm, &mkt, MKT_MARKET_ID);
++        let mut w = World { e, adp_prog, amm_prog, adp, orac, feed, mkt, id };
++        w.publish(100 * USD);
++        let mut data = vec![0u8; 60];
++        data[1] = bump;
++        data[2] = 1;
++        data[4..12].copy_from_slice(&60u64.to_le_bytes());
++        data[12..20].copy_from_slice(&100u64.to_le_bytes());
++        data[28..60].copy_from_slice(&FEED_ID);
++        let ix = Instruction { program_id: adp_prog, accounts: vec![
++            AccountMeta::new(adp, true), AccountMeta::new_readonly(w.e.admin.pubkey(), false),
++            AccountMeta::new_readonly(w.e.prog_id, false), AccountMeta::new_readonly(mkt, false),
++            AccountMeta::new_readonly(feed, false),
++        ], data };
++        send_ok(&mut w.e.svm, ix, &w.e.payer, &[&w.e.payer, &adp_kp]);
++        w
++    }
++
++    /// The feed says `price` now.
++    fn publish(&mut self, price: u64) {
++        let clk: Clock = self.e.svm.get_sysvar();
++        let mut d = vec![0u8; 133];
++        d[0..8].copy_from_slice(&[34, 241, 35, 99, 157, 126, 244, 205]);
++        d[40] = 1;
++        d[41..73].copy_from_slice(&FEED_ID);
++        d[73..81].copy_from_slice(&(price as i64).to_le_bytes());
++        d[89..93].copy_from_slice(&(-6i32).to_le_bytes());
++        d[93..101].copy_from_slice(&clk.unix_timestamp.to_le_bytes());
++        d[125..133].copy_from_slice(&clk.slot.to_le_bytes());
++        let acc = Account { lamports: 10_000_000, data: d, owner: PYTH, executable: false, rent_epoch: 0 };
++        self.e.svm.set_account(self.feed, acc).unwrap();
++    }
++
++    /// `slots` later the feed says `price` and the market is cranked.
++    fn crank(&mut self, slots: u64, price: u64) {
++        self.e.advance_slot(slots);
++        self.publish(price);
++        let ix = Instruction { program_id: self.adp_prog, accounts: vec![
++            AccountMeta::new_readonly(self.adp, false), AccountMeta::new(self.mkt, false),
++            AccountMeta::new_readonly(self.feed, false), AccountMeta::new_readonly(self.orac, false),
++            AccountMeta::new_readonly(self.e.prog_id, false),
++        ], data: vec![1] };
++        self.send(&[ix], &[]).unwrap();
++    }
++
++    fn send(&mut self, ixs: &[Instruction], signers: &[&Keypair]) -> Result<u64, String> {
++        let mut all = vec![&self.e.payer];
++        all.extend_from_slice(signers);
++        send_ixs_try(&mut self.e.svm, ixs, &self.e.payer, &all)
++    }
++
++    /// A context of the matcher for `lp`; binding it to the portfolio is the caller's step.
++    fn amm(&mut self, lp: Address, s: Spread) -> Address {
++        let kp = create_prog_acc_kp(&mut self.e.svm, &self.amm_prog, ORACLE_AMM_SIZE);
++        let ix = ix_init_oracle_amm(self.amm_prog, kp.pubkey(), lp, self.e.prog_id, self.feed, self.mkt, self.adp, 0, 1,
++            self.id, s.base, s.reduce, s.skew, 5, 10_000, s.max_inv, s.max_inv, 10_000, 60, 100, Some(FEED_ID));
++        self.send(&[ix], &[&kp]).unwrap();
++        kp.pubkey()
++    }
++
++    fn trade(&self, t: (Address, Address), lp: Address, ctx: Address, mode: u8, long: bool, qty: u64) -> Instruction {
++        let buys = (mode != 1) == long;
++        ix_trade_with_matcher(self.e.prog_id, self.e.dex, self.mkt, t.0, t.1, lp, self.amm_prog, ctx, Some(self.feed), mode,
++            long, qty, if buys { 130 * USD } else { 70 * USD })
++    }
++
++    fn refresh(&self, pfl: Address) -> Instruction {
++        ix_refresh_leg(self.e.prog_id, self.e.dex, self.mkt, pfl, false)
++    }
++
++    fn value(&self, pfl: Address) -> u64 {
++        read_u64(&self.e.svm, &pfl, PFL_CAPITAL_AT) + read_u64(&self.e.svm, &pfl, PFL_TOTAL_LOCKED_MM_AT)
++    }
++}
++
++/// An LP that is long 10 (its whole limit) against `holder`, and a flat trader.
++struct Inventory { w: World, lp: Address, ctx: Address, holder: (Address, Keypair), flat: (Address, Keypair) }
++
++fn inventory() -> Inventory {
++    let mut w = World::new(100, 10);
++    let lp = w.e.create_trader(20_000 * USD, 20_000 * USD);
++    let ctx = w.amm(lp.pfl, Spread { base: 60, reduce: 5, skew: 65, max_inv: 10 * USD });
++    let bind = ix_set_portfolio_matcher(w.e.prog_id, lp.pfl, lp.kp.pubkey(), Some(ctx));
++    w.send(&[bind], &[&lp.kp]).unwrap();
++    let holder = w.e.create_trader(5_000 * USD, 5_000 * USD);
++    let flat = w.e.create_trader(2_000 * USD, 2_000 * USD);
++    let open = w.trade((holder.pfl, holder.kp.pubkey()), lp.pfl, ctx, 0, false, 10 * USD);
++    w.send(&[open], &[&holder.kp]).unwrap();
++    Inventory { w, lp: lp.pfl, ctx, holder: (holder.pfl, holder.kp), flat: (flat.pfl, flat.kp) }
++}
++
++impl Inventory {
++    fn wind_down(&mut self) {
++        self.w.e.advance_slot(105);
++        self.w.publish(100 * USD);
++        let ix = ix_start_wind_down(self.w.e.prog_id, self.w.mkt, self.w.e.payer.pubkey());
++        self.w.send(&[ix], &[]).unwrap();
++        assert_eq!(self.w.e.svm.get_account(&self.w.mkt).unwrap().data[MKT_STATUS], 1);
++    }
++}
++
++#[test]
++fn mode4_follows_the_same_rule_in_a_wind_down_as_under_adl() {
++    // Control: in an active market the same mode 4 trade goes through.
++    let mut i = inventory();
++    i.w.crank(1, 100 * USD);
++    let ixs = [i.w.refresh(i.lp), i.w.trade((i.flat.0, i.flat.1.pubkey()), i.lp, i.ctx, 4, true, 10 * USD)];
++    i.w.send(&ixs, &[&i.flat.1]).expect("mode 4 in an active market");
++
++    let mut i = inventory();
++    i.wind_down();
++    let (lp0, flat0) = (i.w.value(i.lp), i.w.value(i.flat.0));
++    let ixs = [
++        i.w.refresh(i.lp),
++        i.w.trade((i.flat.0, i.flat.1.pubkey()), i.lp, i.ctx, 4, true, 10 * USD),
++        ix_clear_dead_leg(i.w.e.prog_id, i.w.e.dex, i.w.mkt, i.flat.0),
++    ];
++    let err = i.w.send(&ixs, &[&i.flat.1]).expect_err("mode 4 in a wind-down");
++    assert!(err.contains("InstructionError(1, Custom(600))"), "{err}");
++    assert_eq!((i.w.value(i.lp), i.w.value(i.flat.0)), (lp0, flat0));
++}
++
++#[test]
++fn mode1_close_in_a_wind_down() {
++    let mut i = inventory();
++    i.wind_down();
++    let (lp, holder) = (i.lp, i.holder.0);
++    let fresh = [i.w.refresh(lp), i.w.refresh(holder)];
++    i.w.send(&fresh, &[]).unwrap();
++    let before = i.w.value(lp);
++    let close = i.w.trade((holder, i.holder.1.pubkey()), lp, i.ctx, 1, false, 10 * USD);
++    i.w.send(&[close], &[&i.holder.1]).expect("a holder can close in a wind-down");
++    assert_eq!(read_u64(&i.w.e.svm, &holder, PFL_TOTAL_LOCKED_MM_AT), 0, "the position is closed");
++    assert!(i.w.value(lp) >= before, "value {before} -> {}", i.w.value(lp));
++}
