@@ -17,6 +17,6 @@ else: sys.exit('no broken theorem seen')
 bad=0;a=b=c=0;oks=0
 for t in T:
     x,y=ask(t,False),ask(t,True);z=ask(t+' ',False,True);c+=z['ms'];bad+=z['ok']!=y['ok'];a+=x['ms'];b+=y['ms'];oks+=y['ok']
-    f=lambda z:(z['ok'],sorted((e['a'],e['m']) for e in z['errs']),z['hints'])
+    f=lambda z:(z['ok'],sorted((e['a'],e['m']) for e in z['errs']),z.get('hints'))
     if f(x)!=f(y): bad+=1;print('DIFFERS\n',t,'\n kept ',f(x),'\n fresh',f(y))
 print(len(T),'tries,',oks,'hold,',bad,'differ; ms kept',a,'fresh',b,'stopped at the first error',c);p.kill();sys.exit(bad>0)

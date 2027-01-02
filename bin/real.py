@@ -32,8 +32,8 @@ def decls(src):
     for m in ms:
         e=re.search(r'\n(?=\S)(?!\|)(?!where)(?!termination_by)',src[m.end():]);o[m.group(2)]=(m.group(1),src[m.start():m.end()+(e.start() if e else len(src))].rstrip())
     return o
-before={M[m]:decls(rd(M[m])) for m in todo};seen=set();given=set();rounds=0;T0=time.time();print(len(todo),'proof files depend on the change',flush=True)
-while rounds<14:
+before={M[m]:decls(rd(M[m])) for m in todo};seen=set();given=set();waiting=set();rounds=0;T0=time.time();print(len(todo),'proof files depend on the change',flush=True)
+while rounds<24:
     rounds+=1;t=time.time();r=sh('python3','-B','scripts/mend.py','--since',base,'--secs',SECS,'--left','/tmp/left.json',*todo);O=r.stdout
     open(OUT+'.txt','a').write(f'== round {rounds}, {time.time()-t:.0f} s, exit {r.returncode}\n{O}{r.stderr[-3000:]}\n')
     done=re.findall(r'^mended  (\S+?):(\d+) (\S+) \((\d+) tries, (\d+) s\)',O,re.M);left=re.findall(r'^left    (\S+?):(\d+) (\S+):? ?(.*)',O,re.M);red=re.findall(r'^red     (\S+)',O,re.M)
@@ -44,9 +44,10 @@ while rounds<14:
     new=0
     for f,l,n,e in left:
         n=n.rstrip(':');
-        if (f,n) in seen or n=='-': continue
+        if (f,n) in seen or n=='-' or (f,n) in given: continue
         kind='definition' if e.startswith('no theorem') else 'not tried' if e.startswith('not tried') else 'paid'
         if kind=='definition' and not ten and f in truth: continue
+        if kind=='not tried': waiting.add((f,n));continue
         seen.add((f,n));new+=1;note(what=kind,file=f,name=n,thm=kind!='definition',tries=0,s=0,how='',round=rounds,err=e[:300],proposal=(J.get((f,n)) or {}).get('proposal'),best=None)
     print(f'round {rounds}: {len(done)} mended, {len(left)} left, {len(red)} red, {time.time()-t:.0f} s',flush=True)
     if r.returncode==0: break
@@ -58,14 +59,20 @@ while rounds<14:
                 if g==f and x['old'] in t_: t_=t_.replace(x['old'],x['statement']+' := by\n  sorry')
         else:
             if f not in truth: continue
-            D=[n for g,l,n,e in left if g==f and e.startswith('no theorem')] if f not in given else []
-            his=decls(truth[f] or '')
-            fit=[n for n in D if n in his and decls(t_).get(n)]
-            if fit:
-                for n in fit: t_=t_.replace(decls(t_)[n][1],his[n][1]);note(what='definition, his text',file=f,name=n,thm=False)
-                given.add(f)
+            # his text for each theorem or definition that is left, with the helpers that are new before it; the whole file only if that is not enough
+            his=decls(truth[f] or '');own=[n.rstrip(':') for g,l,n,e in left if g==f and not e.startswith('not tried')];fit=[n for n in own if n in his and n in decls(t_)]
+            if fit and len(fit)==len(own) and not any((f,n) in given for n in fit):
+                order=list(his)
+                for n in fit:
+                    given.add((f,n));now=decls(t_);new=[x for x in order[:order.index(n)] if x not in now]
+                    k=t_.index(now[n][1]);t_=t_[:k]+his[n][1]+t_[k+len(now[n][1]):]
+                    a=k
+                    m=re.search(r'(?:/--(?:(?!-/).)*-/\s*)$',t_[:k],re.S)
+                    if m: a=m.start()
+                    t_=t_[:a]+''.join(his[x][1]+'\n\n' for x in new)+t_[a:];note(what='his text',file=f,name=n,helpers=len(new))
             else: t_=truth[f] or '';note(what='his file',file=f)
         if t_!=rd(f): wr(f,t_);touched+=1
     if not touched: print('nothing more to give');break
+for f,n in sorted(waiting-seen): note(what='not tried',file=f,name=n,thm=True,err='')
 b=sh('lake','build',*todo);t=time.time()
 note(what='end',rounds=rounds,exit=r.returncode,plain_build=b.returncode,s=round(time.time()-T0),files=len(todo));print('the end: command exit',r.returncode,'plain build',b.returncode,f'{time.time()-T0:.0f} s');print(b.stdout[-800:] if b.returncode else '')

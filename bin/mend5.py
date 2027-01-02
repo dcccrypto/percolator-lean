@@ -2,7 +2,7 @@
 import importlib.util,json,os,subprocess,sys,time
 H=os.path.dirname(os.path.abspath(__file__));sp=importlib.util.spec_from_file_location('mendtool',os.environ.get('TOOL') or H+'/../tool/mend.py');T=importlib.util.module_from_spec(sp);sp.loader.exec_module(T)
 tk=T.tokenize;templates=T.templates
-KINDS=[k for k in('known_edits neighbours_change_places names_change_places line_groups_change_places unknown_names named_argument missing_fields one_more_argument more_tuple_fields similar_names opened_definitions wider_patterns new_names case_line_names intro_names pattern_parts library_lookup projections one_word_more_or_less fewer_rewrite_rules automation').split() if hasattr(T.Mender,k)]
+KINDS=[k for k in('known_edits neighbours_change_places names_change_places line_groups_change_places unknown_names named_argument missing_fields one_more_argument more_tuple_fields similar_names opened_definitions wider_patterns new_names case_line_names intro_names pattern_parts more_tuple_fields projections swap_names_of_step swap_in_tuples swap_bound_names swap_where_bound_and_used swap_binder_names swap_operator_sides swap_in_iff reorder_by_automation rewrap_named_pair one_word_more_or_less fewer_rewrite_rules automation').split() if hasattr(T.Mender,k)]
 class Mender(T.Mender):
     """the same search; `way` remembers which kind of edit made which text"""
     def __init__(s,*a,**k): super().__init__(*a,**k);s.parent={};s.now=None
@@ -16,13 +16,14 @@ class Mender(T.Mender):
         s.way.append('' if how=='search' else str(how));return how,x
 def kind(k):
     f=getattr(T.Mender,k)
-    def g(s,step):
-        it=f(s,step)
+    def g(s,*a):
+        it=f(s,*a)
         while True:
             s.now=k
             try: x=next(it)
             except StopIteration: return
-            s.now=k;yield x
+            if not (s.now or '').startswith(('swap','reorder','rewrap')): s.now=k
+            yield x
     return g
 for k in KINDS: setattr(Mender,k,kind(k))
 def main():
@@ -46,7 +47,7 @@ def main():
                 if not a['ok']:
                     rec['err']=(a['errs'] or [{}])[0].get('m','cut')[:200];rec['errs']=[e['m'] for e in a['errs'][:3]]
                     for nm in('pool0','pool1'):
-                        m=Mender(ask,j[nm],budget,int(min(20000,max(4000,5*a['ms']))),j.get('fresh',[]),j.get('names',[]) if nm=='pool1' else [],j.get('defs',[]));how,ts=m.go(j['old'])
+                        m=Mender(ask,j[nm],budget,int(min(20000,max(4000,5*a['ms']))));how,ts=m.go(j['old'])
                         rec[nm]=dict(how=how,way=getattr(m,'way',None),tries=m.n,s=round(time.time()-m.t0,1),text=''.join(ts) if ts else None)
                         if how: break
                 p.stdin.write('stop\n');p.stdin.flush()

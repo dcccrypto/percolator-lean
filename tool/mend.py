@@ -47,26 +47,15 @@ WILD = "\x00"
 
 # where one side of an operator ends; for `∨` and `∧` an `=` is still part of the side
 OPERAND_STOPS = frozenset("⟨ ⟩ ( ) [ ] { } , ; := => ↔ → : || && ∨ ∧ <;> = by fun have exact show ·".split())
-# words that are not names, when two names may change places
-NOT_SWAPPED = frozenset("by at with fun from exact have refine trivial".split())
 # words that are not names, when a function may take one thing more
 NOT_ARGUMENTS = frozenset(
     "by at with fun from exact have refine rw simp only intro obtain show apply cases if then else let rintro rfl "
     "omega decide".split()
 )
-# words in front of which no new name is put
-NOT_BEFORE_NAME = frozenset("by at with fun from".split())
 # words in front of which no `_` is put
 NOT_BEFORE_HOLE = frozenset(("by", "at", "with", ":=", "=>"))
 # words that are never deleted alone
 NOT_DELETED = frozenset("by at with exact rw simp refine obtain have fun".split())
-
-# tactics that may finish a step alone
-LEAF = re.split(
-    r"\s*;;\s*",
-    """omega ;; assumption ;; simp_all ;; grind ;; rfl ;; decide ;; (intros; simp_all; done) ;;
-(constructor <;> assumption)""",
-)
 
 
 # proofs that may replace `Iff.rfl` when the facts stand in another order
@@ -86,7 +75,7 @@ ARGUMENT_WRAPPERS = re.split(
     r"\s*;;\s*",
     """{q}.1 ;; {q}.2 ;; {q}.2.1 ;; {q}.2.2 ;; (fun _ => {e}) ;; (fun _ _ => {e}) ;; ({q} _) ;; ({q} _ _) ;;
 {q}.symm ;; {q}.mp ;; {q}.mpr ;; (.inl {q}) ;; (.inr {q}) ;; ⟨_, {e}⟩ ;; ⟨{e}, _⟩ ;; (.of_eq {q}) ;;
-(by simpa using {e}) ;; (by simp_all) ;; (by omega) ;; (by assumption) ;; (by grind) ;; (by exact?) ;;
+(by simpa using {e}) ;; (by simp_all) ;; (by omega) ;; (by assumption) ;; (by grind) ;;
 (by first | exact {e} | (apply {q} <;> assumption))""",
 )
 
@@ -390,20 +379,16 @@ Pair = collections.namedtuple("Pair", "cold unrelated distance number left middl
 class Mender:
     """The search for one theorem: makes edits of its old proof and lets Lean judge each."""
 
-    def __init__(self, ask, pool, budget, tryms, fresh=(), names=(), defs=(), tpl=(), gone=None):
+    def __init__(self, ask, pool, budget, tryms, tpl=(), gone=None):
         """`ask` sends a text to Lean, `pool` are the edits the change teaches, `budget` is seconds for this theorem.
         `gone`: names that the change replaced, each with its one new name."""
         self.gone = dict(gone or {})
         self.changed = None
         self.forced = True
-        self.filled = {}
         self.tpl = [(list(left), list(right)) for left, right in tpl][:40]
-        self.names = list(names)
-        self.defs = list(defs)
         self.tag = None
         self.pairs = []
         self.best = None
-        self.fresh = list(fresh)
         self.ask = ask
         self.pool = pool
         self.t0 = time.time()
@@ -437,27 +422,7 @@ class Mender:
         """Seconds that are left for this theorem."""
         return self.budget - (time.time() - self.t0)
 
-    def fill(self, text, reply):
-        """`exact?` is a search, not a proof: put in what it found, and see if that holds."""
-        for hint in reply.get("hints", []):
-            hint = re.sub(r"^[\s\S]*?Try this:\s*(?:\[\w+\]\s*)?", "", hint).strip()
-            text = text.replace("exact?", re.sub(r"\s*\n\s*", " ", hint), 1)
-        # an alternative that was never reached
-        text = text.replace(" | exact?", "")
-        self.n += 1
-        return text if "exact?" not in text and self.ask(text, 30000)["ok"] else None
-
     def judge(self, tokens, better=None):
-        """Ask Lean about this proof and grade the answer; None if it was asked before."""
-        outcome = self.first_judge(tokens, better)
-        text = "".join(tokens)
-        if outcome and outcome[3]["ok"] and "exact?" in text:
-            self.filled[text] = self.fill(text, outcome[3])
-            if self.filled[text] is None:
-                return (10**6, 9, [dict(a=0, b=0, m="exact?")], dict(outcome[3], ok=False))
-        return outcome
-
-    def first_judge(self, tokens, better):
         """Ask Lean about this proof, or None if asked before; `better` says if an outcome is progress."""
         text = "".join(tokens)
         if text in self.seen:
@@ -527,25 +492,15 @@ class Mender:
             return
         yield from self.known_edits(step)
         yield from self.neighbours_change_places(step)
-        yield from self.names_change_places(step)
         yield from self.line_groups_change_places(step)
-        yield from self.unknown_names(step)
         yield from self.named_argument(step)
-        yield from self.missing_fields(step)
         yield from self.one_more_argument(step)
         yield from self.more_tuple_fields(step)
-        yield from self.similar_names(step)
-        yield from self.opened_definitions(step)
         yield from self.wider_patterns(step)
-        yield from self.new_names(step)
         yield from self.case_line_names(step)
-        yield from self.intro_names(step)
         yield from self.pattern_parts(step)
-        yield from self.library_lookup(step)
         yield from self.projections(step)
         yield from self.one_word_more_or_less(step)
-        yield from self.fewer_rewrite_rules(step)
-        yield from self.automation(step)
 
     # 1
     def known_edits(self, step):
@@ -823,29 +778,6 @@ class Mender:
                     yield step.replace(pos, last, tokenize(wrapper.format(e=source)))
                 break
 
-    # 1d
-    def names_change_places(self, step):
-        """two names change places where they are used in the same way: `f 8 a .. f 8 b`"""
-        line, first = step.words, step.first
-        used = [
-            pos
-            for pos in range(max(1, step.start - 40), min(len(line), step.last + 60))
-            if is_name(line[pos]) and line[pos] not in NOT_SWAPPED
-        ]
-        found = []
-        for x in used:
-            for y in used:
-                if (
-                    x < y <= x + 60
-                    and line[x] != line[y]
-                    and line[x - 1] == line[y - 1]
-                    and line[x + 1 : x + 2] == line[y + 1 : y + 2]
-                    and line[x - 1] not in ("⟨", ",")
-                ):
-                    found.append((abs(x - first) + abs(y - first), x, y))
-        for _, x, y in sorted(found)[:40]:
-            yield swap_tokens(step.tokens, step.positions, x, y)
-
     # 1c
     def line_groups_change_places(self, step):
         """groups of lines change places: here, and where the names of this step were bound"""
@@ -878,18 +810,6 @@ class Mender:
                         continue
                     yield tokenize("\n".join(lines[:start] + lower + upper + lines[end:]))
 
-    # 2
-    def unknown_names(self, step):
-        """an unknown name: the closest known one"""
-        found = re.search(r"[Uu]nknown (?:identifier|constant) `([^`]+)`", step.message)
-        if not found:
-            return
-        for _, old, new, _ in self.pool:
-            if len(old) == 1 and len(new) == 1 and old[0].split(".")[-1] == found.group(1).split(".")[-1]:
-                for pos in step.near:
-                    if step.words[pos].split(".")[-1] == old[0].split(".")[-1]:
-                        yield step.splice(pos, 1, new)
-
     # 2a
     def named_argument(self, step):
         """what the message names: the argument that does not fit"""
@@ -906,22 +826,6 @@ class Mender:
                 bracketed = "(" + source + ")" if len(wanted) > 1 else source
                 for wrapper in ARGUMENT_WRAPPERS:
                     yield step.replace(pos, last, tokenize(wrapper.format(e=source, q=bracketed)))
-
-    def missing_fields(self, step):
-        """what the message names: the fields that are missing"""
-        found = re.search(r"Fields missing: ((?:`[^`]+`(?:, )?)+)", step.message)
-        if not found:
-            return
-        added = ", ".join(
-            field + " := by first | assumption | rfl | omega | simp_all | exact?"
-            for field in re.findall(r"`([^`]+)`", found.group(1))
-        )
-        for pos in range(min(len(step.words) - 1, step.last + 60), step.first - 1, -1):
-            if step.words[pos] == "}":
-                at = step.positions[pos]
-                head, tail = "".join(step.tokens[:at]), "".join(step.tokens[at:])
-                yield tokenize(head.rstrip() + ", " + added + " " + tail)
-                break
 
     # 2a'
     def one_more_argument(self, step):
@@ -941,7 +845,7 @@ class Mender:
             if is_name(name) and name not in old and "." not in name
         ]
         from_proof = [name for name in line if re.match(r"^[a-z][\w']*$", name) and name not in NOT_ARGUMENTS]
-        candidates = list(dict.fromkeys(self.fresh + from_edits + from_proof))[:16]
+        candidates = list(dict.fromkeys(from_edits + from_proof))[:16]
         for pos in step.hits(wanted):
             is_function = "→" in found.group(2)
             last = pos + len(wanted) - 1
@@ -962,46 +866,9 @@ class Mender:
                 if close:
                     at = step.positions[close]
                     for many in (1, 2, 3):
-                        extra = tokenize(", (by first | assumption | rfl | omega | simp_all | exact?)" * many)
+                        extra = tokenize(", (by first | assumption | rfl | omega | simp_all)" * many)
                         yield step.tokens[:at] + extra + step.tokens[at:]
                     break
-
-    # 2aa
-    def similar_names(self, step):
-        """a name of this step that is gone or does not fit: names of the file like it, or the same name elsewhere"""
-        if not self.names:
-            return
-        for pos in sorted(
-            range(step.start, min(len(step.words), step.last + 10)), key=lambda pos: abs(pos - step.first)
-        ):
-            word = step.words[pos]
-            if (
-                len(word) > 3
-                and re.match(r"[^\W\d]", word)
-                and (
-                    "_" in word
-                    or "." in word
-                    or (unknown := re.search(r"nknown (?:identifier|constant) `([^`]+)`", step.message))
-                    and unknown.group(1) == word
-                )
-            ):
-                same_end = [n for n in self.names if n.split(".")[-1] == word.split(".")[-1] and n != word][:4]
-                alike = [n for n in difflib.get_close_matches(word, self.names, 8, 0.55) if n != word]
-                for name in dict.fromkeys(same_end + alike):
-                    yield step.splice(pos, 1, [name])
-            if "." in word and re.match(r"[^\W\d]", word) and not word.endswith("."):
-                yield step.splice(pos, 1, [word.split(".", 1)[1]])
-
-    # 2ab
-    def opened_definitions(self, step):
-        """definitions that the program has got: opened in this step"""
-        text, code_start = step.text, step.line_start + len(step.indent)
-        for definition in self.defs[:8]:
-            for pos in range(step.start, min(len(step.words), step.last + 4)):
-                if step.words[pos] == "[":
-                    yield step.splice(pos + 1, 0, [definition, ","])
-            if step.line_start:
-                yield tokenize(text[:code_start] + f"(try unfold {definition} at *); " + text[code_start:])
 
     # 2ac
     def wider_patterns(self, step):
@@ -1026,26 +893,6 @@ class Mender:
                         yield step.splice(pos, 1, pattern)
                     break
 
-    # 2b
-    def new_names(self, step):
-        """a name new in the statement or inserted by this change, handed on as argument or part"""
-        line = step.words
-        inserted = [
-            new[0] for _, old, new, _ in self.pool if not old and len(new) == 1 and re.match(r"[^\W\d]", new[0])
-        ]
-        for name in list(dict.fromkeys(self.fresh + inserted))[:5]:
-            for pos in range(step.start, min(len(line), step.last + 14)):
-                if (
-                    pos
-                    and re.match(r"[\w⟨(_?.@]", line[pos])
-                    and re.match(r"[\w⟩).'!]", line[pos - 1][-1])
-                    and line[pos] not in NOT_BEFORE_NAME
-                ):
-                    yield step.splice(pos, 0, [name])
-            for pos in range(step.start, min(len(line), step.last + 40)):
-                if line[pos] == "⟩":
-                    yield step.splice(pos, 0, [",", name])
-
     # 2c
     def case_line_names(self, step):
         """the line of a case: one more name somewhere in front of the arrow, or one less"""
@@ -1061,22 +908,6 @@ class Mender:
                     for spot in range(pos - 1, bar + 1, -1):
                         if re.match(r"^[\w']+$", line[spot]):
                             yield step.delete(spot)
-                break
-
-    def intro_names(self, step):
-        """One more `_` somewhere among the names of the `intro` that bound a name of this step."""
-        line, positions = step.words, step.positions
-        for pos in range(step.first, max(-1, step.first - 400), -1):
-            if line[pos] in ("intro", "rintro") and step.names_near() & set(line[pos + 1 : pos + 14]):
-                end = pos + 1
-                while (
-                    end < len(line)
-                    and re.match(r"^[\w'⟨⟩,-]+$", line[end])
-                    and "\n" not in "".join(step.tokens[positions[end - 1] : positions[end]])
-                ):
-                    end += 1
-                for z in range(end, pos, -1):
-                    yield step.splice(z, 0, ["_"])
                 break
 
     # 3
@@ -1127,7 +958,7 @@ class Mender:
             for q in order[:14]:
                 yield step.splice(marks[q] + 1, 0, [hole, ","])
             if not is_pattern and hole == "?_":
-                yield step.splice(close, 0, [",", "(", "by", "first", "|", "assumption", "|", "exact?", ")"])
+                yield step.splice(close, 0, [",", "(", "by", "first", "|", "assumption", ")"])
             for many in range(1, 7):
                 yield step.splice(close, 0, [",", hole] * many)
             for many in (2, 3, 4):
@@ -1135,20 +966,6 @@ class Mender:
         for q in order[:14]:
             if len(marks) > 2:
                 yield without_part(step.tokens, step.positions, marks, q)
-
-    # 3b
-    def library_lookup(self, step):
-        """the part that does not fit is looked up in the library"""
-        message, line, first = step.message, step.words, step.first
-        if not any(sign in message for sign in ("mismatch", "nknown", "nvalid", "failed to")):
-            return
-        end = step.last
-        if line[first] in OPEN:
-            end = closing_bracket(line, first) or step.last
-        yield step.replace(first, min(end, len(step.positions) - 1), tokenize("(by exact?)"))
-        if line[step.start] in ("exact", "refine", "apply", "rw", "simpa"):
-            code_start = step.line_start + len(step.indent)
-            yield tokenize(step.text[:code_start] + "exact?" + step.text[step.line_end :])
 
     # 4
     def projections(self, step):
@@ -1187,42 +1004,6 @@ class Mender:
         for pos in step.near[:12]:
             if re.match(r"^[\w.'!?]+$", line[pos]) and line[pos] not in NOT_DELETED:
                 yield step.delete(pos)
-
-    # 6
-    def fewer_rewrite_rules(self, step):
-        """a rewrite rule less"""
-        line = step.words
-        for pos in step.near:
-            if (
-                line[pos] == "["
-                and line[max(0, pos - 1)] in ("rw", "only", "simp", "simp_all", "grind", "dsimp", "erw")
-                or (line[pos] == "[" and pos >= 2 and line[pos - 2] == "simp")
-            ):
-                close = closing_bracket(line, pos)
-                if close:
-                    marks = [pos] + commas(line, pos, close) + [close]
-                    for q in range(len(marks) - 1):
-                        if len(marks) > 2:
-                            yield without_part(step.tokens, step.positions, marks, q)
-
-    # 7
-    def automation(self, step):
-        """the step is left to the automation, or something is added behind it"""
-        text, line_start, line_end = step.text, step.line_start, step.line_end
-        code_start = line_start + len(step.indent)
-        body = text[code_start:line_end]
-        margin = " " * len(step.indent)
-        if "unsolved goals" in step.message:
-            if commute(step.tokens) != step.tokens:
-                yield commute(step.tokens)
-            for tactic in LEAF:
-                yield tokenize(text[:line_end] + "\n" + margin + "all_goals " + tactic + text[line_end:])
-            for tactic in LEAF[:4]:
-                yield tokenize(text.rstrip() + "\n  all_goals " + tactic)
-        if body and not body.startswith(("have", "obtain", "intro", "rintro", "theorem", ":=")):
-            for tactic in LEAF:
-                yield tokenize(text[:code_start] + tactic + text[line_end:])
-            yield tokenize(text[:line_start] + text[line_end + 1 :])
 
     def go(self, old, val=None):
         """Mend one theorem: (how or None, new text); `val` is the byte where the proof begins."""
@@ -1270,7 +1051,7 @@ class Mender:
         how, tokens = self.find(old)
         if how and (how != "passes" or self.changed):
             text = "".join(tokens)
-            text = self.polish(self.filled.get(text) or text, old)
+            text = self.polish(text, old)
             how, tokens = (how, [text]) if text else (None, None)
         self.ask = ask
         if how == "passes" and self.changed:
@@ -1584,18 +1365,12 @@ def path(module):
     return module.replace(".", "/") + ".lean"
 
 
-def definition_names(text):
-    """The names of the `def` and `abbrev` in a Lean text."""
-    return {m.group(2) for m in DECLARATION.finditer(text) if m.group(1) in ("def", "abbrev")}
-
-
 class Tree:
     """What the change teaches: edits of the program, repairs that you made already, and the repairs found on the way."""
 
     def __init__(self, since):
         """Read from git what changed since `since`."""
         self.edits = collections.Counter()
-        self.defs = []
         self.tpl = collections.Counter()
         self.lock = threading.Lock()
         diff = run("git", "diff", "--name-status", "--no-renames", since, "--", "Percolator")
@@ -1623,7 +1398,6 @@ class Tree:
                         renames[different[0][0]].add(different[0][1])
             if how == "M":
                 self.tpl.update(templates(old, new))
-            self.defs += sorted(definition_names(new) - definition_names(old))
         # a name that the change replaced by one new name only; whether it is gone at some place, Lean says
         self.gone = {x: next(iter(ys)) for x, ys in renames.items() if len(ys) == 1 and len(x) > 1}
         self.empty = not program
@@ -1642,22 +1416,6 @@ class Tree:
             totals[(old, new)] += count
         ranked = sorted(edits, key=lambda x: (-totals[(x[0][1], x[0][2])], -x[1], x[0]))
         return [[list(x) for x in hunk] for hunk, _ in ranked[:400]]
-
-    def names(self, file, before, old):
-        """Theorems and definitions the proof could mean: earlier ones in its file, and imported ones."""
-        wanted = {w.split(".")[-1] for w in words(old) if len(w) > 3}
-        found = [m.group(2) for m in DECLARATION.finditer(before)]
-        seen = set()
-        todo = [open(file).read()]
-        while todo:
-            for module in re.findall(r"^(?:public )?import (Percolator[\w.]*)", todo.pop(), re.M):
-                if module in seen or not os.path.exists(path(module)):
-                    continue
-                seen.add(module)
-                text = open(path(module)).read()
-                todo.append(text)
-                found += [x.group(2) for x in DECLARATION.finditer(text) if x.group(2).split(".")[-1] in wanted]
-        return list(dict.fromkeys(found))[:500]
 
 
 class Lean:
@@ -1794,11 +1552,8 @@ def mend_file(tree, module, secs):
                 lean.ask("section end", 600000, take=True)
                 continue
             limit = int(min(20000, max(4000, 5 * job["ms"])))
-            names = tree.names(file, source[: len(content[: job["from"]].decode())], text)
             templates_ = [template for template, _ in tree.tpl.most_common(40)]
-            mender = Mender(
-                lean.ask, tree.pool(), secs, limit, names=names, defs=tree.defs[:8], tpl=templates_, gone=tree.gone
-            )
+            mender = Mender(lean.ask, tree.pool(), secs, limit, tpl=templates_, gone=tree.gone)
             started = time.time()
             how, pieces = mender.go(text, job["val"])
             if how and mender.forced:

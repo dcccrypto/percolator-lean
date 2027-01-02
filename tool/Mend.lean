@@ -17,7 +17,6 @@ structure Tried where
   parse : Bool
   ms : Nat
   errs : Array (Nat × Nat × String)
-  hints : Array String := #[]
   warns : Array (Nat × Nat × String) := #[]
   goal : Option String := none
 
@@ -115,23 +114,19 @@ partial def try_ (st0 : Command.State) (text : String) (ms : Nat) (lint := false
     -- `sorry` is no proof
     if m.severity == .error || (s.splitOn "declaration uses").length > 1 then
       errs := errs.push ((ictx.fileMap.ofPosition m.pos).byteIdx, (ictx.fileMap.ofPosition (m.endPos.getD m.pos)).byteIdx, (s.take 700).toString)
-  let mut hints : Array String := #[]
   let mut warns := #[]
   for m in said do
     if m.severity == .warning then
       warns := warns.push ((ictx.fileMap.ofPosition m.pos).byteIdx, (ictx.fileMap.ofPosition (m.endPos.getD m.pos)).byteIdx, ((← m.data.toString).take 400).toString)
-    if m.severity == .information then
-      let s ← m.data.toString
-      if (s.splitOn "Try this").length > 1 then hints := hints.push s
   errs := errs.qsort (fun a b => a.1 < b.1)
   let goal ← if goal then goalsAt st ictx.fileMap ((errs[0]?.map (·.1)).getD 0) else pure none
-  return { st := { st with messages := {}, infoState := { enabled := false } }, warns, goal, ok := errs.isEmpty && !cut && !(← early.get) && !thrown && !parse, cut, parse, ms := (← IO.monoMsNow) - t0, errs, hints }
+  return { st := { st with messages := {}, infoState := { enabled := false } }, warns, goal, ok := errs.isEmpty && !cut && !(← early.get) && !thrown && !parse, cut, parse, ms := (← IO.monoMsNow) - t0, errs }
 
 def spans (a : Array (Nat × Nat × String)) : Json :=
   Json.arr ((a.toList.take 6).map fun (a, b, m) => Json.mkObj [("a", a), ("b", b), ("m", m)]).toArray
 
 def report (kind : String) (r : Tried) (extra : List (String × Json) := []) : Json :=
-  Json.mkObj ([("kind", Json.str kind), ("ok", r.ok), ("cut", r.cut), ("parse", r.parse), ("ms", r.ms), ("hints", toJson r.hints),
+  Json.mkObj ([("kind", Json.str kind), ("ok", r.ok), ("cut", r.cut), ("parse", r.parse), ("ms", r.ms),
     ("errs", spans r.errs), ("warns", spans r.warns)] ++ (r.goal.map fun g => ("goal", Json.str g)).toList ++ extra)
 
 unsafe def main (args : List String) : IO UInt32 := do
