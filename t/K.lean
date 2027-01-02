@@ -93,4 +93,63 @@ theorem slow (a b c : Nat) (h : a = 1 ∧ b = 2 ∧ c = 3) (k : a < 5) : (b = 2 
   obtain ⟨x, y, z⟩ := h
   constructor
   · exact ⟨x, y⟩
-  · exact ⟨y, z⟩
+  · have late1 : ∀ p q r : Nat, p + 1 * q + r = r + p + q * 1 := by intro p q r; omega
+    have late2 : ∀ p q r : Nat, p + 2 * q + r = r + p + q * 2 := by intro p q r; omega
+    have late3 : ∀ p q r : Nat, p + 3 * q + r = r + p + q * 3 := by intro p q r; omega
+    have late4 : ∀ p q r : Nat, p + 4 * q + r = r + p + q * 4 := by intro p q r; omega
+    have late5 : ∀ p q r : Nat, p + 5 * q + r = r + p + q * 5 := by intro p q r; omega
+    have late6 : ∀ p q r : Nat, p + 6 * q + r = r + p + q * 6 := by intro p q r; omega
+    have late7 : ∀ p q r : Nat, p + 7 * q + r = r + p + q * 7 := by intro p q r; omega
+    have late8 : ∀ p q r : Nat, p + 8 * q + r = r + p + q * 8 := by intro p q r; omega
+    have late9 : ∀ p q r : Nat, p + 9 * q + r = r + p + q * 9 := by intro p q r; omega
+    have late10 : ∀ p q r : Nat, p + 10 * q + r = r + p + q * 10 := by intro p q r; omega
+    have late11 : ∀ p q r : Nat, p + 11 * q + r = r + p + q * 11 := by intro p q r; omega
+    have late12 : ∀ p q r : Nat, p + 12 * q + r = r + p + q * 12 := by intro p q r; omega
+    have late13 : ∀ p q r : Nat, p + 13 * q + r = r + p + q * 13 := by intro p q r; omega
+    have late14 : ∀ p q r : Nat, p + 14 * q + r = r + p + q * 14 := by intro p q r; omega
+    have late15 : ∀ p q r : Nat, p + 15 * q + r = r + p + q * 15 := by intro p q r; omega
+    have late16 : ∀ p q r : Nat, p + 16 * q + r = r + p + q * 16 := by intro p q r; omega
+    have late17 : ∀ p q r : Nat, p + 17 * q + r = r + p + q * 17 := by intro p q r; omega
+    have late18 : ∀ p q r : Nat, p + 18 * q + r = r + p + q * 18 := by intro p q r; omega
+    have late19 : ∀ p q r : Nat, p + 19 * q + r = r + p + q * 19 := by intro p q r; omega
+    have late20 : ∀ p q r : Nat, p + 20 * q + r = r + p + q * 20 := by intro p q r; omega
+    have late21 : ∀ p q r : Nat, p + 21 * q + r = r + p + q * 21 := by intro p q r; omega
+    have late22 : ∀ p q r : Nat, p + 22 * q + r = r + p + q * 22 := by intro p q r; omega
+    have late23 : ∀ p q r : Nat, p + 23 * q + r = r + p + q * 23 := by intro p q r; omega
+    have late24 : ∀ p q r : Nat, p + 24 * q + r = r + p + q * 24 := by intro p q r; omega
+    have late25 : ∀ p q r : Nat, p + 25 * q + r = r + p + q * 25 := by intro p q r; omega
+    have late26 : ∀ p q r : Nat, p + 26 * q + r = r + p + q * 26 := by intro p q r; omega
+    have late27 : ∀ p q r : Nat, p + 27 * q + r = r + p + q * 27 := by intro p q r; omega
+    have late28 : ∀ p q r : Nat, p + 28 * q + r = r + p + q * 28 := by intro p q r; omega
+    have late29 : ∀ p q r : Nat, p + 29 * q + r = r + p + q * 29 := by intro p q r; omega
+    have late30 : ∀ p q r : Nat, p + 30 * q + r = r + p + q * 30 := by intro p q r; omega
+    have late31 : ∀ p q r : Nat, p + 31 * q + r = r + p + q * 31 := by intro p q r; omega
+    have late32 : ∀ p q r : Nat, p + 32 * q + r = r + p + q * 32 := by intro p q r; omega
+    have late33 : ∀ p q r : Nat, p + 33 * q + r = r + p + q * 33 := by intro p q r; omega
+    have late34 : ∀ p q r : Nat, p + 34 * q + r = r + p + q * 34 := by intro p q r; omega
+    have late35 : ∀ p q r : Nat, p + 35 * q + r = r + p + q * 35 := by intro p q r; omega
+    have late36 : ∀ p q r : Nat, p + 36 * q + r = r + p + q * 36 := by intro p q r; omega
+    have late37 : ∀ p q r : Nat, p + 37 * q + r = r + p + q * 37 := by intro p q r; omega
+    have late38 : ∀ p q r : Nat, p + 38 * q + r = r + p + q * 38 := by intro p q r; omega
+    have late39 : ∀ p q r : Nat, p + 39 * q + r = r + p + q * 39 := by intro p q r; omega
+    have late40 : ∀ p q r : Nat, p + 40 * q + r = r + p + q * 40 := by intro p q r; omega
+    have late41 : ∀ p q r : Nat, p + 41 * q + r = r + p + q * 41 := by intro p q r; omega
+    have late42 : ∀ p q r : Nat, p + 42 * q + r = r + p + q * 42 := by intro p q r; omega
+    have late43 : ∀ p q r : Nat, p + 43 * q + r = r + p + q * 43 := by intro p q r; omega
+    have late44 : ∀ p q r : Nat, p + 44 * q + r = r + p + q * 44 := by intro p q r; omega
+    have late45 : ∀ p q r : Nat, p + 45 * q + r = r + p + q * 45 := by intro p q r; omega
+    have late46 : ∀ p q r : Nat, p + 46 * q + r = r + p + q * 46 := by intro p q r; omega
+    have late47 : ∀ p q r : Nat, p + 47 * q + r = r + p + q * 47 := by intro p q r; omega
+    have late48 : ∀ p q r : Nat, p + 48 * q + r = r + p + q * 48 := by intro p q r; omega
+    have late49 : ∀ p q r : Nat, p + 49 * q + r = r + p + q * 49 := by intro p q r; omega
+    have late50 : ∀ p q r : Nat, p + 50 * q + r = r + p + q * 50 := by intro p q r; omega
+    have late51 : ∀ p q r : Nat, p + 51 * q + r = r + p + q * 51 := by intro p q r; omega
+    have late52 : ∀ p q r : Nat, p + 52 * q + r = r + p + q * 52 := by intro p q r; omega
+    have late53 : ∀ p q r : Nat, p + 53 * q + r = r + p + q * 53 := by intro p q r; omega
+    have late54 : ∀ p q r : Nat, p + 54 * q + r = r + p + q * 54 := by intro p q r; omega
+    have late55 : ∀ p q r : Nat, p + 55 * q + r = r + p + q * 55 := by intro p q r; omega
+    have late56 : ∀ p q r : Nat, p + 56 * q + r = r + p + q * 56 := by intro p q r; omega
+    have late57 : ∀ p q r : Nat, p + 57 * q + r = r + p + q * 57 := by intro p q r; omega
+    have late58 : ∀ p q r : Nat, p + 58 * q + r = r + p + q * 58 := by intro p q r; omega
+    have late59 : ∀ p q r : Nat, p + 59 * q + r = r + p + q * 59 := by intro p q r; omega
+    exact ⟨y, z⟩

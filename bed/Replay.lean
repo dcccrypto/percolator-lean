@@ -49,16 +49,28 @@ def closest (ks : Array Kept) (text : String) : Option Kept :=
     | some (m, _) => if m ≥ n then b else some (n, k)
     | none => some (n, k)) none).map (·.2)
 
+/-- Has a finished step already reported an error? Then the verdict on this text is known. -/
+partial def failed (t : SnapshotTree) : BaseIO Bool := do
+  if t.element.diagnostics.msgLog.hasErrors then return true
+  for c in t.children do
+    if ← IO.hasFinished c.task then
+      if ← failed c.task.get then return true
+  return false
+
 def run (st : Command.State) (text : String) (stx : Syntax) (ms : Nat) (keep : Option (IO.Ref (Array Kept)) := none) :
     IO (Command.State × Bool × Nat) := do
   let tk ← IO.CancelToken.new
   let done ← IO.mkRef false
+  let prom : IO.Promise DynamicSnapshot ← IO.Promise.new
+  let early ← IO.mkRef false
   let timer ← IO.asTask (prio := .dedicated) do
     let t0 ← IO.monoMsNow
     while !(← done.get) do
       if (← IO.monoMsNow) - t0 > ms then tk.set; break
-      IO.sleep 20
-  let prom : IO.Promise DynamicSnapshot ← IO.Promise.new
+      if keep.isSome then
+        if ← IO.hasFinished prom.result! then
+          if ← failed (toSnapshotTree prom.result!.get) then early.set true; tk.set; break
+      IO.sleep 10
   let old ← match keep with
     | some r => pure (closest (← r.get) text)
     | none => pure none
@@ -69,7 +81,8 @@ def run (st : Command.State) (text : String) (stx : Syntax) (ms : Nat) (keep : O
   let t0 ← IO.monoMsNow
   let r ← ((elabCommandTopLevel stx) ctx ref).toBaseIO
   let t1 ← IO.monoMsNow
-  let cut ← tk.isSet
+  let early ← early.get
+  let cut := (← tk.isSet) && !early
   done.set true
   let _ ← IO.wait timer
   let mut st' ← ref.get
@@ -81,7 +94,7 @@ def run (st : Command.State) (text : String) (stx : Syntax) (ms : Nat) (keep : O
     st' := { st' with messages := log ++ st'.messages }
     r.modify fun a => (if a.size ≥ 10 then a.eraseIdx! 0 else a).push { text, stx, snap }
   let thrown := match r with | .ok _ => false | .error _ => true
-  return (st', thrown || cut, t1 - t0)
+  return (st', (thrown && !early) || cut, t1 - t0)
 
 def firstError (st : Command.State) : IO String := do
   for m in st.messages.toList do

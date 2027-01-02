@@ -39,6 +39,14 @@ def closest (ks : Array Kept) (text : String) : Option Kept :=
     | some (m, _) => if m ≥ n then b else some (n, k)
     | none => some (n, k)) none).map (·.2)
 
+/-- Has a finished step already reported an error? Then the verdict on this text is known. -/
+partial def failed (t : SnapshotTree) : BaseIO Bool := do
+  if t.element.diagnostics.msgLog.hasErrors then return true
+  for c in t.children do
+    if ← IO.hasFinished c.task then
+      if ← failed c.task.get then return true
+  return false
+
 /-- Every command of `text`, one after the other. With `keep` the first one starts from the closest earlier try. -/
 partial def try_ (st0 : Command.State) (text : String) (ms : Nat) (lint := false) (keep : Option (IO.Ref (Array Kept)) := none) :
     IO Tried := do
@@ -46,10 +54,15 @@ partial def try_ (st0 : Command.State) (text : String) (ms : Nat) (lint := false
   let tk ← IO.CancelToken.new
   let done ← IO.mkRef false
   let t0 ← IO.monoMsNow
+  let prom1 : IO.Promise DynamicSnapshot ← IO.Promise.new
+  let early ← IO.mkRef false
   let timer ← IO.asTask (prio := .dedicated) do
     while !(← done.get) do
       if (← IO.monoMsNow) - t0 > ms then tk.set; break
-      IO.sleep 20
+      if keep.isSome then
+        if ← IO.hasFinished prom1.result! then
+          if ← failed (toSnapshotTree prom1.result!.get) then early.set true; tk.set; break
+      IO.sleep 10
   let mut st := { st0 with messages := {}, infoState := { enabled := lint } }
   let mut ps : Parser.ModuleParserState := {}
   let mut parse := false; let mut thrown := false; let mut first := true; let mut more : Array Message := #[]
@@ -61,7 +74,7 @@ partial def try_ (st0 : Command.State) (text : String) (ms : Nat) (lint := false
     if msgs.hasErrors then parse := true; errs := errs.push (ps'.pos.byteIdx, ps'.pos.byteIdx, "parse"); break
     ps := ps'
     if Parser.isTerminalCommand stx then break
-    let prom : IO.Promise DynamicSnapshot ← IO.Promise.new
+    let prom : IO.Promise DynamicSnapshot ← if first then pure prom1 else IO.Promise.new
     let kept := if first then keep else none
     let old ← match kept with
       | some r => pure (closest (← r.get) text)
@@ -82,7 +95,7 @@ partial def try_ (st0 : Command.State) (text : String) (ms : Nat) (lint := false
       for x in (toSnapshotTree snap.get).getAll do more := more ++ x.diagnostics.msgLog.toArray
       r.modify fun a => (if a.size ≥ 10 then a.eraseIdx! 0 else a).push { text, stx, snap }
     if thrown || (← tk.isSet) then break
-  let cut ← tk.isSet
+  let cut := (← tk.isSet) && !(← early.get)
   done.set true
   let _ ← IO.wait timer
   let said := more.toList ++ st.messages.toList
@@ -100,7 +113,7 @@ partial def try_ (st0 : Command.State) (text : String) (ms : Nat) (lint := false
       let s ← m.data.toString
       if (s.splitOn "Try this").length > 1 then hints := hints.push s
   errs := errs.qsort (fun a b => a.1 < b.1)
-  return { st := { st with messages := {}, infoState := { enabled := false } }, warns, ok := errs.isEmpty && !cut && !thrown && !parse, cut, parse, ms := (← IO.monoMsNow) - t0, errs, hints }
+  return { st := { st with messages := {}, infoState := { enabled := false } }, warns, ok := errs.isEmpty && !cut && !(← early.get) && !thrown && !parse, cut, parse, ms := (← IO.monoMsNow) - t0, errs, hints }
 
 def spans (a : Array (Nat × Nat × String)) : Json :=
   Json.arr ((a.toList.take 6).map fun (a, b, m) => Json.mkObj [("a", a), ("b", b), ("m", m)]).toArray

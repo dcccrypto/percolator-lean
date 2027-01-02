@@ -1,7 +1,7 @@
 """The same tries with and without taking up earlier ones: same verdict, same first error? And how much faster?"""
 import json,subprocess,os,sys,random
 src=open('t/K.lean').read();i=src.index('theorem');good=src[i:].rstrip()
-alt=[('⟨x, y⟩','⟨y, x⟩'),('⟨y, z⟩','⟨z, y⟩'),('obtain ⟨x, y, z⟩','obtain ⟨y, x, z⟩'),('constructor','refine ⟨?_, ?_⟩'),('exact ⟨y, z⟩','(first | exact ⟨z, y⟩ | omega)'),('have big','have _big'),('⟨x, y⟩','⟨y, by exact?⟩'),('⟨x, y⟩','⟨y, by sorry⟩'),('k : a < 5','k : a < 6'),('· exact ⟨x','· skip\n    exact ⟨x')]
+alt=[('⟨x, y⟩','⟨y, x⟩'),('⟨y, z⟩','⟨z, y⟩'),('obtain ⟨x, y, z⟩','obtain ⟨y, x, z⟩'),('constructor','refine ⟨?_, ?_⟩'),('exact ⟨y, z⟩','(first | exact ⟨z, y⟩ | omega)'),('have big','have _big'),('⟨x, y⟩','⟨y, by exact?⟩'),('⟨x, y⟩','⟨y, by sorry⟩'),('k : a < 5','k : a < 6'),('· have late1 ','· have late0 '),('· exact ⟨x','· skip\n    exact ⟨x')]
 r=random.Random(1);T=[good]
 for _ in range(60):
     t=good
@@ -17,6 +17,6 @@ else: sys.exit('no broken theorem seen')
 bad=0;a=b=0;oks=0
 for t in T:
     x,y=ask(t,False),ask(t,True);a+=x['ms'];b+=y['ms'];oks+=y['ok']
-    f=lambda z:(z['ok'],sorted((e['a'],e['m']) for e in z['errs']),z['hints'])
+    f=lambda z:(z['ok'],sorted((e['a'],e['m']) for e in z['errs'])[:1],z['hints'] if z['ok'] else 0)
     if f(x)!=f(y): bad+=1;print('DIFFERS\n',t,'\n kept ',f(x),'\n fresh',f(y))
 print(len(T),'tries,',oks,'hold,',bad,'differ; ms kept',a,'fresh',b);p.kill();sys.exit(bad>0)
