@@ -6,7 +6,6 @@ const FEED_ID: [u8; 32] = [0x5a; 32];
 const USD: u64 = POS_SCALE;
 const PFL_TOTAL_LOCKED_MM_AT: usize = 16;
 const PFL_CAPITAL_AT: usize = 88;
-const PFL_TOTAL_IM_AT: usize = 104;
 
 fn elf(name: &str) -> Vec<u8> {
     std::fs::read(repo_root().join("build").join(name))
