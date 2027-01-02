@@ -167,7 +167,7 @@ fn mode4_follows_the_same_rule_in_a_wind_down_as_under_adl() {
 }
 
 #[test]
-fn a_close_in_a_wind_down_goes_through_at_no_cost_to_the_lp() {
+fn mode1_close_in_a_wind_down() {
     let mut i = inventory();
     i.wind_down();
     let (lp, holder) = (i.lp, i.holder.0);
@@ -177,5 +177,5 @@ fn a_close_in_a_wind_down_goes_through_at_no_cost_to_the_lp() {
     let close = i.w.trade((holder, i.holder.1.pubkey()), lp, i.ctx, 1, false, 10 * USD);
     i.w.send(&[close], &[&i.holder.1]).expect("a holder can close in a wind-down");
     assert_eq!(read_u64(&i.w.e.svm, &holder, PFL_TOTAL_LOCKED_MM_AT), 0, "the position is closed");
-    assert!(i.w.value(lp) >= before, "the LP had {before} and has {}", i.w.value(lp));
+    assert!(i.w.value(lp) >= before, "value {before} -> {}", i.w.value(lp));
 }
