@@ -1,5 +1,5 @@
 import Lean
-open Lean Elab Command
+open Lean Elab Command Language
 
 /-! Replay FILE JOBS OUT SECONDS. Every theorem gets a stub for its proof; a theorem in JOBS is first tried with each candidate. -/
 namespace Bed
@@ -30,7 +30,27 @@ def parse (st : Command.State) (text : String) : Syntax × Bool :=
   let rest := String.Pos.Raw.extract text ps.pos text.rawEndPos
   (stx, msgs.hasErrors || ps.recovering || !(rest.all Char.isWhitespace))
 
-def run (st : Command.State) (text : String) (stx : Syntax) (ms : Nat) : IO (Command.State × Bool × Nat) := do
+/-- An earlier try: Lean takes up a proof again at the first step that differs, as it does in the editor. -/
+structure Kept where
+  text : String
+  stx : Syntax
+  snap : SnapshotTask DynamicSnapshot
+
+def common (a b : String) : Nat := Id.run do
+  let (a, b) := (a.toUTF8, b.toUTF8)
+  let mut i := 0
+  while i < a.size && i < b.size && a[i]! == b[i]! do i := i + 1
+  return i
+
+def closest (ks : Array Kept) (text : String) : Option Kept :=
+  (ks.foldl (fun (b : Option (Nat × Kept)) k =>
+    let n := common k.text text
+    match b with
+    | some (m, _) => if m ≥ n then b else some (n, k)
+    | none => some (n, k)) none).map (·.2)
+
+def run (st : Command.State) (text : String) (stx : Syntax) (ms : Nat) (keep : Option (IO.Ref (Array Kept)) := none) :
+    IO (Command.State × Bool × Nat) := do
   let tk ← IO.CancelToken.new
   let done ← IO.mkRef false
   let timer ← IO.asTask (prio := .dedicated) do
@@ -38,7 +58,13 @@ def run (st : Command.State) (text : String) (stx : Syntax) (ms : Nat) : IO (Com
     while !(← done.get) do
       if (← IO.monoMsNow) - t0 > ms then tk.set; break
       IO.sleep 20
-  let ctx : Command.Context := { fileName := "<cand>", fileMap := text.toFileMap, snap? := none, cancelTk? := some tk }
+  let prom : IO.Promise DynamicSnapshot ← IO.Promise.new
+  let old ← match keep with
+    | some r => pure (closest (← r.get) text)
+    | none => pure none
+  let bundle : SnapshotBundle DynamicSnapshot := { old? := old.map (fun k => ⟨k.stx, k.snap⟩), «new» := prom }
+  let snap? := if keep.isSome then some bundle else none
+  let ctx : Command.Context := { fileName := "<cand>", fileMap := text.toFileMap, snap?, cancelTk? := some tk }
   let ref ← IO.mkRef { st with messages := {}, infoState := { enabled := false } }
   let t0 ← IO.monoMsNow
   let r ← ((elabCommandTopLevel stx) ctx ref).toBaseIO
@@ -46,7 +72,14 @@ def run (st : Command.State) (text : String) (stx : Syntax) (ms : Nat) : IO (Com
   let cut ← tk.isSet
   done.set true
   let _ ← IO.wait timer
-  let st' ← ref.get
+  let mut st' ← ref.get
+  prom.resolve <| .ofTyped { diagnostics := .empty : SnapshotLeaf }
+  if let some r := keep then
+    let snap : SnapshotTask DynamicSnapshot := { stx? := some stx, task := prom.result!, cancelTk? := none }
+    let mut log : MessageLog := {}
+    for x in (toSnapshotTree snap.get).getAll do log := log ++ x.diagnostics.msgLog
+    st' := { st' with messages := log ++ st'.messages }
+    r.modify fun a => (if a.size ≥ 10 then a.eraseIdx! 0 else a).push { text, stx, snap }
   let thrown := match r with | .ok _ => false | .error _ => true
   return (st', thrown || cut, t1 - t0)
 
@@ -206,6 +239,7 @@ unsafe def main (args : List String) : IO UInt32 := do
         if job.cands.any (fun (c : Cand) => c.id == "ask") then
           let out ← IO.getStdout; let inp ← IO.getStdin
           out.putStrLn (Json.mkObj [("ask", idLine)]).compress; out.flush
+          let keep ← IO.mkRef (#[] : Array Kept)
           repeat
             let l ← inp.getLine
             let .ok j := Json.parse l | break
@@ -223,7 +257,9 @@ unsafe def main (args : List String) : IO UInt32 := do
               out.putStrLn (Json.mkObj [("ok", false), ("ms", 0), ("parse", true),
                 ("errs", Json.arr #[Json.mkObj [("a", pend.pos.byteIdx - base), ("b", pend.pos.byteIdx - base), ("m", "parse")]])]).compress
               out.flush; continue
-            let (st', cut, t) ← run st text cs lim
+            let mut (st', cut, t) ← run st text cs lim (some keep)
+            -- what holds is run once more from the beginning
+            if !cut && !st'.messages.hasErrors then (st', cut, t) ← run st text cs (max lim 60000)
             let errs ← errorsOf st' text base
             let mut ok := !cut && !st'.messages.hasErrors
             if ok then
