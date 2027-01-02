@@ -251,12 +251,12 @@ private theorem quoteStores_postQ {d : Ptr} {execPrice fillQty reqSeq : UInt64}
     exact hEq.trans (readU32_writeU32_same t3 (d + AmmOff.status) 0)
 
 private theorem quoteTail_postQ {d sPtr : Ptr}
-    {authMag cntMag feedP lpEquity curSlot execPrice decaySlots ammInv prevSlot dt
+    {authMag feedP lpEquity curSlot execPrice decaySlots ammInv prevSlot dt
      curVol curFlow fillQty reqSeq : UInt64} {ammSide : UInt8}
     (hD : d.toNat + 1856 < 2 ^ 64) :
     PostQ (quotePostQ d reqSeq fillQty)
       (do
-        updateAmmRewardCounters d cntMag feedP lpEquity curSlot
+        updateAmmRewardCounters d authMag feedP lpEquity curSlot
         SolanaM.require (execPrice > 0 && execPrice <= MAX_PRICE) PErr.invalidParams
         persistAmmInvLegacy sPtr decaySlots authMag ammInv ammSide
         if decaySlots > 0 && authMag > 0 then do
@@ -432,14 +432,14 @@ private def quotePostQBound (d : Ptr) (reqSeq maxQty maxFill : UInt64) (p : SvmS
   p.readU64 (d + (AmmOff.quotesBase + 8)) ≤ maxFill
 
 private theorem quoteTail_postQBound {d sPtr : Ptr}
-    {authMag cntMag feedP lpEquity curSlot execPrice decaySlots ammInv prevSlot dt
+    {authMag feedP lpEquity curSlot execPrice decaySlots ammInv prevSlot dt
      curVol curFlow maxQty maxFill reqSeq : UInt64} {ammSide : UInt8} {isReducing : Bool}
     (hD : d.toNat + 1856 < 2 ^ 64) :
     let rawFill := if maxQty < maxFill then maxQty else maxFill
     let fillQty := if isReducing && rawFill > ammInv then ammInv else rawFill
     PostQ (quotePostQBound d reqSeq maxQty maxFill)
       (do
-        updateAmmRewardCounters d cntMag feedP lpEquity curSlot
+        updateAmmRewardCounters d authMag feedP lpEquity curSlot
         SolanaM.require (execPrice > 0 && execPrice <= MAX_PRICE) PErr.invalidParams
         persistAmmInvLegacy sPtr decaySlots authMag ammInv ammSide
         if decaySlots > 0 && authMag > 0 then do

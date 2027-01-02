@@ -845,11 +845,11 @@ private theorem quoteStores_exec_fill {d : Ptr} {execPrice fillQty reqSeq : UInt
     exact hEq.trans (SvmState.readU64_writeU64_same _ (d + (AmmOff.quotesBase + 8)) fillQty)
 
 theorem ammQuoteTail_exec_fill {d sPtr : Ptr}
-    {authMag cntMag feedP lpEquity curSlot execPrice decaySlots ammInv prevSlot dt
+    {authMag feedP lpEquity curSlot execPrice decaySlots ammInv prevSlot dt
      curVol curFlow fillQty reqSeq : UInt64} {ammSide : UInt8}
     {s0 post : SvmState} (hD : d.toNat + 1856 < 2 ^ 64)
     (h : (do
-        updateAmmRewardCounters d cntMag feedP lpEquity curSlot
+        updateAmmRewardCounters d authMag feedP lpEquity curSlot
         SolanaM.require (execPrice > 0 && execPrice <= MAX_PRICE) PErr.invalidParams
         persistAmmInvLegacy sPtr decaySlots authMag ammInv ammSide
         if decaySlots > 0 && authMag > 0 then do
