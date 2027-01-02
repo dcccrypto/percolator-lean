@@ -1,0 +1,44 @@
+# Only on ci/matcher-mut-0102: each guard of the change taken out once; the rows of the change must notice it.
+name: matcher-mut
+on: { push: { branches: ['ci/matcher-mut-0102'] } }
+permissions: { contents: read, actions: read }
+concurrency: { group: matcher-mut-0102, cancel-in-progress: true }
+defaults: { run: { shell: bash } }
+jobs:
+  core:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy: { fail-fast: false, matrix: { shard: [0, 1, 2] } }
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - run: |
+          sudo fallocate -l 20G /mnt/sw && sudo chmod 600 /mnt/sw && sudo mkswap /mnt/sw && sudo swapon /mnt/sw
+          curl -sSfL --retry 8 --retry-all-errors -o /tmp/e.sh https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh && sh /tmp/e.sh -y --default-toolchain none && echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+          rustup toolchain install 1.98.1 --profile minimal
+      - name: The kept build and its programs
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          gh run download 53215763084 -R "$GITHUB_REPOSITORY" -n lake-programs -D /tmp/prev
+          mkdir -p .lake build; tar -C .lake -I zstd -xf /tmp/prev/lake.tar.zst; rm -r /tmp/prev
+          gh run download 53215763084 -R "$GITHUB_REPOSITORY" -n programs -D build; git fetch -q --depth 1 origin track/devnet; git show FETCH_HEAD:companions/tools/scenario-harness/elfs/core_percolator_vault.so > build/percolator_vault.so; sha256sum build/{percolator,oracle_adapter,oracle_amm_matcher,percolator_vault}.so
+      - run: python3 -B .github/core-mut.py ${{ matrix.shard }} 3
+  earn:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false, path: src }
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false, ref: fix/companion-follow-ups-b-0102, path: rec }
+      - run: |
+          sudo fallocate -l 20G /mnt/sw && sudo chmod 600 /mnt/sw && sudo mkswap /mnt/sw && sudo swapon /mnt/sw
+          curl -sSfL --retry 8 --retry-all-errors -o /tmp/e.sh https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh && sh /tmp/e.sh -y --default-toolchain none && echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+          rustup toolchain install 1.98.1 --profile minimal
+      - name: The pin
+        run: |
+          cd rec; . deploy/backports/ours-companions-0101/meta.env; P=$PWD/src/percolator-lean-a653dcf; git init -q "$P"
+          git -C "$P" fetch -q --depth 1 https://github.com/dcccrypto/percolator-lean "$EARN_PIN"; git -C "$P" checkout -q FETCH_HEAD
+          cd "$P"; lake build lean-svm:lean-svm Percolator.PercolatorVault > /tmp/b.log 2>&1 || { tail -40 /tmp/b.log; exit 1; }
+          cd - >/dev/null; git apply deploy/backports/ours-companions-0101/earn.patch; echo "PIN_DIR=$P" >> "$GITHUB_ENV"
+      - run: cd rec/companions/earn-tranche && python3 -B "$GITHUB_WORKSPACE/src/.github/earn-mut.py"
