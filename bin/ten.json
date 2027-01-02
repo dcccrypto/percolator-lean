@@ -138,5 +138,75 @@
    "check ((← ixLen) == 1) Err.invalidInstructionData",
    "check ((← Rec.Market.q.status mkt) == STATUS_WINDDOWN) PErr.invalidStatus"
   ]
+ },
+ {
+  "file": "Percolator/Incentives/Impl/OpenCheckpoint.lean",
+  "swap": [
+   "check (kind <= 2) refused",
+   "check (← same (.owner receipt) (IncentiveTarget.q.receiptProgram target)) notOwner"
+  ]
+ },
+ {
+  "file": "Percolator/Core/Impl/TradeFill.lean",
+  "swap": [
+   "Scalar.require (s.closes = o.qty || near) PErr.execPriceClamp",
+   "Scalar.require (s.opens = 0 || t.active) PErr.invalidStatus"
+  ]
+ },
+ {
+  "file": "Percolator/Core/Impl/ClaimReward.lean",
+  "swap": [
+   "Query.check (← same (Dex.q.quoteMint dex) (.account mint)) PErr.mintMismatch",
+   "Query.check (← same (Dex.q.vaultPda dex) (.account vault)) PErr.vaultMismatch"
+  ]
+ },
+ {
+  "file": "Percolator/Oracle/Impl/AdapterCrankPlan.lean",
+  "replace": [
+   "gap == 0 || allowed != 0",
+   "allowed != 0 || gap == 0"
+  ]
+ },
+ {
+  "file": "Percolator/Governance/Impl/Layout.lean",
+  "replace": [
+   "sup > 0 && vetoYes > floor",
+   "vetoYes > floor && sup > 0"
+  ]
+ },
+ {
+  "file": "Percolator/Reward/Impl/SettleEpoch.lean",
+  "swap": [
+   "check (← same (.account epoch) (.field config Rec.Reward.activeEpochAccOff)) RErr.epochMismatch",
+   "check (← same (.field epoch Rec.Epoch.cfgOff) (.account config)) RErr.epochMismatch"
+  ]
+ },
+ {
+  "file": "Percolator/Incentives/Impl/Close.lean",
+  "swap": [
+   "check ((← ixLen) == 1) Err.invalidInstructionData",
+   "check (← same (AppliedProposal.q.payer applied) (.account payer)) notOwner"
+  ]
+ },
+ {
+  "file": "Percolator/Reward/Impl/SubmitBid.lean",
+  "swap": [
+   "check (← same (.field receipt Rec.Bid.cfgOff) (.account config)) RErr.epochMismatch",
+   "check (← same (.field receipt Rec.Bid.epochAccOff) (.account epoch)) RErr.epochMismatch"
+  ]
+ },
+ {
+  "file": "Percolator/Oracle/Impl/Formats.lean",
+  "replace": [
+   "format == FEED_PYTH_V2 || format == FEED_CHAINLINK",
+   "format == FEED_CHAINLINK || format == FEED_PYTH_V2"
+  ]
+ },
+ {
+  "file": "Percolator/Incentives/Impl/AddTarget.lean",
+  "swap": [
+   "check ((← ixLen) == 1) Err.invalidInstructionData",
+   "check (← same (.owner prop) (IncentiveConfig.q.govProgram cfg)) notOwner"
+  ]
  }
 ]
