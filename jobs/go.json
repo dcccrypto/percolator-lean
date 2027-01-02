@@ -1,1 +1,1 @@
-{"kind": "cli", "shards": ["ten10", "ten11", "ten15", "ten7", "ten20", "ad329ec0", "ten14", "ten25"], "from": "53190571420", "dir": "-", "parts": "part-*", "roots": "", "budget": "120", "secs": "30", "mender": "mend3", "parallel": "3", "n": 16}
+{"kind": "mend", "shards": [0, 1, 2], "from": "53190571420", "dir": "hk2", "parts": "part-*", "budget": "60", "secs": "30", "mender": "mend3", "parallel": "3", "n": 17}

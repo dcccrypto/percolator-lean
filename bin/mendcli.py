@@ -67,7 +67,7 @@ def mend_file(tree,m,secs):
             M=Mender(ask,tree.pool(),secs,int(min(20000,max(4000,5*j['ms']))),names=tree.names(f,src[:len(b[:j['from']].decode())],t),defs=tree.defs[:8],tpl=[k for k,_ in tree.tpl.most_common(40)]);t1=time.time()
             how,ts=M.go(t,j['val'])
             if how:
-                x=''.join(ts);tree.edits.update(hunks(t,x,12));edits.append((j['from'],j['to'],x));done.append((f,j['line'],n,M.n,time.time()-t1,(['its STATEMENT had to follow the change too: read it'] if M.changed else [])+M.warns));ask(x,600000,True)
+                x=''.join(ts);tree.edits.update(hunks(t,x,12));edits.append((j['from'],j['to'],x));done.append((f,j['line'],n,M.n,time.time()-t1,(['its STATEMENT had to follow the change too: read it'] if M.changed else [])+[w for w in M.warns if not w.startswith('Variable name')]));ask(x,600000,True)
             else:
                 # what stands behind it is tried with its statement taken for granted; this text is never written
                 left.append((f,j['line'],n,first));ask(t[:len(t.encode()[:j['val']].decode())]+':= sorry',600000,True)
@@ -90,5 +90,5 @@ def main():
                 done+=d;left+=l
                 for f,n,x,k,s,w in d: print(f'mended  {f}:{n} {x} ({k} tries, {s:.0f} s)'+''.join(f'\n        {y.splitlines()[0]}' for y in w),flush=True)
                 for f,n,x,e in l: print(f'left    {f}:{n} {x}: {e[:140]}',flush=True)
-    print(f'{len(done)} mended, {len(left)} left'+('' if r.returncode else '; the build is green'));sys.exit(1 if r.returncode else 0)
+    print(f'{len(done)} mended, {len(left)} left'+('; what imports a file with a theorem that is left was not reached: repair it and run this again' if r.returncode else '; the build is green'));sys.exit(1 if r.returncode else 0)
 if __name__=='__main__': main()

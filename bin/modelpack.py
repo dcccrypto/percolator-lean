@@ -2,12 +2,13 @@
 import json,glob,os,sys,random,subprocess
 W='/Volumes/Work2TB/lanes/toly-prover-0101/';A=json.load(open(W+'answers.json'));P={(p['file'],p['name'],p['commit']):p for p in json.load(open(W+'prior.json'))}
 def g(*a): return subprocess.run(['git','-C',W+'up/percolator-lean',*a],capture_output=True,text=True,check=True).stdout
-X=[]
+X=[];OLD={(i['file'],i['line']) for f in sys.argv[5:] for i in json.load(open(f))}
 for f in sorted(glob.glob(sys.argv[1]+'/**/*.jsonl',recursive=True)):
     src=os.path.basename(f)[:-6].replace('+','/')
     for l in open(f):
         r=json.loads(l);a=A[f"{src}:{r['line']}"]
         if r.get('crash') or r['passes'] or not a['impl'] or a['commit']=='ad5a1154': continue
+        if (src,r['line']) in OLD: continue
         X.append((src,r,bool(r['pool0']['how'] or r.get('pool1',{}).get('how'))))
 random.seed(int(sys.argv[4]));S=random.sample(X,int(sys.argv[3]));os.makedirs(sys.argv[2],exist_ok=True);idx=[]
 for i,(src,r,m) in enumerate(S):
