@@ -45,8 +45,59 @@ def operands(L,k):
         elif d==0 and L[b] in stop: break
         b+=1
     return a+1,b
+WILD='\x00'
+def isname(x): return bool(re.match(r"^[^\W\d][\w'.!?]*$",x))
+def templates(a,b):
+    """what a change of the program teaches beyond its exact words: [W == F] became [g W] for any W. `a`, `b`: texts."""
+    w=lambda t:[x for x in tk(t) if not x.isspace() and not x.startswith('--')];a,b=w(a),w(b);O=difflib.SequenceMatcher(None,a,b,autojunk=False).get_opcodes();o=collections.Counter()
+    for q in range(len(O)-2):
+        x,y,z=O[q:q+3]
+        if x[0]=='equal' or y[0]!='equal' or z[0]=='equal' or y[2]-y[1]!=1 or not isname(a[y[1]]): continue
+        l=a[x[1]:x[2]]+[WILD]+a[z[1]:z[2]];r=b[x[3]:x[4]]+[WILD]+b[z[3]:z[4]]
+        if 1<len(l)<=8 and len(r)<=8 and any(isname(v) for v in l): o[(tuple(l),tuple(r))]+=1
+    return o
+def parts(pool):
+    """x.old became x.new somewhere: the field has a new name, whatever stands before it"""
+    o=collections.Counter()
+    for l,a,b,r in pool:
+        if len(a)==1 and len(b)==1 and isname(a[0]) and isname(b[0]) and a!=b:
+            x,y=a[0].split('.'),b[0].split('.')
+            if len(x)==len(y) and sum(u!=v for u,v in zip(x,y))==1:
+                u,v=next((u,v) for u,v in zip(x,y) if u!=v)
+                if len(u)>2 and not u.isdigit(): o[(u,v)]+=1
+    return [k for k,_ in o.most_common(20)]
+def comm(ts):
+    """`simp only [.. or_eq_true ..]` also gets the law that swaps the sides"""
+    t=''.join(ts);o=re.sub(r'\[((?:[^\[\]])*or_eq_true)',r'[or_comm, \1',t);return tk(re.sub(r'\[((?:[^\[\]])*and_eq_true)',r'[and_comm, \1',o))
 class Mender:
-    def __init__(s,ask,pool,budget,tryms,fresh=(),names=(),defs=()):
+    def learned(s,ts):
+        """the change of the program, carried over to these words: everything at once, then one by one"""
+        P=parts(s.pool);o=[]
+        def one(ts,uv,bare):
+            u,v=uv;r=[]
+            for x in ts:
+                if isname(x) and ('.' in x or bare): x='.'.join([v if q==u and (i or bare) else q for i,q in enumerate(x.split('.'))])
+                r.append(x)
+            return r
+        def tpl(ts,l,r):
+            i=0
+            while True:
+                R=real(ts);L=[ts[q] for q in R];h=next((k for k in range(i,len(L)-len(l)+1) if all(x==WILD and isname(L[k+q]) or x==L[k+q] for q,x in enumerate(l))),None)
+                if h is None: return ts
+                w=L[h+l.index(WILD)];ts=ts[:R[h]]+s.glue([w if x==WILD else x for x in r])+ts[R[h+len(l)-1]+1:];i=h+len(r)
+        base=s.apply_all(ts,1)
+        for start in(ts,base):
+            for bare in(0,1):
+                x=start
+                for uv in P: x=one(x,uv,bare)
+                o.append(x);y=x
+                for l,r in s.tpl: y=tpl(y,l,r)
+                o.append(y)
+        for l,r in s.tpl: o.append(tpl(ts,l,r))
+        for uv in P: o+=[one(ts,uv,0),one(ts,uv,1)]
+        return [x for x in o if x!=ts]
+    def __init__(s,ask,pool,budget,tryms,fresh=(),names=(),defs=(),tpl=()):
+        s.tpl=[(list(l),list(r)) for l,r in tpl][:40]
         s.names=list(names);s.defs=list(defs)
         s.tag=None;s.pairs=[];s.best=None;s.fresh=list(fresh);s.ask=ask;s.pool=pool;s.t0=time.time();s.budget=budget;s.ms=tryms;s.n=0;s.seen={}
     def left(s): return s.budget-(time.time()-s.t0)
@@ -176,10 +227,10 @@ class Mender:
                 return o
             flat_=[h for i,h in enumerate(seen_) if i==0 or h[0]>=seen_[i-1][2]]
             if flat_ and len(flat_)<12:
-                yield turn(flat_)
+                yield turn(flat_);yield comm(turn(flat_))
                 for op in('||','&&','∨','∧'):
                     g=[h for h in flat_ if L[h[1]]==op]
-                    if g and len(g)<len(flat_): yield turn(g)
+                    if g and len(g)<len(flat_): yield turn(g);yield comm(turn(g))
                 for h in flat_[:6]: yield turn([h])
             for k in range(max(0,ka),min(len(L),ib+2)):
                 if L[k]=='Iff.rfl': yield ts[:R[k]]+tk('(by '+PERM+')')+ts[R[k]+1:]
@@ -195,6 +246,12 @@ class Mender:
                         e=''.join(ts[R[k]:R[k+len(w)-1]+1])
                         for v in(f'⟨({e}).2, ({e}).1⟩',f'(by have := {e}; simp_all)',f'(by have := {e}; grind)',f'(by have := {e}; simpa [and_comm, and_left_comm, and_assoc, Bool.or_comm, Bool.and_comm] using this)'): yield ts[:R[k]]+tk(v)+ts[R[k+len(w)-1]+1:]
                         break
+        # 1d two names change places where they are used in the same way: `f 8 a .. f 8 b`
+        u=[k for k in range(max(1,ka-40),min(len(L),ib+60)) if isname(L[k]) and L[k] not in('by','at','with','fun','from','exact','have','refine','trivial')];c=[]
+        for x in u:
+            for y in u:
+                if x<y<=x+60 and L[x]!=L[y] and L[x-1]==L[y-1] and L[x+1:x+2]==L[y+1:y+2] and L[x-1] not in('⟨',','): c.append((abs(x-ia)+abs(y-ia),x,y))
+        for _,x,y in sorted(c)[:40]: o=list(ts);o[R[x]],o[R[y]]=o[R[y]],o[R[x]];yield o
         # 1c groups of lines change places: here, and where the names of this step were bound
         ln=t.split('\n');li=t.count('\n',0,A);ind=lambda x:len(x)-len(x.lstrip(' ·'))
         nm={x.split('.')[0] for x in L[ka:ib+12] if re.match(r'[^\W\d]',x)}
@@ -230,6 +287,16 @@ class Mender:
             add=', '.join(f+' := by first | assumption | rfl | omega | simp_all | exact?' for f in re.findall(r'`([^`]+)`',m.group(1)))
             for k in range(min(len(L)-1,ib+60),ia-1,-1):
                 if L[k]=='}': yield sub(k,0,[','])[:0] or tk(''.join(ts[:R[k]]).rstrip()+', '+add+' '+''.join(ts[R[k]:]));break
+        # 2a' a function that takes one thing more than it did: a name the program has got, one of the statement, or `_`
+        m=re.search(r"The argument\n\s+([\s\S]*?)\nhas type\n\s+([\s\S]*?)\n(?:of sort [^\n]*\n)?(?:but|of)",msg)
+        if m and ('in the application' in msg or 'mismatch' in msg):
+            w=[x for x in tk(m.group(1)) if not x.isspace()];c=list(dict.fromkeys(s.fresh+[x for l,a,bb,r in s.pool if len(bb)-len(a) in(1,2) for x in bb if isname(x) and x not in a and '.' not in x]+[x for x in L if re.match(r"^[a-z][\w']*$",x) and x not in('by','at','with','fun','from','exact','have','refine','rw','simp','only','intro','obtain','show','apply','cases','if','then','else','let','rintro','rfl','omega','decide')]))[:16]
+            hits=[k for k in range(max(0,ka-4),min(len(L),ib+40)) if L[k:k+len(w)]==w];hits.sort(key=lambda k:abs(k-ia))
+            for k in hits[:2]:
+                fn='→' in m.group(2);e=''.join(ts[R[k]:R[k+len(w)-1]+1])
+                for x in ['_']+c:
+                    if fn: yield ts[:R[k]]+tk('('+e+' '+x+')')+ts[R[k+len(w)-1]+1:]
+                    yield sub(R.index(R[k]),0,[x]) if not(k and L[k-1]=='(' and len(w)>1) else sub(k-1,0,[x])
         if 'Insufficient number of fields' in msg or 'nsolved goals' in msg:
             for k in range(ia,min(len(L),ib+2)):
                 if L[k]=='⟨':
@@ -344,16 +411,44 @@ class Mender:
         le=t.find('\n',max(A,B-1));le=len(t) if le<0 else le;ind=re.match(r'[ ·]*',t[ls:]).group(0);body=t[ls+len(ind):le]
         flat=' '*len(ind)
         if 'unsolved goals' in msg:
+            if comm(ts)!=ts: yield comm(ts)
             for x in LEAF: yield tk(t[:le]+(' <;> ' if False else '\n'+flat+'all_goals ')+x+t[le:])
             if B>=len(t)-1 or True:
                 for x in LEAF[:4]: yield tk(t.rstrip()+'\n  all_goals '+x)
         if body and not body.startswith(('have','obtain','intro','rintro','theorem',':=')):
             for x in LEAF: yield tk(t[:ls+len(ind)]+x+t[le:])
             yield tk(t[:ls]+t[le+1:])
-    def go(s,old):
+    def go(s,old,val=None):
+        """`val`: the byte where the proof begins. What stands before it is the statement: the search never touches it."""
+        s.warns=[];s.changed=None;pre='';ask=s.ask
+        if val:
+            b=old.encode();pre,old=b[:val].decode(),b[val:].decode()
+            holds=lambda p:all('declaration uses' in e['m'] for e in ask(p+':= sorry',60000)['errs'])
+            if not holds(pre):
+                # it does not even parse or elaborate: only what the program itself has renamed may change in it
+                new=s.statement(pre,holds)
+                if new is None: return None,None
+                s.changed=new;pre=new
+            k=len(pre.encode())
+            def inner(t,ms,**o):
+                r=ask(pre+t,ms,**o)
+                for w in('errs','warns'): r[w]=[dict(e,a=max(0,e['a']-k),b=max(0,e['b']-k)) for e in r.get(w,[])]
+                return r
+            s.ask=inner
         how,ts=s.found(old)
-        if how and how!='passes': ts=[s.polish(''.join(ts))]
-        return how,ts
+        if how and (how!='passes' or s.changed): ts=[s.polish(''.join(ts))]
+        s.ask=ask
+        return ('statement' if how=='passes' and s.changed else how),([pre]+ts if how else ts)
+    def statement(s,pre,holds):
+        ts=tk(pre);c=[s.apply_all(ts,w) for w in(2,1,0)]+s.learned(ts);keep=s.pool
+        for l,a,b,r in keep[:60]:
+            if a and (len(a)>1 or len(a[0])>1): s.pool=[[[],a,b,[]]];c.append(s.apply_all(ts,0))
+            elif not a: s.pool=[[l,a,b,r]];c.append(s.apply_all(ts,1))
+        s.pool=keep;seen={pre}
+        for x in map(''.join,c):
+            if x in seen: continue
+            seen.add(x);s.n+=1
+            if holds(x): return x
     def polish(s,t):
         """`first | a | b` becomes the alternative that closes it, and what the linter says is cleaned"""
         i=0
@@ -419,6 +514,12 @@ class Mender:
                 if y is None: continue
                 if y[3]['ok']: return f'known{w}',x
                 put(x,y,1)
+        for x in s.learned(ts):
+            if s.left()<=0: break
+            y=s.ev(x)
+            if y is None: continue
+            if y[3]['ok']: return 'learned',x
+            if key(x,y,1)<key(ts,r,0): put(x,y,1)
         # one known edit at all its places
         L=[ts[i] for i in real(ts)];one=[]
         for l,a,bb,rr in s.pool:

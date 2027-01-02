@@ -18,9 +18,14 @@ C=[("one more part in a pattern",(":= by\n  obtain ⟨R, there, less⟩ := f x\n
 if os.environ.get('MENDER'): C+=[
 ("two lines change places",(":= by\n  refine ⟨p, ?_⟩\n  refine ⟨q _, ?_⟩\n  exact h",":= by\n  refine ⟨q _, ?_⟩\n  refine ⟨p, ?_⟩\n  exact h",M%"p","refine ⟨p","p")),
 ("two pairs of lines",(":= by\n  obtain ⟨_, h1, h⟩ := i h; have a := c h1\n  obtain ⟨s, h1, h⟩ := i h; cases h1\n  obtain ⟨_, h1, h⟩ := i h; have b := c h1\n  obtain ⟨r, h1, h⟩ := j h; cases h1\n  exact f a",":= by\n  obtain ⟨_, h1, h⟩ := i h; have b := c h1\n  obtain ⟨s, h1, h⟩ := i h; cases h1\n  obtain ⟨_, h1, h⟩ := i h; have a := c h1\n  obtain ⟨r, h1, h⟩ := j h; cases h1\n  exact f a",M%"a","exact f a","a")),
+("one more argument",(":= by\n  have t : time = 1 := k\n  exact at_ seen h",":= by\n  have t : time = 1 := k\n  exact at_ (seen time) h","Application type mismatch: The argument\n  seen\nhas type\n  N → Q\nbut is expected","seen","seen")),
+("two names used in the same way",(":= by\n  exact ⟨at_ 8 a (by d), at_ 8 b (by d)⟩",":= by\n  exact ⟨at_ 8 b (by d), at_ 8 a (by d)⟩","Expected type must not","at_ 8 a","a")),
 ("the same pair at two places at once",(":= by\n  constructor\n  · rintro ⟨l, d, a⟩\n    exact ⟨l, d, a⟩\n  · exact g ⟨l, d, a⟩",":= by\n  constructor\n  · rintro ⟨l, a, d⟩\n    exact ⟨l, d, a⟩\n  · exact g ⟨l, a, d⟩",M%"d","exact ⟨l, d","d"))]
 bad=0
 for n,a in C:
     r=offers(*a);bad+=r is None;print(f'{n:32}',r)
 m=mend.Mender(None,[[[],['336'],['328'],[]]],1,1);x=''.join(m.apply_all(mend.tk("have all : p 336 := q\n  exact all 336"),0));print('a known number, everywhere',x=="have all : p 328 := q\n  exact all 328");bad+=x!="have all : p 328 := q\n  exact all 328"
+if os.environ.get('MENDER'):
+    T=mend.templates("if kind == PYTH then a else b","if secs kind then a else b");m=mend.Mender(None,[[[],['s.pyth'],['s.inSecs'],[]]],1,1,tpl=list(T));o=[''.join(x) for x in m.learned(mend.tk("exact f (d.kind == PYTH) n.pyth pyth"))]
+    ok="exact f (secs d.kind) n.inSecs inSecs" in o and "exact f (secs d.kind) n.inSecs pyth" in o;print('a template and a field',ok);bad+=not ok
 sys.exit(bad>0)

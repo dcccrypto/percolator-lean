@@ -38,6 +38,10 @@ for s,f in diff:
     if not isp(f) and s=='M':
         for h in hunks(git('show',f'{C}^:{f}'),git('show',f'{C}:{f}')):
             if h[1] and h[2] and len(h[1])<=3 and len(h[2])<=3: learned[h]+=1
+TPL=collections.Counter()
+if hasattr(mend,'templates'):
+    for s_,f in diff:
+        if not isp(f) and s_=='M': TPL.update(mend.templates(git('show',f'{C}^:{f}'),git('show',f'{C}:{f}')))
 truth={}
 for s,f in diff:
     if isp(f):
@@ -114,8 +118,8 @@ def work(m):
             note(file=f,name=n or t[:60],what='definition, his text' if ok else 'command fails',thm=False,err=(j['errs'] or [{}])[0].get('m','')[:160])
             if ok: edits.append((j['from'],j['to'],x))
             continue
-        M_=mend.Mender(ask,pool(),BUD,int(min(20000,max(4000,5*j['ms']))),fresh=freshof(f,n,t),names=known(m,src[:len(b[:j['from']].decode())],t),defs=NEWDEFS[:8]);t1=time.time()
-        how,ts=M_.go(t);err=j['errs'][0]['m'][:160] if j['errs'] else 'cut'
+        M_=mend.Mender(ask,pool(),BUD,int(min(20000,max(4000,5*j['ms']))),fresh=freshof(f,n,t),names=known(m,src[:len(b[:j['from']].decode())],t),defs=NEWDEFS[:8],**(dict(tpl=[k for k,_ in TPL.most_common(40)]) if hasattr(mend,'templates') else {}));t1=time.time()
+        how,ts=M_.go(t,j['val']) if hasattr(M_,'statement') else M_.go(t);err=j['errs'][0]['m'][:160] if j['errs'] else 'cut'
         if how:
             x=''.join(ts);ask(x,600000,True);paid=False
         elif SYN:
@@ -131,7 +135,7 @@ def work(m):
             if not r['ok']: note(file=f,name=n,what='his repair fails here',err=(r['errs'] or [{}])[0].get('m','')[:200])
         with lock: learned.update(hunks(t,x if not paid else tr.get(n,x)))
         edits.append((j['from'],j['to'],x if not (SYN and paid) else t[:len(t.encode()[:j['val']].decode())]+':= sorry'))
-        note(file=f,name=n,what='paid' if paid else 'mended',how=how,thm=thm,stmt=bool(thm and j['errs'] and j['errs'][0]['a']<j['val']),tries=M_.n,s=round(time.time()-t1,1),err=err,same_as_his=' '.join(x.split())==' '.join(tr.get(n,'').split()),text=x if not paid else None,best=getattr(M_,'best',None) if paid else None)
+        note(file=f,name=n,what='paid' if paid else 'mended',how=how,thm=thm,stmt=bool(thm and j['errs'] and j['errs'][0]['a']<j['val']),tries=M_.n,s=round(time.time()-t1,1),err=err,same_as_his=' '.join(x.split())==' '.join(tr.get(n,'').split()),text=x if not paid else None,best=getattr(M_,'best',None) if paid else None,changed=getattr(M_,'changed',None),warns=getattr(M_,'warns',None))
     rc=p.wait()
     for a,z,x in sorted(edits,reverse=True): b=b[:a]+x.encode()+b[z:]
     open(f,'wb').write(b);r=compile_(m)
