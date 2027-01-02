@@ -21,6 +21,7 @@ import { ed25519 } from "@noble/curves/ed25519";
 import { accept, Addresses, AHEAD, Answers, big, capOf, check, clockMatchesPeers, coSign, fillTx, greeting, idle, idOf, jobId, logId, saidId, saidOf, gone, LEADERS_DOING, Leaning, missed, MONEY, moneyIn, No, off, opens, Partners, Places, REFUSED, same, sigOf, Slots, Spoilt, startClockProblem, Waits, signedBy, STALE, terms, tickOf, TIME_ALARM, TIME_CHAIN_START, TIME_OFF, UNLIKE, WRONG, type Code, type Fill, type Market, type Signed, type Words, Budget, SeatBudget, Listed, closeGapOf, landOf, lockOver, oldestOf, ownRefusal, seenFor, SIGN_ROOM_MS, timeFor, tooOld, untilOf } from "./rules.js";
 import { dear, holding, short, type PoolNow } from "./pays.js";
 import { patient } from "./patient.js";
+import { watch as clockWatch } from "../orders-relay/clock.mjs";
 
 const cfg = JSON.parse(fs.readFileSync(process.env.CFG!, "utf8")), pk = (s: string) => new PublicKey(s), me: number = cfg.idx;
 const key = Keypair.fromSecretKey(Uint8Array.from(JSON.parse(fs.readFileSync(cfg.keyFile, "utf8")))), keys: PublicKey[] = cfg.keys.map(pk);
@@ -197,6 +198,7 @@ function dial(i: number) {
 }
 /** how far the clocks of the others are from ours, in seconds: they say theirs at hello and every 10 s */
 const clocks: (number | null)[] = keys.map(() => null); setInterval(() => tellAll({ t: "time", at: now() }), 10_000);
+/** our own time of day against our own running clock (`clocks` above is against the other servers') */ const clockSteps = clockWatch(log);
 const noteClock = (from: number, at: number) => { if (!Number.isFinite(at)) return; const off = Math.round((at - now()) / 100) / 10, bad = Math.abs(off) > TIME_ALARM; if (bad && !(Math.abs(clocks[from] ?? 0) > TIME_ALARM)) log(`the clock of server ${from} is ${off} s from ours; more than ${TIME_OFF} s apart, fills between the two are refused: set both (chrony, timesyncd)`); clocks[from] = off; };
 const tell = (i: number, x: any) => later(D.peer, () => { const w = peers[i]; if (w?.readyState === WebSocket.OPEN) w.send(JSON.stringify(x)); }), tellAll = (x: any) => keys.forEach((_, i) => i !== me && tell(i, x));
 const wire = (f: Fill) => ({ ...f, pa: `${f.pa}`, pb: `${f.pb}`, cap: `${f.cap}`, seen: `${f.seen}` }), unwire = (f: any): Fill => ({ ...f, pa: BigInt(f.pa), pb: BigInt(f.pb), cap: BigInt(f.cap), seen: BigInt(f.seen) });
@@ -471,7 +473,7 @@ const places = new Places(), strangers = new Places(5_000, 0, 8), /** each addre
 
 // ---- the door ----
 const matching = () => { while (ends.length && now() - ends[0].at > 600_000) ends.shift(); const n = (ok: boolean | null) => ends.filter((x) => x.ok === ok).length; return { filled: n(true), failed: n(false), unheard: n(null) }; };
-const web = http.createServer({ headersTimeout: 5_000, requestTimeout: 5_000, connectionsCheckingInterval: 2_000 }, (q, r) => { const ip = callerOf(q); if (ip !== undefined && !addresses.may(ip, now())) { r.statusCode = 429; r.end(); return; } r.setHeader("content-type", "application/json"); r.end(JSON.stringify({ idx: me, slot: `${slot}`, /** to compare the machines */ time: Math.floor(now() / 1000), peers: keys.filter((_, i) => peers[i]).length, clocks, ws: wsUp ? wsName() : "down", wsDrops, matching: matching(), broken: broken(), short: poorest(), markets: [...markets].map(([id, m]) => ({ id, priceAgeMs: m.at ? Math.round(now() - m.at) : null, refusedLeft: budgetOf(m)?.state(now()).left ?? null })) })); });
+const web = http.createServer({ headersTimeout: 5_000, requestTimeout: 5_000, connectionsCheckingInterval: 2_000 }, (q, r) => { const ip = callerOf(q); if (ip !== undefined && !addresses.may(ip, now())) { r.statusCode = 429; r.end(); return; } r.setHeader("content-type", "application/json"); r.end(JSON.stringify({ idx: me, slot: `${slot}`, /** to compare the machines */ time: Math.floor(now() / 1000), peers: keys.filter((_, i) => peers[i]).length, clocks, clockSteps, ws: wsUp ? wsName() : "down", wsDrops, matching: matching(), broken: broken(), short: poorest(), markets: [...markets].map(([id, m]) => ({ id, priceAgeMs: m.at ? Math.round(now() - m.at) : null, refusedLeft: budgetOf(m)?.state(now()).left ?? null })) })); });
 const wss = new ((WebSocket as any).WebSocketServer ?? (WebSocket as any).Server)({ server: web, maxPayload: 4096, /** whose address has used up its messages is refused before there is a line: a line that is opened again and again costs more than what it says */ verifyClient: (x: { req: http.IncomingMessage }, say: (yes: boolean, code?: number) => void) => { const ip = callerOf(x.req); if (ip === undefined || addresses.may(ip, now())) say(true); else say(false, 429); } }), apps = new Set<WebSocket>();
 /** what does not read what it gets is cut off */
 const put = (w: WebSocket, y: any) => { if (w.readyState !== WebSocket.OPEN) return; if (w.bufferedAmount > 1_000_000) return w.terminate(); w.send(typeof y === "string" ? y : JSON.stringify(y)); };
