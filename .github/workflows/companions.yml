@@ -319,7 +319,12 @@ jobs:
         if: ${{ matrix.part == 'programs' }}
         working-directory: companions
         run: |
-          R=0; for s in crankmath feedrelay foreignrelay launcher poolwaits foreignpool openingstake feesplit bufferend buffer-model exits pushgov poolloss launch-mix funding fundbooks betagate; do echo "== $s"; node_modules/.bin/tsx e2e/litesvm/$s.ts > /tmp/$s.log 2>&1 || { R=1; grep -E "^FAIL|Error" /tmp/$s.log | head -40; echo "FAIL: $s"; }; tail -3 /tmp/$s.log | cut -c1-400; done; exit $R
+          R=0; for s in crankmath feedrelay foreignrelay launcher poolwaits foreignpool openingstake feesplit bufferend marketend buffer-model exits pushgov poolloss launch-mix funding fundbooks betagate; do echo "== $s"; node_modules/.bin/tsx e2e/litesvm/$s.ts > /tmp/$s.log 2>&1 || { R=1; grep -E "^FAIL|Error" /tmp/$s.log | head -40; echo "FAIL: $s"; }; tail -3 /tmp/$s.log | cut -c1-400; done; exit $R
+      - name: The ways out again, on a config that keeps
+        if: ${{ !cancelled() && matrix.part == 'programs' }}
+        working-directory: companions
+        run: |
+          R=0; for s in exits buffer-model; do echo "== $s"; KEEP=1 node_modules/.bin/tsx e2e/litesvm/$s.ts > /tmp/$s-keep.log 2>&1 || { R=1; grep -E "^FAIL|Error" /tmp/$s-keep.log | head -40; echo "FAIL: $s"; }; tail -3 /tmp/$s-keep.log | cut -c1-400; done; exit $R
       - name: LiteSVM suites, RiskController and LongTailVault (devnet and mainnet feature sets)
         if: ${{ !cancelled() && matrix.part == 'programs' }}
         working-directory: companions
@@ -384,6 +389,68 @@ jobs:
           name: logs-${{ matrix.part }}
           path: /tmp/*.log
           if-no-files-found: ignore
+
+  # Toly's tree without changes of ours (the pin that ours is built on, so the records are the same): Core, OracleAdapter and InsuranceModule
+  # from it, our add-ons as built above. The end of a market is run on them too (companions/e2e/litesvm/marketend.ts).
+  his-core:
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    if: ${{ !(github.event_name == 'push' && github.ref == 'refs/heads/rw/launch') }}
+    env:
+      HIS_REV: 78333d06f8bffc0e965c1de1e74fe7c84bd75235
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        id: his
+        with:
+          path: his/build
+          key: hiscore-${{ env.HIS_REV }}-v1
+      - name: Build and certify Core, OracleAdapter, InsuranceModule from his tree
+        if: steps.his.outputs.cache-hit != 'true'
+        run: |
+          git init -q his; cd his; git fetch -q --depth 1 https://github.com/dcccrypto/percolator-lean "$HIS_REV"; git checkout -q FETCH_HEAD
+          [ "$(git rev-parse HEAD)" = "$HIS_REV" ]
+          sudo fallocate -l 20G /mnt/sw && sudo chmod 600 /mnt/sw && sudo mkswap /mnt/sw && sudo swapon /mnt/sw; free -g
+          curl -sSfL --retry 8 --retry-all-errors -o /tmp/elan-init.sh https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh && sh /tmp/elan-init.sh -y --default-toolchain none && export PATH="$HOME/.elan/bin:$PATH"
+          sed -n -E '/^build [^ ]+ [^ ]+ -o build\/(percolator|oracle_adapter|insurance_module)\.so /p' scripts/build-and-test.sh > /tmp/his.build; [ "$(wc -l < /tmp/his.build)" = 3 ]
+          set -o pipefail; lake build $(awk '{print $2}' /tmp/his.build) lean-svm:lean-svm | tail -20
+          mkdir -p build; S=.lake/packages/lean-svm/.lake/build; export S LEAN_PATH=$S/lib/lean:.lake/build/lib/lean
+          xargs -P 2 -L 1 bash -c 'o=$(basename $5 .so); "$S/bin/lean-svm" "$@" > build/$o.log 2>&1; r=$?; echo "certify $o exit=$r"; [ $r = 0 ] || { tail -5 build/$o.log; exit 255; }' _ < /tmp/his.build
+          sha256sum build/*.so
+      - uses: actions/upload-artifact@v4
+        with:
+          name: his-elfs
+          path: his/build/*.so
+          if-no-files-found: error
+
+  end-on-his-core:
+    needs: [core, build, his-core]
+    if: ${{ !cancelled() && needs.core.result == 'success' && needs.his-core.result == 'success' && !(github.event_name == 'push' && github.ref == 'refs/heads/rw/launch') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Records of the Core the add-ons are built against
+        run: |
+          git init -q "$PIN"; git -C "$PIN" fetch -q --depth 1 https://github.com/dcccrypto/percolator-lean "$CORE_REV"
+          git -C "$PIN" checkout -q FETCH_HEAD
+      - uses: actions/download-artifact@v4
+        with:
+          name: his-elfs
+          path: his-elfs
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: elf-*
+          path: companions/build
+          merge-multiple: true
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+        working-directory: companions
+      - name: The end of a market on his programs
+        working-directory: companions
+        run: PIN_CORE=1 CORE_DIR=$GITHUB_WORKSPACE/his-elfs VERBOSE=1 node_modules/.bin/tsx e2e/litesvm/marketend.ts
 
   # PositionCustody and BufferTranche: a local offline simnet (surfpool), not LiteSVM.
   simnet:

@@ -9,10 +9,12 @@ import { deriveRelayPda, RELAY_CFG_SIZE } from "../../client/feedrelay.js";
 
 export const TERMS: LC.LaunchParams = { imBps: 1000n, mmBps: 500n, liqFeeBps: 50n, tradeFeeBps: 100n, maxMoveBps: 50n, maxOi: 10_000_000_000n, maxStaleness: 600n, minMm: 1000n, fundingCfg: 0n };
 export type Launch = { market: Keypair; record: Keypair; oracleCfg: Keypair; creator: Keypair; cls: 0 | 1; split: PublicKey; pool: PublicKey; auth: PublicKey; src: Source; idx: number; quote?: { src: Source; idx: number }; terms: LC.LaunchParams };
-type InitOpts = Partial<{ protocolBps: bigint; bufferBps: bigint; minTradeFeeBps: bigint; bufCooldown: bigint; bufDelay: bigint; feedRelay: PublicKey | undefined; authority: PublicKey; insuranceModule: PublicKey; gateCfg: PublicKey; liquidity: { bps: bigint; riskController: PublicKey } }>;
+type InitOpts = Partial<{ protocolBps: bigint; bufferBps: bigint; minTradeFeeBps: bigint; bufCooldown: bigint; bufDelay: bigint; feedRelay: PublicKey | undefined; authority: PublicKey; insuranceModule: PublicKey; gateCfg: PublicKey; liquidity: { bps: bigint; riskController: PublicKey }; keepsAtEnd: boolean }>;
 
 export class LauncherWorld extends RelayWorld {
   owner_ = Keypair.generate(); lcfg = Keypair.generate(); registry = Keypair.generate(); regIdx = new Map<string, number>();
+  /** set by a config with `keepsAtEnd`: `distributeIx` then asks to keep */
+  keeps = false;
   readonly bps: { protocol: bigint; buffer: bigint } = { protocol: 3000n, buffer: 2000n }; readonly pool = { cooldown: 150n, delay: 1500n };
   constructor(o: { init?: boolean; gateCfg?: PublicKey } = {}) {
     super(); this.lamports(this.owner_.publicKey, 10_000_000_000);
@@ -84,10 +86,15 @@ export class LauncherWorld extends RelayWorld {
   fourParts(riskController: PublicKey, o: InitOpts = {}) {
     this.lcfg = Keypair.generate(); this.registry = Keypair.generate(); this.regIdx = new Map(); this.bps.protocol = LC.FEE_SPLIT.protocolBps; this.bps.buffer = LC.FEE_SPLIT.bufferBps;
     this.set(this.lcfg.publicKey, Buffer.alloc(LC.LAUNCHER_CFG_SIZE), this.launcher); this.set(this.registry.publicKey, Buffer.alloc(LC.FEED_REGISTRY_SIZE), this.launcher);
-    this.must(this.initIx({ liquidity: { bps: LC.FEE_SPLIT.liquidityBps, riskController }, ...o }), [this.lcfg, this.registry, this.admin]);
+    // KEEP=1: the suites of the ways out run again on a config that keeps
+    const keepsAtEnd = o.keepsAtEnd ?? process.env.KEEP === "1";
+    this.must(this.initIx({ liquidity: { bps: LC.FEE_SPLIT.liquidityBps, riskController }, ...o, keepsAtEnd }), [this.lcfg, this.registry, this.admin]);
+    this.keeps = keepsAtEnd;
   }
-  distributeIx(l: Launch, t: { protocol: PublicKey; creator: PublicKey; transit: PublicKey }, liquidity = this.liquidityOf(l)) {
-    return LC.distribute(this.launcher, { liquidity, cfg: this.lcfg.publicKey, record: l.record.publicKey, percolator: this.core, dex: this.dex, market: l.market.publicKey, splitPda: l.split, mint: this.mint, dexVault: this.vault, protocolTok: t.protocol, creatorTok: t.creator, tokenProgram: TOKEN, bufTok: t.transit, bufPool: l.pool });
+  distributeIx(l: Launch, t: { protocol: PublicKey; creator: PublicKey; transit: PublicKey }, liquidity = this.liquidityOf(l), keep = this.keeps) {
+    // under KEEP=1 the suites know nothing of the account that holds the kept part: later payouts name it here
+    if (process.env.KEEP === "1" && keep && this.rec(l).kept > 0n) t = { ...t, transit: this.rec(l).keptAt };
+    return LC.distribute(this.launcher, { liquidity, keep, cfg: this.lcfg.publicKey, record: l.record.publicKey, percolator: this.core, dex: this.dex, market: l.market.publicKey, splitPda: l.split, mint: this.mint, dexVault: this.vault, protocolTok: t.protocol, creatorTok: t.creator, tokenProgram: TOKEN, bufTok: t.transit, bufPool: l.pool });
   }
   /** somebody with `amount` and an empty receipt for the market's buffer pool */
   staker(l: Launch, amount: bigint) {

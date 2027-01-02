@@ -136,4 +136,13 @@ for (const a of [1n, 2n, 3n, 4n, 5n, 6n, 7n, 9n, 624n, 625n, 9_999n, 10_001n]) {
 
 // ================================================================ the older market, after all this
 { const cfg = W.lcfg, reg = W.registry; W.lcfg = oldCfg; W.registry = oldReg; W.post(old.src, P); W.must(W.priceIxs(old.l)); const f = fees(old, oldSeat), x = pay(old.l, old.lp); check("FS11.the-older-market-still-pays-in-three", x.protocol === part(f, 3000n) && x.buffer === part(f, 2000n) && x.liquidity === 0n && x.creator === f - x.protocol - x.buffer, shown(f, x)); W.lcfg = cfg; W.registry = reg; }
+
+// ================================================================ a config that keeps, with a creator's pool: one payout does both
+{
+  W.fourParts(W.rc, { keepsAtEnd: true });
+  const p = W.pyth(20_000n * U, TERMS), l = p.l, s = W.sit(p, 5_000n * U); W.stake(l, 100n * U); fees(p, s);
+  W.wait(Number(W.of(M(l), "maxStaleness")) + 1); W.must(W.windDownIx(M(l))); for (const k of [s.pfl, p.lp]) if (W.leg(k, M(l)) >= 0) { W.must(W.refreshOf(k)); W.must(W.clearIx(M(l), k)); } W.must(W.resolveIx(M(l)));
+  const f = W.of(M(l), "rewardAccrued"), t = W.payees(l), x = pay(l, p.lp, t), held = W.rec(l).kept;
+  check("FS12.one-payout-pays-the-pool-and-keeps-the-stakers-part", f > 0n && held === part(f, 1600n) && W.balance(t.transit) === held && x.protocol === part(f, 2000n) && x.creator === part(f, 1600n) && x.liquidity === f - x.protocol - held - x.creator && x.liquidity > 0n && x.buffer === 0n && W.of(M(l), "rewardAccrued") === 0n && W.conserved(), `${shown(f, x)}; kept ${usd(held)}`);
+}
 finish("feesplit");

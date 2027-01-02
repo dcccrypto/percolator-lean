@@ -46,7 +46,7 @@ export const LERR = {
   oracleTerms: 1090, feedNotPinned: 1091, badVersion: 1092,
   feedNotRegistered: 1094, markTerms: 1095, badRegistry: 1096, stillValid: 1097, notPushFeed: 1099,
   markOffFeed: 1130, notPinnable: 1131, markResolution: 1132, mktNotActive: 1133, markHeadroom: 1134, markStale: 1135,
-  badRiskCfg: 1136,
+  badRiskCfg: 1136, payFirst: 1137, notEnded: 1138, keepNotAsked: 1139,
 } as const;
 /** v10 (council lean-launcher-r6) liveness terms of a verified mark (Launcher.lean CANON_MAX_MARK_AGE / CANON_MAX_MARK). */
 export const CANON_LIVE = { maxMarkAge: 150n, maxMark: 500_000_000_000n, /** v10 r8: Launcher.lean CANON_MAX_MARK_DEV_BPS (bps of the source price) */ maxMarkDevBps: 200n } as const;
@@ -92,8 +92,12 @@ export function initLauncher(lp: PublicKey, a: {
   pythPushProg?: PublicKey;
   /** the part of the pools' liquidity, and the RiskController whose pools get it; without it the split is the older one, of three parts. */
   liquidity?: { bps: bigint; riskController: PublicKey };
+  /** keep the stakers' part of the fees for `leave` once a market has ended, instead of paying it into the buffer (docs/market-end.md). Only for a
+   *  Core that takes no payment into the buffer of a resolved market. Needs `liquidity` (`bps` may be 0), and it cannot be changed later. */
+  keepsAtEnd?: boolean;
 }) {
-  const d = Buffer.alloc(a.liquidity ? 248 : 240);   // Launcher.lean InitIx
+  if (a.keepsAtEnd && !a.liquidity) throw new Error("initLauncher: keepsAtEnd needs liquidity");
+  const d = Buffer.alloc(a.keepsAtEnd ? 256 : a.liquidity ? 248 : 240);   // Launcher.lean InitIx
   [a.protocolBps, a.bufferBps, a.minTradeFeeBps, a.bufCooldown, a.bufDelay].forEach((v, i) => d.writeBigUInt64LE(v, 8 + 8 * i));
   if (a.feedOwners.length > 3) throw new Error("initLauncher: feedOwners length above 3");
   a.feedOwners.forEach((k, i) => k.toBuffer().copy(d, 48 + 32 * i));
@@ -101,6 +105,7 @@ export function initLauncher(lp: PublicKey, a: {
   a.feedRelay?.toBuffer().copy(d, 176);
   a.pythPushProg?.toBuffer().copy(d, 208);
   if (a.liquidity) d.writeBigUInt64LE(a.liquidity.bps, 240);
+  if (a.keepsAtEnd) d.writeBigUInt64LE(1n, 248);
   return new TransactionInstruction({ programId: lp,
     keys: [w(a.cfg, true), r(a.percolator), r(a.dex), r(a.protocolOwner), r(a.insuranceModule), r(a.oracleAdapter),
       r(lp), r(deriveProgramData(lp)), r(a.authority, true), w(a.registry, true), ...(a.liquidity ? [r(a.liquidity.riskController)] : [])], data: d });
@@ -112,7 +117,8 @@ export interface LaunchParams {
   maxOi: bigint; maxStaleness: bigint; minMm: bigint; fundingCfg?: bigint; insuranceAuth?: PublicKey; bufferAuth?: PublicKey;
 }
 
-/** Op 1. `market` is a fresh Core account (MARKET_SIZE) and signs; its rent goes back to `creator` when it closes (`rentTo`). */
+/** Op 1. `market` is a fresh Core account (MARKET_SIZE) and signs; its rent goes back to `creator` when it closes (`rentTo`). In a config with
+ *  `keepsAtEnd` the market is never closed: its `rentTo` is the Clock sysvar, and its rent (about 0.004 SOL) stays. */
 export function launchMarket(lp: PublicKey, a: {
   cfg: PublicKey; record: PublicKey; creator: PublicKey; percolator: PublicKey; dex: PublicKey; market: PublicKey;
   mint: PublicKey; oracleAuth: PublicKey; splitPda: PublicKey; bump: number; bufBump: number; params: LaunchParams;
@@ -153,15 +159,36 @@ export function distribute(lp: PublicKey, a: {
   cfg: PublicKey; record: PublicKey; percolator: PublicKey; dex: PublicKey; market: PublicKey; splitPda: PublicKey;
   mint: PublicKey; dexVault: PublicKey; protocolTok: PublicKey; creatorTok: PublicKey; tokenProgram: PublicKey; bufTok: PublicKey; bufPool: PublicKey;
   liquidity?: { cfg: PublicKey; portfolio?: PublicKey | null };
+  /** needed once a market of a config with `keepsAtEnd` is resolved and something would be kept: without it the program then refuses (1139) */
+  keep?: boolean;
 }) {
   return new TransactionInstruction({
     programId: lp,
     keys: [r(a.cfg), w(a.record), r(a.percolator), r(a.dex), w(a.market), r(a.splitPda), r(a.mint), w(a.dexVault),
       w(a.protocolTok), w(a.creatorTok), r(a.tokenProgram), w(a.bufTok), r(a.bufPool),
       ...(a.liquidity ? [r(a.liquidity.cfg), ...(a.liquidity.portfolio ? [w(a.liquidity.portfolio)] : [])] : [])],
-    data: Buffer.from([2]),
+    data: Buffer.from(a.keep ? [2, 1] : [2]),
   });
 }
+/** Op 10, after the end of a market: give up `shares` of the buffer pool, at least `least` out of the buffer, and get in the same call the part of
+ *  `record.kept` that those shares are of the pool: `leavePart`. `shares` 0: all of them, when they are worth nothing in the buffer (the pool's
+ *  `Forfeit`). Send `distribute` (with `keep`) in front when the market's `rewardAccrued` is above
+ *  0: `leave` refuses otherwise. `dest`: a token account of the owner. `keptAt`: `record.keptAt`; while `record.kept` is 0, the `bufTok` of the
+ *  `distribute` in front. */
+export function leave(lp: PublicKey, a: {
+  cfg: PublicKey; record: PublicKey; percolator: PublicKey; dex: PublicKey; market: PublicKey; splitPda: PublicKey; mint: PublicKey; dexVault: PublicKey;
+  tokenProgram: PublicKey; insuranceModule: PublicKey; bufPool: PublicKey; receipt: PublicKey; owner: PublicKey; dest: PublicKey; keptAt: PublicKey; shares: bigint; least: bigint;
+}) {
+  const d = Buffer.alloc(17); d.writeUInt8(10, 0); d.writeBigUInt64LE(a.shares, 1); d.writeBigUInt64LE(a.least, 9);
+  return new TransactionInstruction({
+    programId: lp,
+    keys: [r(a.cfg), w(a.record), r(a.percolator), r(a.dex), w(a.market), r(a.splitPda), r(a.mint), w(a.dexVault), r(a.tokenProgram), r(a.insuranceModule),
+      w(a.bufPool), w(a.receipt), r(a.owner, true), w(a.dest), w(a.keptAt)],
+    data: d,
+  });
+}
+/** the part of the record's `kept` that `shares` of a buffer pool of `totalShares` get by `leave`, rounded down */
+export const leavePart = (kept: bigint, shares: bigint, totalShares: bigint) => (totalShares === 0n ? 0n : (kept * shares) / totalShares);
 /** Who gets what of `fees`, as the program pays it (Launcher.lean `splitProtocol`, `planBuffer`, `splitLiquidity`, `splitCreator`).
  *  `buffer`: the buffer can be paid (its pool is its own by `isOurBufferPool` and has `MIN_POOL_SHARES` or more; the market's status does not matter); `pool`: the creator's liquidity pool is there. */
 export function feeParts(rec: { protocolBps: bigint; bufferBps: bigint; liquidityBps: bigint }, fees: bigint, x: { buffer: boolean; pool: boolean }) {
@@ -354,13 +381,16 @@ export function parseLauncherCfg(b: Buffer) {
   return { version: b[4], feedRegistry: pk(b, 472), pythPushProg: pk(b, 504), percolator: pk(b, 8), dex: pk(b, 40), quoteMint: pk(b, 72), protocolOwner: pk(b, 104),
     insuranceModule: pk(b, 136), oracleAdapter: pk(b, 168), protocolBps: u64(b, 200), bufferBps: u64(b, 208),
     minTradeFeeBps: u64(b, 216), bufCooldown: u64(b, 224), bufDelay: u64(b, 232), marketCount: u64(b, 240),
-    feedOwners: [pk(b, 248), pk(b, 280), pk(b, 312)], betaGate: pk(b, 344), feedRelay: pk(b, 376), riskController: pk(b, 408), liquidityBps: u64(b, 440) };
+    feedOwners: [pk(b, 248), pk(b, 280), pk(b, 312)], betaGate: pk(b, 344), feedRelay: pk(b, 376), riskController: pk(b, 408), liquidityBps: u64(b, 440),
+    /** not 0: after the end of a market of this config the stakers' part of the fees is kept for `leave`, and `distribute` needs `keep` */ keepsAtEnd: b[448] };
 }
 export function parseMarketRecord(b: Buffer) {
   if (b.length !== MARKET_RECORD_SIZE || b.readUInt32LE(0) !== 0x524d4c50) throw new Error("not a MarketRecord");
   return { splitBump: b[4], verified: b[5], oracleClass: b[6], oracleBump: b[7], cfg: pk(b, 8), market: pk(b, 40), creator: pk(b, 72), marketId: u64(b, 104),
     protocolBps: u64(b, 112), cumProtocol: u64(b, 120), cumCreator: u64(b, 128), distributions: u64(b, 136),
-    launchSlot: u64(b, 144), tradeFeeBps: u64(b, 152), bufferBps: u64(b, 160), cumBuffer: u64(b, 168), adapterCfg: pk(b, 176), liquidityBps: u64(b, 208), cumLiquidity: u64(b, 216) };
+    launchSlot: u64(b, 144), tradeFeeBps: u64(b, 152), bufferBps: u64(b, 160), cumBuffer: u64(b, 168), adapterCfg: pk(b, 176), liquidityBps: u64(b, 208), cumLiquidity: u64(b, 216),
+    /** what waits for the stakers since the market ended, in `keptAt` */ kept: u64(b, 224),
+    /** the token account of the split address that holds `kept`: `distribute` takes no other as `bufTok` while it keeps */ keptAt: pk(b, 232) };
 }
 
 /**
