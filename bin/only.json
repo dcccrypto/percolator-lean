@@ -32,5 +32,15 @@
  ],
  "ten23": [
   "Percolator/Oracles/Proofs/AdapterCrank.lean"
+ ],
+ "ten21": [
+  "Percolator/Core/Proofs/TradeFill.lean",
+  "Percolator/Core/Proofs/TradeReduces.lean",
+  "Percolator/Core/Proofs/TakeoverFill.lean",
+  "Percolator/Core/Proofs/TradeAffords.lean"
+ ],
+ "ten26": [
+  "Percolator/Incentives/Proofs/CloseApplied.lean",
+  "Percolator/Incentives/Proofs/CloseAppliedWorks.lean"
  ]
 }

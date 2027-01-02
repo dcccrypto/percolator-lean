@@ -1,5 +1,5 @@
 import Lean
-open Lean Elab Command
+open Lean Elab Command Language
 
 /-! Mend FILE MODULE: replays a file. A command that still holds is taken as it is. For one that fails this program says so on
 stdout and tries the texts it gets on stdin, one JSON line each, until it is told which one to take. It proves nothing itself. -/
@@ -20,8 +20,28 @@ structure Tried where
   hints : Array String := #[]
   warns : Array (Nat × Nat × String) := #[]
 
-/-- Every command of `text`, one after the other. -/
-partial def try_ (st0 : Command.State) (text : String) (ms : Nat) (lint := false) : IO Tried := do
+/-- An earlier try: Lean takes up a proof again at the first step that differs, as it does in the editor. -/
+structure Kept where
+  text : String
+  stx : Syntax
+  snap : SnapshotTask DynamicSnapshot
+
+def common (a b : String) : Nat := Id.run do
+  let (a, b) := (a.toUTF8, b.toUTF8)
+  let mut i := 0
+  while i < a.size && i < b.size && a[i]! == b[i]! do i := i + 1
+  return i
+
+def closest (ks : Array Kept) (text : String) : Option Kept :=
+  (ks.foldl (fun (b : Option (Nat × Kept)) k =>
+    let n := common k.text text
+    match b with
+    | some (m, _) => if m ≥ n then b else some (n, k)
+    | none => some (n, k)) none).map (·.2)
+
+/-- Every command of `text`, one after the other. With `keep` the first one starts from the closest earlier try. -/
+partial def try_ (st0 : Command.State) (text : String) (ms : Nat) (lint := false) (keep : Option (IO.Ref (Array Kept)) := none) :
+    IO Tried := do
   let ictx := Parser.mkInputContext text "<cand>"
   let tk ← IO.CancelToken.new
   let done ← IO.mkRef false
@@ -32,7 +52,7 @@ partial def try_ (st0 : Command.State) (text : String) (ms : Nat) (lint := false
       IO.sleep 20
   let mut st := { st0 with messages := {}, infoState := { enabled := lint } }
   let mut ps : Parser.ModuleParserState := {}
-  let mut parse := false; let mut thrown := false
+  let mut parse := false; let mut thrown := false; let mut first := true; let mut more : Array Message := #[]
   let mut errs : Array (Nat × Nat × String) := #[]
   repeat
     let sc := st.scopes.head!
@@ -41,24 +61,38 @@ partial def try_ (st0 : Command.State) (text : String) (ms : Nat) (lint := false
     if msgs.hasErrors then parse := true; errs := errs.push (ps'.pos.byteIdx, ps'.pos.byteIdx, "parse"); break
     ps := ps'
     if Parser.isTerminalCommand stx then break
-    let ctx : Command.Context := { fileName := "<cand>", fileMap := ictx.fileMap, snap? := none, cancelTk? := some tk }
+    let prom : IO.Promise DynamicSnapshot ← IO.Promise.new
+    let kept := if first then keep else none
+    let old ← match kept with
+      | some r => pure (closest (← r.get) text)
+      | none => pure none
+    let ctx : Command.Context := { fileName := "<cand>", fileMap := ictx.fileMap, cancelTk? := some tk,
+      snap? := if kept.isSome then some { old? := old.map fun k => ⟨k.stx, k.snap⟩, new := prom } else none }
     let ref ← IO.mkRef st
     match ← ((elabCommandTopLevel stx) ctx ref).toBaseIO with
     | .ok _ => pure ()
     | .error _ => thrown := true
     st ← ref.get
+    prom.resolve <| .ofTyped { diagnostics := .empty : SnapshotLeaf }
+    first := false
+    if let some r := kept then
+      let snap : SnapshotTask DynamicSnapshot := { stx? := some stx, task := prom.result!, cancelTk? := none }
+      -- what the steps said stands in their snapshots
+      for x in (toSnapshotTree snap.get).getAll do more := more ++ x.diagnostics.msgLog.toArray
+      r.modify fun a => (if a.size ≥ 10 then a.eraseIdx! 0 else a).push { text, stx, snap }
     if thrown || (← tk.isSet) then break
   let cut ← tk.isSet
   done.set true
   let _ ← IO.wait timer
-  for m in st.messages.toList do
+  let said := more.toList ++ st.messages.toList
+  for m in said do
     let s ← m.data.toString
     -- `sorry` is no proof
     if m.severity == .error || (s.splitOn "declaration uses").length > 1 then
       errs := errs.push ((ictx.fileMap.ofPosition m.pos).byteIdx, (ictx.fileMap.ofPosition (m.endPos.getD m.pos)).byteIdx, (s.take 700).toString)
   let mut hints : Array String := #[]
   let mut warns := #[]
-  for m in st.messages.toList do
+  for m in said do
     if m.severity == .warning then
       warns := warns.push ((ictx.fileMap.ofPosition m.pos).byteIdx, (ictx.fileMap.ofPosition (m.endPos.getD m.pos)).byteIdx, ((← m.data.toString).take 400).toString)
     if m.severity == .information then
@@ -106,11 +140,16 @@ unsafe def main (args : List String) : IO UInt32 := do
     say (report "broken" r [("from", b.byteIdx), ("to", e.byteIdx), ("line", (ictx.fileMap.toPosition b).line),
       ("text", whole), ("val", match val with | some v => toJson v | none => Json.null)])
     let _ := from_
+    let keep ← IO.mkRef (#[] : Array Kept)
+    let slow := (← IO.getEnv "MEND_FRESH").isSome
     repeat
       let .ok j := Json.parse (← inp.getLine) | IO.eprintln "no answer"; return 4
       let .ok t := j.getObjValAs? String "text" | IO.eprintln "no text"; return 4
       let r ← try_ st t ((j.getObjValAs? Nat "ms").toOption.getD 600000)
         ((j.getObjValAs? Bool "lint").toOption.getD false)
+        -- what is taken, and the last look at a text, are run from the beginning
+        (if slow || (j.getObjValAs? Bool "fresh").toOption.getD false || (j.getObjValAs? Bool "lint").toOption.getD false || (j.getObjValAs? Bool "take").toOption.getD false then none
+          else some keep)
       say (report "try" r)
       if (j.getObjValAs? Bool "take").toOption.getD false then st := r.st; break
   say (Json.mkObj [("kind", "end")])

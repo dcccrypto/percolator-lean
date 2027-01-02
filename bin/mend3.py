@@ -436,7 +436,8 @@ class Mender:
                 return r
             s.ask=inner
         how,ts=s.found(old)
-        if how and (how!='passes' or s.changed): ts=[s.polish(''.join(ts))]
+        if how and (how!='passes' or s.changed):
+            x=s.polish(''.join(ts));how,ts=(how,[x]) if x else (None,None)
         s.ask=ask
         return ('statement' if how=='passes' and s.changed else how),([pre]+ts if how else ts)
     def statement(s,pre,holds):
@@ -473,7 +474,10 @@ class Mender:
                 if s.ask(x,30000)['ok']: t=x;hit=True;break
             if not hit: i+=1
         for _ in range(8):
-            r=s.ask(t,60000,lint=True);s.warns=[w['m'] for w in r.get('warns',[])]
+            r=s.ask(t,60000,lint=True)
+            # the last word has a run from the beginning, without anything kept from earlier tries
+            if not r['ok']: return None
+            s.warns=[w['m'] for w in r.get('warns',[])]
             for w in r.get('warns',[]):
                 b=t.encode();u=b[w['a']:w['b']].decode(errors='ignore');x=None
                 if 'unused variable' in w['m'] and re.match(r"^[\w']+$",u): x=(b[:w['a']]+b'_'+b[w['b']:]).decode()

@@ -57,6 +57,7 @@ import functools
 def dirty(m): return m in changed or (SYN is not None and M[m]==SYN['file']) or any(dirty(x) for x in imp[m])
 ROOT=os.environ.get('ROOTS','').split(',')
 todo={m for m in M if isp(M[m]) and dirty(m) and (ROOT==[''] or M[m].split('/')[1] in ROOT)}
+CHECK=bool(os.environ.get('CHECK'))
 ONLY=json.load(open(os.path.dirname(os.path.abspath(__file__))+'/only.json')).get(C) if os.environ.get('ONLY') else None
 if ONLY:
     def deep(m,o):
@@ -99,11 +100,19 @@ def work(m):
     if r.returncode==0: note(file=f,what='holds',s=round(time.time()-t0,1));return
     src=open(f).read();b=src.encode();tr=dict((n,x) for n,x in commands(truth.get(f,src)) if n);old={n for n,_ in commands(src)};inserted=set()
     p=subprocess.Popen(['lean','--run',BED+'/Mend.lean',f,m],stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True,bufsize=1)
+    cnt=[0,0,0,0,0]
     def ask(t,ms,take=False,lint=False):
         p.stdin.write(json.dumps(dict(text=t,ms=int(ms),take=take,lint=lint))+'\n');p.stdin.flush()
         l=p.stdout.readline()
         if not l: raise EOFError(p.stderr.read()[-300:])
-        return json.loads(l)
+        r=json.loads(l);cnt[0]+=1
+        # every 12th try once more from the beginning: does taking up a proof in the middle change the verdict?
+        if CHECK and not take and not lint and not r.get('parse') and cnt[0]%12==0:
+            p.stdin.write(json.dumps(dict(text=t,ms=int(ms),fresh=True))+'\n');p.stdin.flush();q=json.loads(p.stdout.readline())
+            a=lambda x:(x['ok'],[(e['a'],e['m'][:80]) for e in x['errs'][:1]])
+            cnt[1]+=1;cnt[2]+=r['ms'];cnt[3]+=q['ms']
+            if not r['cut'] and not q['cut'] and a(r)!=a(q): cnt[4]+=1;note(file=f,what='CHECK differs',kept=a(r),fresh=a(q),errs=r['errs'][:2],errs2=q['errs'][:2])
+        return r
     edits=[]
     for l in p.stdout:
         if not l.startswith('{'): sys.stderr.write(l);continue
@@ -137,6 +146,7 @@ def work(m):
         edits.append((j['from'],j['to'],x if not (SYN and paid) else t[:len(t.encode()[:j['val']].decode())]+':= sorry'))
         note(file=f,name=n,what='paid' if paid else 'mended',how=how,thm=thm,stmt=bool(thm and j['errs'] and j['errs'][0]['a']<j['val']),tries=M_.n,s=round(time.time()-t1,1),err=err,same_as_his=' '.join(x.split())==' '.join(tr.get(n,'').split()),text=x if not paid else None,best=getattr(M_,'best',None) if paid else None,changed=getattr(M_,'changed',None),warns=getattr(M_,'warns',None))
     rc=p.wait()
+    if cnt[1]: note(file=f,what='CHECK',pairs=cnt[1],ms_kept=cnt[2],ms_fresh=cnt[3],differ=cnt[4])
     for a,z,x in sorted(edits,reverse=True): b=b[:a]+x.encode()+b[z:]
     open(f,'wb').write(b);r=compile_(m)
     note(file=f,what='compiles' if r.returncode==0 else 'FAILS',rc=rc,warn=[l[:200] for l in r.stdout.split('\n') if ': warning' in l and 'declaration uses' not in l][:5],err=r.stdout[:400] if r.returncode else '',s=round(time.time()-t0,1))

@@ -20,7 +20,7 @@ jobs:
       matrix: { shard: '${{ fromJson(needs.plan.outputs.shards) }}' }
     runs-on: ubuntu-latest
     timeout-minutes: 340
-    env: { BUDGET: '${{ fromJson(needs.plan.outputs.p).budget }}', MENDER: '${{ fromJson(needs.plan.outputs.p).mender }}', ONLY: '${{ fromJson(needs.plan.outputs.p).only }}' }
+    env: { BUDGET: '${{ fromJson(needs.plan.outputs.p).budget }}', MENDER: '${{ fromJson(needs.plan.outputs.p).mender }}', ONLY: '${{ fromJson(needs.plan.outputs.p).only }}', CHECK: '${{ fromJson(needs.plan.outputs.p).check }}' }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -40,6 +40,8 @@ jobs:
           case ${{ matrix.shard }} in ten*) ;; *) git checkout -q ${{ matrix.shard }};; esac; export LEAN_PATH="$(lake env printenv LEAN_PATH)"
           python3 $GITHUB_WORKSPACE/bin/mendtree.py ${{ matrix.shard }} /tmp/out/${{ matrix.shard }}.jsonl
           git diff HEAD > /tmp/out/${{ matrix.shard }}.diff
+      - if: fromJson(needs.plan.outputs.p).kind == 'cli'
+        run: bash bin/runcli.sh ${{ matrix.shard }} "${{ fromJson(needs.plan.outputs.p).roots }}"
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: 'out-${{ matrix.shard }}', path: /tmp/out, retention-days: 7 }
