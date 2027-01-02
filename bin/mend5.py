@@ -36,6 +36,7 @@ def main():
         p.stdin.write(json.dumps(dict(text=t,ms=int(ms),stop=stop))+'\n');p.stdin.flush();l=p.stdout.readline()
         if not l: raise EOFError
         return json.loads(l)
+    SRC=open(f).read().split('\n');EARLY=lambda ln:[m.group(2) for m in T.DECLARATION.finditer('\n'.join(SRC[:int(ln)-1])) if m.group(1)=='theorem']
     with open(out,'a') as h:
         for l in p.stdout:
             if not l.startswith('{"ask"'):
@@ -47,7 +48,7 @@ def main():
                 if not a['ok']:
                     rec['err']=(a['errs'] or [{}])[0].get('m','cut')[:200];rec['errs']=[e['m'] for e in a['errs'][:3]]
                     for nm in('pool0','pool1'):
-                        m=Mender(ask,j[nm],budget,int(min(20000,max(4000,5*a['ms']))));how,ts=m.go(j['old'])
+                        m=Mender(ask,j[nm],budget,int(min(20000,max(4000,5*a['ms']))),earlier=EARLY(ln) if nm=='pool1' else ());how,ts=m.go(j['old'])
                         rec[nm]=dict(how=how,way=getattr(m,'way',None),tries=m.n,s=round(time.time()-m.t0,1),text=''.join(ts) if ts else None)
                         if how: break
                 p.stdin.write('stop\n');p.stdin.flush()

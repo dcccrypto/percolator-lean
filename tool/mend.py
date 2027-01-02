@@ -3,17 +3,17 @@
 
   python3 -B scripts/mend.py [--left FILE] [MODULE ...]
 
-Change the program, then run this, for example on the modules that the gate names. It builds them, and where a theorem under
-Proofs/ fails it looks for a small edit of its old proof that holds: names and numbers that the change renamed, a premise, a
-field or an argument more or less, facts that changed places. It writes the edit into the file, builds on, and ends with your
-gate's `lake build --wfail`. `git diff` shows all it did.
+Change the program, then run this, for example on the modules that the gate names. It builds them, and where a theorem
+under Proofs/ fails it looks for a small edit of its old proof that holds: names and numbers that the change renamed, a
+premise, a part or an argument more or less, facts that changed places. It writes the edit into the file, builds on, and
+ends with your gate's `lake build --wfail`. `git diff` shows all it did.
 
-It learns from the change of the program and from proofs that are repaired already. Repair one by hand, run it again, and it
-tries the same on the others. --left FILE: the theorems it could not mend, each with its old proof, the error, the goal and the
-best edit so far, as tasks for lean-svm/scripts/lean_prover.py.
+It learns from the change of the program and from proofs that are repaired already: repair one by hand, run it again, and
+it tries the same on the others. --left FILE: the theorems it could not mend, each with its old proof, the error, the
+goal and the best edit so far, as tasks for lean-svm/scripts/lean_prover.py.
 
-It edits proofs. A statement under Proofs/ changes only where a name of the program is gone, to its new name, and the list shows
-it. Any other new statement is only proposed. It never touches a definition, an Audit page or an Impl file.
+It edits proofs. A statement under Proofs/ changes only where a name of the program is gone, to its new name, and the
+list shows it. Any other new statement is only proposed. It never touches a definition, an Audit page or an Impl file.
 """
 
 import argparse
@@ -381,10 +381,11 @@ Pair = collections.namedtuple("Pair", "cold unrelated distance number left middl
 class Mender:
     """The search for one theorem: makes edits of its old proof and lets Lean judge each."""
 
-    def __init__(self, ask, pool, budget, tryms, tpl=(), gone=None):
+    def __init__(self, ask, pool, budget, tryms, tpl=(), gone=None, earlier=()):
         """`ask` sends a text to Lean, `pool` are the edits the change teaches, `budget` is seconds for this theorem.
-        `gone`: names that the change replaced, each with its one new name."""
+        `gone`: names that the change replaced, each with its one new name. `earlier`: theorems before this one."""
         self.gone = dict(gone or {})
+        self.earlier = list(earlier)[-12:]
         self.changed = None
         self.forced = True
         self.tpl = [(list(left), list(right)) for left, right in tpl][:40]
@@ -894,6 +895,10 @@ class Mender:
                     for many in (1, 2, 3):
                         extra = tokenize(", (by first | assumption | rfl | omega | simp_all)" * many)
                         yield step.tokens[:at] + extra + step.tokens[at:]
+                    # a new promise in a bundle: one of the last theorems of this file, not used here yet
+                    for name in reversed(self.earlier):
+                        if name not in step.words:
+                            yield step.tokens[:at] + [",", " ", name] + step.tokens[at:]
                     # a new field that is data, in an example
                     for value in ("false", "true", "0", "none"):
                         yield step.tokens[:at] + [",", " ", value] + step.tokens[at:]
@@ -1395,7 +1400,7 @@ def path(module):
 
 
 class Tree:
-    """What the change teaches: edits of the program, repairs that you made already, and the repairs found on the way."""
+    """What the change teaches: edits of the program, repairs that are made already, and those found on the way."""
 
     def __init__(self, since):
         """Read from git what changed since `since`."""
@@ -1582,7 +1587,9 @@ def mend_file(tree, module, secs):
                 continue
             limit = int(min(20000, max(4000, 5 * job["ms"])))
             templates_ = [template for template, _ in tree.tpl.most_common(40)]
-            mender = Mender(lean.ask, tree.pool(), secs, limit, tpl=templates_, gone=tree.gone)
+            before = content[: job["from"]].decode()
+            earlier = [m.group(2) for m in DECLARATION.finditer(before) if m.group(1) == "theorem"]
+            mender = Mender(lean.ask, tree.pool(), secs, limit, templates_, tree.gone, earlier)
             started = time.time()
             how, pieces = mender.go(text, job["val"])
             if how and mender.forced:
