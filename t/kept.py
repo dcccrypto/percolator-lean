@@ -8,15 +8,15 @@ for _ in range(60):
     for a,b in r.sample(alt,r.randint(1,3)): t=t.replace(a,b)
     T.append(t)
 p=subprocess.Popen(['lean','--run','bed/Mend.lean','t/K.lean','K'],stdin=subprocess.PIPE,stdout=subprocess.PIPE,text=True,bufsize=1)
-def ask(t,fresh):
-    p.stdin.write(json.dumps(dict(text=t,ms=60000,fresh=fresh))+'\n');p.stdin.flush();return json.loads(p.stdout.readline())
+def ask(t,fresh,stop=False):
+    p.stdin.write(json.dumps(dict(text=t,ms=60000,fresh=fresh,stop=stop))+'\n');p.stdin.flush();return json.loads(p.stdout.readline())
 for l in p.stdout:
     print(l[:200].strip())
     if 'broken' in l: break
 else: sys.exit('no broken theorem seen')
-bad=0;a=b=0;oks=0
+bad=0;a=b=c=0;oks=0
 for t in T:
-    x,y=ask(t,False),ask(t,True);a+=x['ms'];b+=y['ms'];oks+=y['ok']
-    f=lambda z:(z['ok'],sorted((e['a'],e['m']) for e in z['errs'])[:1],z['hints'] if z['ok'] else 0)
+    x,y=ask(t,False),ask(t,True);z=ask(t+' ',False,True);c+=z['ms'];bad+=z['ok']!=y['ok'];a+=x['ms'];b+=y['ms'];oks+=y['ok']
+    f=lambda z:(z['ok'],sorted((e['a'],e['m']) for e in z['errs']),z['hints'])
     if f(x)!=f(y): bad+=1;print('DIFFERS\n',t,'\n kept ',f(x),'\n fresh',f(y))
-print(len(T),'tries,',oks,'hold,',bad,'differ; ms kept',a,'fresh',b);p.kill();sys.exit(bad>0)
+print(len(T),'tries,',oks,'hold,',bad,'differ; ms kept',a,'fresh',b,'stopped at the first error',c);p.kill();sys.exit(bad>0)

@@ -53,8 +53,8 @@ class Tree:
 def mend_file(tree,m,secs):
     f=path(m);src=open(f).read();b=src.encode();edits=[];left=[];done=[]
     p=subprocess.Popen(['lake','env','lean','--run',HERE+'/Mend.lean',f,m],stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,text=True,bufsize=1)
-    def ask(t,ms,take=False,lint=False):
-        p.stdin.write(json.dumps(dict(text=t,ms=int(ms),take=take,lint=lint))+'\n');p.stdin.flush();l=p.stdout.readline()
+    def ask(t,ms,take=False,lint=False,stop=False):
+        p.stdin.write(json.dumps(dict(text=t,ms=int(ms),take=take,lint=lint,stop=stop))+'\n');p.stdin.flush();l=p.stdout.readline()
         if not l: raise EOFError('Lean stopped')
         return json.loads(l)
     try:

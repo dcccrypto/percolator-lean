@@ -101,10 +101,16 @@ class Mender:
         s.names=list(names);s.defs=list(defs)
         s.tag=None;s.pairs=[];s.best=None;s.fresh=list(fresh);s.ask=ask;s.pool=pool;s.t0=time.time();s.budget=budget;s.ms=tryms;s.n=0;s.seen={}
     def left(s): return s.budget-(time.time()-s.t0)
-    def ev(s,ts):
+    def ev(s,ts,better=None):
+        """`better`: does this outcome look like progress? If not, Lean may stop at the first error: a full run can only look worse."""
         t=''.join(ts)
         if t in s.seen: return None
-        s.n+=1;r=s.ask(t,int(max(1000,min(s.ms,s.left()*1000))));s.seen[t]=1
+        s.n+=1;s.seen[t]=1;ms=lambda:int(max(1000,min(s.ms,s.left()*1000)))
+        if better:
+            y=s.look(t,s.ask(t,ms(),stop=True))
+            if y[3]['ok'] or not better(y): return y
+        return s.look(t,s.ask(t,ms()))
+    def look(s,t,r):
         if r['ok']: return (0,0,[],r)
         e=r['errs'] or [dict(a=0,b=0,m='cut')]
         if r.get('cut'): return (10**6,9,e,r)
@@ -545,10 +551,15 @@ class Mender:
             if y is None: continue
             if y[3]['ok']: return 'known one',x
             if key(x,y,1)<key(ts,r,0): put(x,y,1)
-        gen={}
+        gen={};turn=0
         while q and s.left()>0 and s.n<6000:
             # best state first, in slices: as soon as an edit moves the error on, the search goes on from there
-            _,i,x0,y0,d,tags=heapq.heappop(q);k0=key(x0,y0,d);g,spent=gen.pop(i,(None,0))
+            turn+=1
+            if turn%2==0:
+                # every second slice goes to the state with the fewest edits: what looked like progress may be none
+                e=min(q,key=lambda e:(e[4],e[0]));q.remove(e);heapq.heapify(q)
+            else: e=heapq.heappop(q)
+            _,i,x0,y0,d,tags=e;k0=key(x0,y0,d);g,spent=gen.pop(i,(None,0))
             if g is None:
                 g=s.edits(x0,y0[2])
                 if s.best is None or y0[0]<s.best[0]: s.best=(y0[0],d,s.n,y0[2][0]['m'][:600],''.join(x0))
@@ -556,7 +567,7 @@ class Mender:
             for _ in range(60):
                 s.tag=None;x=next(g,None);tg=s.tag
                 if x is None or s.left()<=0: break
-                y=s.ev(x)
+                y=s.ev(x,lambda y:key(x,y,d+1)<k0)
                 if y is None: continue
                 spent+=1
                 if y[3]['ok']: return 'search',x
@@ -574,8 +585,8 @@ def main():
     if not J: return
     open(todo,'w').write(''.join(json.dumps(dict(line=l,cands=[dict(id='ask',text='')]))+'\n' for l in sorted(J)))
     p=subprocess.Popen(['lean','--run',bed+'/Replay.lean',f,todo,out+'.x','30'],stdin=subprocess.PIPE,stdout=subprocess.PIPE,text=True,bufsize=1)
-    def ask(t,ms,lint=False):
-        p.stdin.write(json.dumps(dict(text=t,ms=ms))+'\n');p.stdin.flush();l=p.stdout.readline()
+    def ask(t,ms,lint=False,stop=False):
+        p.stdin.write(json.dumps(dict(text=t,ms=ms,stop=stop))+'\n');p.stdin.flush();l=p.stdout.readline()
         if not l: raise EOFError
         return json.loads(l)
     with open(out,'a') as h:

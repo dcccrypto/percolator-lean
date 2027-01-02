@@ -101,15 +101,15 @@ def work(m):
     src=open(f).read();b=src.encode();tr=dict((n,x) for n,x in commands(truth.get(f,src)) if n);old={n for n,_ in commands(src)};inserted=set()
     p=subprocess.Popen(['lean','--run',BED+'/Mend.lean',f,m],stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=open(OUT+'.'+os.path.basename(f)+'.err','w'),text=True,bufsize=1)
     cnt=[0,0,0,0,0]
-    def ask(t,ms,take=False,lint=False):
-        p.stdin.write(json.dumps(dict(text=t,ms=int(ms),take=take,lint=lint))+'\n');p.stdin.flush()
+    def ask(t,ms,take=False,lint=False,stop=False):
+        p.stdin.write(json.dumps(dict(text=t,ms=int(ms),take=take,lint=lint,stop=stop))+'\n');p.stdin.flush()
         l=p.stdout.readline()
         if not l: raise EOFError('Lean stopped')
         r=json.loads(l);cnt[0]+=1
         # every 12th try once more from the beginning: does taking up a proof in the middle change the verdict?
         if CHECK and not take and not lint and not r.get('parse') and cnt[0]%12==0:
             p.stdin.write(json.dumps(dict(text=t,ms=int(ms),fresh=True))+'\n');p.stdin.flush();q=json.loads(p.stdout.readline())
-            a=lambda x:(x['ok'],[(e['a'],e['m'][:80]) for e in x['errs'][:1]])
+            a=lambda x:(x['ok'],[] if stop else [(e['a'],e['m'][:80]) for e in x['errs'][:1]])
             cnt[1]+=1;cnt[2]+=r['ms'];cnt[3]+=q['ms']
             if not r['cut'] and not q['cut'] and a(r)!=a(q): cnt[4]+=1;note(file=f,what='CHECK differs',kept=a(r),fresh=a(q),errs=r['errs'][:2],errs2=q['errs'][:2])
         return r

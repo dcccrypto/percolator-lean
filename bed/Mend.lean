@@ -48,8 +48,8 @@ partial def failed (t : SnapshotTree) : BaseIO Bool := do
   return false
 
 /-- Every command of `text`, one after the other. With `keep` the first one starts from the closest earlier try. -/
-partial def try_ (st0 : Command.State) (text : String) (ms : Nat) (lint := false) (keep : Option (IO.Ref (Array Kept)) := none) :
-    IO Tried := do
+partial def try_ (st0 : Command.State) (text : String) (ms : Nat) (lint := false) (keep : Option (IO.Ref (Array Kept)) := none)
+    (stop := false) : IO Tried := do
   let ictx := Parser.mkInputContext text "<cand>"
   let tk ← IO.CancelToken.new
   let done ← IO.mkRef false
@@ -59,7 +59,7 @@ partial def try_ (st0 : Command.State) (text : String) (ms : Nat) (lint := false
   let timer ← IO.asTask (prio := .dedicated) do
     while !(← done.get) do
       if (← IO.monoMsNow) - t0 > ms then tk.set; break
-      if keep.isSome then
+      if keep.isSome && stop then
         if ← IO.hasFinished prom1.result! then
           if ← failed (toSnapshotTree prom1.result!.get) then early.set true; tk.set; break
       IO.sleep 10
@@ -165,6 +165,8 @@ unsafe def main (args : List String) : IO UInt32 := do
         -- what is taken, and the last look at a text, are run from the beginning
         (if slow || (j.getObjValAs? Bool "fresh").toOption.getD false || (j.getObjValAs? Bool "lint").toOption.getD false || (j.getObjValAs? Bool "take").toOption.getD false then none
           else some keep)
+        -- `stop`: the first error is enough
+        ((j.getObjValAs? Bool "stop").toOption.getD false)
       say (report "try" r)
       if (j.getObjValAs? Bool "take").toOption.getD false then st := r.st; break
   say (Json.mkObj [("kind", "end")])

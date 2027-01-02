@@ -57,8 +57,8 @@ partial def failed (t : SnapshotTree) : BaseIO Bool := do
       if ← failed c.task.get then return true
   return false
 
-def run (st : Command.State) (text : String) (stx : Syntax) (ms : Nat) (keep : Option (IO.Ref (Array Kept)) := none) :
-    IO (Command.State × Bool × Nat) := do
+def run (st : Command.State) (text : String) (stx : Syntax) (ms : Nat) (keep : Option (IO.Ref (Array Kept)) := none)
+    (stop := false) : IO (Command.State × Bool × Nat) := do
   let tk ← IO.CancelToken.new
   let done ← IO.mkRef false
   let prom : IO.Promise DynamicSnapshot ← IO.Promise.new
@@ -67,7 +67,7 @@ def run (st : Command.State) (text : String) (stx : Syntax) (ms : Nat) (keep : O
     let t0 ← IO.monoMsNow
     while !(← done.get) do
       if (← IO.monoMsNow) - t0 > ms then tk.set; break
-      if keep.isSome then
+      if keep.isSome && stop then
         if ← IO.hasFinished prom.result! then
           if ← failed (toSnapshotTree prom.result!.get) then early.set true; tk.set; break
       IO.sleep 10
@@ -270,7 +270,7 @@ unsafe def main (args : List String) : IO UInt32 := do
               out.putStrLn (Json.mkObj [("ok", false), ("ms", 0), ("parse", true),
                 ("errs", Json.arr #[Json.mkObj [("a", pend.pos.byteIdx - base), ("b", pend.pos.byteIdx - base), ("m", "parse")]])]).compress
               out.flush; continue
-            let mut (st', cut, t) ← run st text cs lim (some keep)
+            let mut (st', cut, t) ← run st text cs lim (some keep) ((j.getObjValAs? Bool "stop").toOption.getD false)
             -- what holds is run once more from the beginning
             if !cut && !st'.messages.hasErrors then (st', cut, t) ← run st text cs (max lim 60000)
             let errs ← errorsOf st' text base
