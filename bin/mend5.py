@@ -32,10 +32,18 @@ def main():
     if not J: return
     open(todo,'w').write(''.join(json.dumps(dict(line=l,cands=[dict(id='ask',text='')]))+'\n' for l in sorted(J)))
     p=subprocess.Popen(['lean','--run',bed+'/Replay.lean',f,todo,out+'.x','30'],stdin=subprocess.PIPE,stdout=subprocess.PIPE,text=True,bufsize=1)
+    last=[0]
+    def TR(t,r):
+        # which question makes Lean grow?
+        if not os.environ.get('TRACE'): return
+        try: m=int(next(l for l in open(f'/proc/{p.pid}/status') if l.startswith('VmRSS')).split()[1])//1024
+        except Exception: m=-1
+        if r is None or m>last[0]+150 or r['ms']>3000: open(out+'.trace','a').write(json.dumps(dict(mb=m,was=last[0],ms=r and r['ms'],cut=r and r['cut'],text=t),ensure_ascii=False)+'\n')
+        last[0]=max(m,0)
     def ask(t,ms,lint=False,stop=False):
         p.stdin.write(json.dumps(dict(text=t,ms=int(ms),stop=stop))+'\n');p.stdin.flush();l=p.stdout.readline()
-        if not l: raise EOFError
-        return json.loads(l)
+        if not l: TR(t,None);raise EOFError
+        TR(t,json.loads(l));return json.loads(l)
     SRC=open(f).read().split('\n');EARLY=lambda ln:[m.group(2) for m in T.DECLARATION.finditer('\n'.join(SRC[:int(ln)-1])) if m.group(1)=='theorem']
     with open(out,'a') as h:
         for l in p.stdout:

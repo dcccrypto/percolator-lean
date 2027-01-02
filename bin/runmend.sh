@@ -11,7 +11,7 @@ export LEAN_PATH="$(lake env printenv LEAN_PATH):$BED"
     if [ "$a" -lt 1500 ]; then echo "$(date +%T) KILL free $a MB, biggest $2 MB $(tr '\0' ' ' < /proc/$1/cmdline | cut -c1-200)" >> $O/mem.txt; kill -9 $1; sleep 4; fi; done ) &
 W=$!
 one(){ f=$(basename "$1" .jobs); o=$O/$f.jsonl; f=${f//+//}
-  for k in 1 2 3 4; do ( ulimit -v 48000000; timeout 9000 python3 $GITHUB_WORKSPACE/bin/${MENDER:-mend}.py "$f" "$1" "$o" ) 2> "$o.err" && return 0; echo "$f: try $k: $(tail -c 300 "$o.err")"; done; }
+  for k in 1 2 3 4; do ( ulimit -v 48000000; ulimit -d ${DCAP:-9000000}; timeout 9000 python3 $GITHUB_WORKSPACE/bin/${MENDER:-mend}.py "$f" "$1" "$o" ) 2> "$o.err" && return 0; echo "$f: try $k: $(tail -c 300 "$o.err")"; done; }
 export -f one
 ls -S $J/*.jobs | xargs -P $P -I{} bash -c 'one {}'
 kill $W; cat $O/*.jsonl | wc -l
