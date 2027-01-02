@@ -1,0 +1,102 @@
+# Only on ci/matcher-0102: every module that imports the changed matcher (six parts, and the dispatch statements), all programs with their pins, the whole runner, and the two verify scripts of the record.
+name: matcher
+on: { push: { branches: ['ci/matcher-0102'] } }
+permissions: { contents: read, actions: read }
+concurrency: { group: matcher-0102, cancel-in-progress: true }
+defaults: { run: { shell: bash } }
+jobs:
+  proofs:
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    strategy: { fail-fast: false, matrix: { g: [p1, p2, p3, p4, p5, p6, statements] } }
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - run: |
+          sudo fallocate -l 24G /mnt/sw && sudo chmod 600 /mnt/sw && sudo mkswap /mnt/sw && sudo swapon /mnt/sw
+          curl -sSfL --retry 8 --retry-all-errors -o /tmp/e.sh https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh && sh /tmp/e.sh -y --default-toolchain none && echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - name: The kept build
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          run=53217515503; part=${{ matrix.g }}; case $part in p1|statements) run=53209907191; part=p1;; esac
+          mkdir -p .lake; gh run download $run -R "$GITHUB_REPOSITORY" -n lake-$part -D /tmp/prev
+          tar -C .lake -I zstd -xf /tmp/prev/lake.tar.zst; rm -r /tmp/prev
+      - name: ${{ matrix.g }}
+        timeout-minutes: 325
+        run: |
+          r=0
+          if [ ${{ matrix.g }} = statements ]; then
+            { lake build $(sed -nE 's/^(public )?(meta )?import (all )?([A-Za-z0-9_.]+).*/\4/p' scripts/DispatchStatements.lean) && lake env lean -DwarningAsError=true scripts/DispatchStatements.lean; } > /tmp/p.log 2>&1 || r=$?
+          else lake build --wfail $(cat .github/proof-groups/${{ matrix.g }}.txt) > /tmp/p.log 2>&1 || r=$?; fi
+          { grep -nE 'error:|warning:|declaration uses|sorryAx' -A30 /tmp/p.log || true; } | head -500
+          echo "warnings: $(grep -c 'warning:' /tmp/p.log || true)"; tail -5 /tmp/p.log; exit $r
+      - if: always() && matrix.g != 'statements'
+        run: tar -C .lake -I 'zstd -3 -T0' -cf /tmp/lake.tar.zst . && ls -l /tmp/lake.tar.zst
+      - uses: actions/upload-artifact@v4
+        if: always() && matrix.g != 'statements'
+        with: { name: "lake-${{ matrix.g }}", path: /tmp/lake.tar.zst, retention-days: 3, compression-level: 0 }
+  programs:
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - run: |
+          sudo fallocate -l 20G /mnt/sw && sudo chmod 600 /mnt/sw && sudo mkswap /mnt/sw && sudo swapon /mnt/sw
+          curl -sSfL --retry 8 --retry-all-errors -o /tmp/e.sh https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh && sh /tmp/e.sh -y --default-toolchain none && echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+          rustup toolchain install 1.98.1 --profile minimal
+      - name: The programs of devnet
+        run: |
+          git fetch -q --depth 1 origin track/devnet
+          mkdir -p old build
+          for p in percolator oracle_adapter oracle_amm_matcher percolator_vault; do
+            git show "FETCH_HEAD:companions/tools/scenario-harness/elfs/core_$p.so" > old/$p.so; done
+          sha256sum old/*.so; cp old/*.so build/
+      - name: Rows on the programs of devnet (all red)
+        run: |
+          cd svm-runner; cargo +1.98.1 test --release matcher_tests > /tmp/old.log 2>&1 && { echo "green on the old programs"; exit 1; }
+          grep -E "^test |test result" /tmp/old.log; grep -q "test result: FAILED. 0 passed; 3 failed" /tmp/old.log
+      - name: The build of the run before
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          gh run download 53215763084 -R "$GITHUB_REPOSITORY" -n lake-programs -D /tmp/prev
+          mkdir -p .lake; tar -C .lake -I zstd -xf /tmp/prev/lake.tar.zst; rm -r /tmp/prev
+      - name: Build and certify all programs, compare the pins
+        run: |
+          rm -f build/*.so; grep -E '^build (Percolator|Examples)' scripts/build-and-test.sh > /tmp/list; wc -l < /tmp/list
+          lake build lean-svm:lean-svm $(awk '{print $2}' /tmp/list) > /tmp/b.log 2>&1 || { grep -E 'error' -A30 /tmp/b.log | head -200; exit 1; }
+          L=.lake/packages/lean-svm/.lake/build; export L LEAN_PATH=$L/lib/lean:.lake/build/lib/lean
+          xargs -P 3 -L 1 bash -c '$L/bin/lean-svm "$@" > "$5.log" 2>&1 && grep -q "refinement   : CERTIFIED" "$5.log" && echo "ok $5" || { tail -40 "$5.log"; exit 1; }' _ < /tmp/list
+          sha256sum build/*.so; python3 -B scripts/check_certified_artifacts.py --check-build-dir build
+      - name: Rows on the new programs (all green)
+        run: |
+          cd svm-runner; cargo +1.98.1 test --release matcher_tests 2>&1 | grep -v '^warning' | tail -60
+      - name: The runner (step 3 of build-and-test.sh)
+        run: |
+          cargo +1.98.1 run --manifest-path svm-runner/Cargo.toml --release -- $(for p in percolator matcher oracle_adapter reward_module evil_matcher percolator_vault limit_matcher oracle_amm_matcher ewma_oracle insurance_module; do echo build/$p.so; done) > /tmp/r.log 2>&1 || { tail -80 /tmp/r.log; exit 1; }
+          tail -15 /tmp/r.log
+      - name: Every test (step 4)
+        run: |
+          cd svm-runner; cargo +1.98.1 test --release > /tmp/t.log 2>&1 || { grep -E 'FAILED|panicked' -A3 /tmp/t.log | head -120; exit 1; }
+          grep -E 'test result' /tmp/t.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: programs, path: build/*.so, retention-days: 7 }
+      - if: always()
+        run: tar -C .lake -I 'zstd -3 -T0' -cf /tmp/lake.tar.zst . && ls -l /tmp/lake.tar.zst
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: lake-programs, path: /tmp/lake.tar.zst, retention-days: 3, compression-level: 0 }
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    strategy: { fail-fast: false, matrix: { part: [core, earn] } }
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false, ref: fix/companion-follow-ups-b-0102 }
+      - run: |
+          git rev-parse HEAD
+          sudo fallocate -l 20G /mnt/sw && sudo chmod 600 /mnt/sw && sudo mkswap /mnt/sw && sudo swapon /mnt/sw
+          curl -sSfL --retry 8 --retry-all-errors -o /tmp/e.sh https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh && sh /tmp/e.sh -y --default-toolchain none && echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+          rustup toolchain install 1.98.1 --profile minimal
+      - run: deploy/backports/ours-companions-0101/verify-${{ matrix.part }}.sh "$RUNNER_TEMP/percolator-lean"
