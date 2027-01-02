@@ -44,6 +44,7 @@ jobs:
       - if: fromJson(needs.plan.outputs.p).kind == 'real'
         run: |
           mkdir -p /tmp/out; export ELAN_TOOLCHAIN=leanprover/lean4:v4.36.0; cd /w/src
+          python3 $GITHUB_WORKSPACE/bin/watch.py > /tmp/out/watch.txt & tail -F /tmp/out/watch.txt 2>/dev/null | grep --line-buffered -v '^$' &
           python3 $GITHUB_WORKSPACE/bin/real.py ${{ matrix.shard }} /tmp/out/${{ matrix.shard }}.jsonl; git add -A Percolator; git diff --cached HEAD -- 'Percolator/**/Proofs/**' > /tmp/out/${{ matrix.shard }}.diff
       - if: fromJson(needs.plan.outputs.p).kind == 'cli'
         run: bash bin/runcli.sh ${{ matrix.shard }} "${{ fromJson(needs.plan.outputs.p).roots }}"
