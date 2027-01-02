@@ -173,144 +173,11 @@ index 33ceb56aa..888670e48 100644
      exact (Nat.mul_div_mul_left (p.toNat * m.toNat) 10000 (by decide : 0 < 2)).symm
  abbrev NonEmptyMkt (m : Market) : Prop := ¬ (m.oiLong = 0 ∧ m.oiShort = 0 ∧ m.rawBasisLong = 0 ∧ m.rawBasisShort = 0)
  open Percolator.TypedAccounts in
-diff --git a/Percolator/Verify/Promise6ProgCompanionCpi.lean b/Percolator/Verify/Promise6ProgCompanionCpi.lean
-index 596de5f83..82f016ccd 100644
---- a/Percolator/Verify/Promise6ProgCompanionCpi.lean
-+++ b/Percolator/Verify/Promise6ProgCompanionCpi.lean
-@@ -100,7 +100,7 @@ theorem insurance_nonCpi_coreRely {w : TypedWorld} {pid : Pubkey} {c : Chain}
-       Bool.false_eq_true, ↓reduceIte, SolanaM.fail] at h3
-     cases h3
- 
--/-- `PercolatorVault.dispatch` satisfies `CoreRely` on Ops 5, 6, empty `ix`, and invalid ops (`≥ 10`). -/
-+/-- `PercolatorVault.dispatch` satisfies `CoreRely` on Ops 5, 6, 10, empty `ix`, and invalid ops (`≥ 11`). -/
- theorem vault_nonCpi_coreRely {w : TypedWorld} {pid : Pubkey} {c : Chain}
-     {ms : List TxAccMeta} {sg : List Pubkey} {ix : ByteArray} {hCpi : VerifyCpiHandler}
-     (hNe : pid ≠ w.progId) (hSys : pid ≠ Pubkey.zero) (hSpl : pid ≠ splTokenProgId)
-@@ -131,14 +131,26 @@ theorem vault_nonCpi_coreRely {w : TypedWorld} {pid : Pubkey} {c : Chain}
-       show ((6 : UInt8) == 4) = false from rfl, show ((6 : UInt8) == 5) = false from rfl,
-       beq_self_eq_true, Bool.false_eq_true, ↓reduceIte] at h3
-     exact ⟨hPos, _, h3, vault_op6_coreRely hNe hSys hSpl hB live⟩
--  · have hGe : 10 ≤ op.toNat := hOpEq ▸ hGe10
--    have hNeK : ∀ k : UInt8, k.toNat < 10 → (op == k) = false := fun k hk =>
-+  · by_cases h10 : op = 10
-+    · subst h10
-+      simp only [show ((10 : UInt8) == 0) = false from rfl, show ((10 : UInt8) == 1) = false from rfl,
-+        show ((10 : UInt8) == 2) = false from rfl, show ((10 : UInt8) == 3) = false from rfl,
-+        show ((10 : UInt8) == 4) = false from rfl, show ((10 : UInt8) == 5) = false from rfl,
-+        show ((10 : UInt8) == 6) = false from rfl, show ((10 : UInt8) == 7) = false from rfl,
-+        show ((10 : UInt8) == 8) = false from rfl, show ((10 : UInt8) == 9) = false from rfl,
-+        beq_self_eq_true, Bool.false_eq_true, ↓reduceIte] at h3
-+      exact ⟨hPos, _, h3, vault_op10_coreRely hNe hSys hSpl hB live⟩
-+    have hGe : 11 ≤ op.toNat := by
-+      have hGe : 10 ≤ op.toNat := hOpEq ▸ hGe10
-+      have : op.toNat ≠ 10 := fun e => h10 (UInt8.toNat_inj.mp e)
-+      omega
-+    have hNeK : ∀ k : UInt8, k.toNat < 11 → (op == k) = false := fun k hk =>
-       beq_false_of_ne fun e => by
-         subst e
-         omega
-     simp only [hNeK 0 (by decide), hNeK 1 (by decide), hNeK 2 (by decide), hNeK 3 (by decide),
-       hNeK 4 (by decide), hNeK 5 (by decide), hNeK 6 (by decide), hNeK 7 (by decide),
--      hNeK 8 (by decide), hNeK 9 (by decide), Bool.false_eq_true, ↓reduceIte, SolanaM.fail] at h3
-+      hNeK 8 (by decide), hNeK 9 (by decide), hNeK 10 (by decide), Bool.false_eq_true, ↓reduceIte, SolanaM.fail] at h3
-     cases h3
- 
- /-- `RewardModule.dispatch` satisfies `CoreRely` on Op 0 (`InitReward`), empty `ix`, and invalid ops (`≥ 5`). -/
-diff --git a/Percolator/Verify/Promise6ProgCompanionSteps.lean b/Percolator/Verify/Promise6ProgCompanionSteps.lean
-index da4981b17..b7baf536d 100644
---- a/Percolator/Verify/Promise6ProgCompanionSteps.lean
-+++ b/Percolator/Verify/Promise6ProgCompanionSteps.lean
-@@ -247,6 +247,62 @@ theorem vault_op6_coreRely {w : TypedWorld} {pid : Pubkey} {c : Chain} {ms : Lis
-     (hB : AgaveTxBounds c ms sg ix) (live : ExistingFunded c ms) :
-     CoreRely w c (executeChainTxnWithCpi c pid Percolator.PercolatorVault.handleCancelWithdrawVault ms sg ix hCpi) :=
-   coreRely_of_foot vault_op6_foot (by decide) hNe hSys hSpl hB live
-+
-+/-! ## 5b. `PercolatorVault` Op 10 (`handleReleaseEarlyRequest`) -/
-+theorem vault_op10_foot : HandlerFoot 64 Percolator.PercolatorVault.handleReleaseEarlyRequest := by
-+  intro input accs ixLen s t hv hr h
-+  unfold Percolator.PercolatorVault.handleReleaseEarlyRequest LeanSVM.Verify.Query.Update2.run
-+    Percolator.PercolatorVault.releaseAction at h
-+  obtain ⟨⟨vault, receipt, ix, progId⟩, s2, hParse, hBody0⟩ := (bind_ok_iff ..).mp h
-+  have ⟨hS2, h2, e0, e1, eIx, ePid, nd0, nd1⟩ := hv.parseStrict2_ok hParse
-+  subst e0 e1 eIx ePid
-+  rw [hS2] at hBody0
-+  obtain ⟨_, s3, hLen, hBody1⟩ := (bind_ok_iff ..).mp hBody0
-+  have hS3 : s3 = s := PureM.require _ _ s _ s3 hLen
-+  rw [hS3] at hBody1
-+  obtain ⟨a, s4, hRead, hBody2⟩ := (bind_ok_iff ..).mp hBody1
-+  have hReadProps : s4 = s ∧
-+      readPubkey s (AccountView.ownerPtr (accPtr input accs 0)) = readPubkey s (afterAccsPtr input accs + 8 + ixLen) ∧
-+      s.readU64 (accPtr input accs 0 + ABI.accDataLenOffset) = Percolator.PercolatorVault.PvOff.size ∧
-+      readPubkey s (AccountView.ownerPtr (accPtr input accs 1)) = readPubkey s (afterAccsPtr input accs + 8 + ixLen) ∧
-+      s.readU64 (accPtr input accs 1 + ABI.accDataLenOffset) = Percolator.PercolatorVault.PvRecOff.size := by
-+    dsimp only at hRead
-+    unfold Percolator.PercolatorVault.releaseQuery at hRead
-+    simp only [query_run_bind, query_run_pure, LeanSVM.Verify.Query.check, LeanSVM.Verify.Query.writable,
-+      LeanSVM.Verify.Query.same, LeanSVM.Verify.Query.size,
-+      LeanSVM.Verify.Query.tag, LeanSVM.Verify.Query.word, LeanSVM.Verify.Query.specialize,
-+      Percolator.PercolatorVault.checkPvVault] at hRead
-+    svm_symexec hRead
-+    exact ⟨hpost, by assumption, by assumption, by assumption, by assumption⟩
-+  obtain ⟨rfl, hOwn0, hSz0, hOwn1, hSz1⟩ := hReadProps
-+  refine own2_of_act (j1 := 0) (j2 := 1) (k := 40)
-+    (sz1 := Percolator.PercolatorVault.PvOff.size.toNat)
-+    (sz2 := Percolator.PercolatorVault.PvRecOff.size.toNat)
-+    (by omega) nd0 hOwn0 (hSz0 ▸ Nat.le_refl _)
-+    (by omega) nd1 hOwn1 (hSz1 ▸ Nat.le_refl _) (by omega) hBody2 ?_
-+  dsimp only
-+  refine (ActFrame.bind (k₁ := 40) (k₂ := 0) pvClockSlot_act fun slot =>
-+    ActFrame.bind (k₁ := 0) (k₂ := 0) scalar_act fun b =>
-+      writes_emit_act (writes_emit_act event_emit_act fun f hf x hx => ?_) fun f hf x hx => ?_).start
-+      (k₂ := 40) (by decide)
-+  · simp only [LeanSVM.Writes.put, LeanSVM.Writes.nil, List.mem_cons, List.not_mem_nil, or_false] at hf
-+    subst hf
-+    exact Or.inr (off_rec (by
-+      simp only
-+      decide) hx)
-+  · simp only [LeanSVM.Writes.put, LeanSVM.Writes.nil, List.mem_cons, List.not_mem_nil, or_false] at hf
-+    subst hf
-+    exact Or.inl (off_rec (by
-+      simp only
-+      decide) hx)
-+
-+/-- `PercolatorVault` Op 10 (`ReleaseEarlyRequest`) satisfies `CoreRely` unconditionally. -/
-+theorem vault_op10_coreRely {w : TypedWorld} {pid : Pubkey} {c : Chain} {ms : List TxAccMeta}
-+    {sg : List Pubkey} {ix : ByteArray} {hCpi : VerifyCpiHandler}
-+    (hNe : pid ≠ w.progId) (hSys : pid ≠ Pubkey.zero) (hSpl : pid ≠ splTokenProgId)
-+    (hB : AgaveTxBounds c ms sg ix) (live : ExistingFunded c ms) :
-+    CoreRely w c (executeChainTxnWithCpi c pid Percolator.PercolatorVault.handleReleaseEarlyRequest ms sg ix hCpi) :=
-+  coreRely_of_foot vault_op10_foot (by decide) hNe hSys hSpl hB live
- theorem reward_op0_foot : HandlerFoot 256 Percolator.RewardModule.handleInitReward := by
-   intro input accs ixLen s t hv hr h
-   rw [Percolator.RewardModule.handleInitReward_eq] at h
-diff --git a/Percolator/Verify/PromiseCertifiedForward.lean b/Percolator/Verify/PromiseCertifiedForward.lean
-index 620717343..8b312b61f 100644
---- a/Percolator/Verify/PromiseCertifiedForward.lean
-+++ b/Percolator/Verify/PromiseCertifiedForward.lean
-@@ -94,9 +94,9 @@ theorem routes_dispatch_ok {t : CertifiedTarget} {input : Ptr} {s post : SvmStat
-     (hR : Routes t input s h) (hRun : h input s = .ok () post) : dispatchOf t input s = .ok () post :=
-   dispatch_iff_routes.mpr ⟨h, hR, hRun⟩
- 
--/-- The 60 companion opcode rows plus Core's 21 cover all successful byte-routed dispatches. -/
-+/-- The 61 companion opcode rows plus Core's 21 cover all successful byte-routed dispatches. -/
- theorem table_row_count :
--    (CertifiedTarget.all.map fun t => (table t).length) = [0, 10, 7, 5, 11, 9, 2, 4, 3, 3, 6, 0] := rfl
-+    (CertifiedTarget.all.map fun t => (table t).length) = [0, 11, 7, 5, 11, 9, 2, 4, 3, 3, 6, 0] := rfl
- 
- /-! ## 2. Handler success implies the certified ELF halts with the same post-state -/
- 
 diff --git a/Percolator/Verify/TypedCertifiedIndex.lean b/Percolator/Verify/TypedCertifiedIndex.lean
-index 4d66c6c60..72a1f84ed 100644
+index 4d66c6c60..c72e0962c 100644
 --- a/Percolator/Verify/TypedCertifiedIndex.lean
 +++ b/Percolator/Verify/TypedCertifiedIndex.lean
-@@ -65,13 +65,13 @@ def CertifiedTarget.entry : CertifiedTarget → String
- /-- Pinned ELF byte size (`expectedElfSize`) for each certified target. -/
- def CertifiedTarget.expectedSize : CertifiedTarget → Nat
-   | .core => 134240
--  | .percolatorVault => 74480
-+  | .percolatorVault => 76344
-   | .insuranceModule => 32464
-   | .rewardModule => 38136
+@@ -71,7 +71,7 @@ def CertifiedTarget.expectedSize : CertifiedTarget → Nat
    | .governanceModule => 29312
    | .incentivesModule => 39936
    | .oracleAdapter => 26680
@@ -319,14 +186,7 @@ index 4d66c6c60..72a1f84ed 100644
    | .ewmaOracle => 27536
    | .matcher => 12152
    | .limitMatcher => 22296
-@@ -80,13 +80,13 @@ def CertifiedTarget.expectedSize : CertifiedTarget → Nat
- /-- Pinned lowercase FIPS 180-4 SHA-256 hex digest (`expectedSha256Hex`) for each target. -/
- def CertifiedTarget.expectedDigest : CertifiedTarget → String
-   | .core => "84839615b68bcf70cf7e57a2fa3b7e80a14518e59a11cc38554b3fc4d6bcb405"
--  | .percolatorVault => "f0e07408e7b7145f8bf0cee6b6ea0fb8cde92b606cc0d27bfe193cf080fc85a9"
-+  | .percolatorVault => "e3a43f1b53b047d666d08756513944778d932e37bb4a9c9fc7610b7c14f48089"
-   | .insuranceModule => "da656a1c37731cb10324aaf9ec57f46e4b375f66c96f60e2ddf6b5a65bafec38"
-   | .rewardModule => "cc861695513c5fe6db1a8be2cd844d9c61c6bb6108f7b8d6e084f3f02080bb16"
+@@ -86,7 +86,7 @@ def CertifiedTarget.expectedDigest : CertifiedTarget → String
    | .governanceModule => "ff51883430be21ddf846eb0868dc40a0b1a201f2a1d535a4753027065eb35afa"
    | .incentivesModule => "958846372bac6e3b8abc10b4ea2fceaefd5f1915712e1151cc76cfbdd9d5fc46"
    | .oracleAdapter => "14576ba97cdceac5af316d1aa96083ff65d48099348017f071797380c1739cb4"
@@ -350,34 +210,6 @@ index db7e95e61..88d4a3688 100644
  theorem entry_ok_iff {input : Ptr} {s post : SvmState} :
      OracleAmmMatcher.entrypoint input s = (0, post) ↔
        OracleAmmMatcher.dispatch input s = .ok () post :=
-diff --git a/Percolator/Verify/TypedCertifiedPercolatorVault.lean b/Percolator/Verify/TypedCertifiedPercolatorVault.lean
-index 2705a8ac7..812f69ebf 100644
---- a/Percolator/Verify/TypedCertifiedPercolatorVault.lean
-+++ b/Percolator/Verify/TypedCertifiedPercolatorVault.lean
-@@ -7,18 +7,19 @@ namespace Percolator.Verify.TypedCertifiedPercolatorVault
- open LeanSVM LeanSVM.Input LeanSVM.Verify LeanSVM.Verify.MathSpecs
- open Percolator Percolator.PercolatorVault LeanSVM.Verify.CheckedDispatch
- open Percolator.Verify.AbstractCompanionSuite (percolatorVault_deposit_withdraw_nav_bounds)
--def expectedElfSize : Nat := 74480
--def expectedSha256Hex : String := "f0e07408e7b7145f8bf0cee6b6ea0fb8cde92b606cc0d27bfe193cf080fc85a9"
-+def expectedElfSize : Nat := 76344
-+def expectedSha256Hex : String := "e3a43f1b53b047d666d08756513944778d932e37bb4a9c9fc7610b7c14f48089"
- def rows : OpcodeRows :=
-   [(0, handleInitVault), (1, handleSetVaultMatcher),
-     (2, handleDepositVault), (3, handleWithdrawVault),
-     (4, handleVaultTakeoverLiquidate), (5, handleRequestWithdrawVault),
-     (6, handleCancelWithdrawVault), (7, handleRequestVaultAmmExit),
--    (8, handleCancelVaultAmmExit), (9, handleSettleMaturedWithdrawVault)]
-+    (8, handleCancelVaultAmmExit), (9, handleSettleMaturedWithdrawVault),
-+    (10, handleReleaseEarlyRequest)]
- checked_dispatch dispatch_eq_of_opcode for PercolatorVault.dispatch with rows else PErr.invalidInstruction
-   cursor_replay certified_percolatorVault_full_cursor_replay_chain_commit
-     at expectedElfSize expectedSha256Hex
--  reject_from 10 as certified_percolatorVault_unknown_opcode_rejects
-+  reject_from 11 as certified_percolatorVault_unknown_opcode_rejects
- variable (art : CheckedArtifact expectedElfSize expectedSha256Hex) {lowerPriv : Input → Ptr → Prop}
-   {x : Input} {s post : SvmState} (obs : CheckedCursorRuntimeObligations art PercolatorVault.dispatch lowerPriv x s)
- 
 diff --git a/Percolator/Verify/TypedOracleAmmSpecs.lean b/Percolator/Verify/TypedOracleAmmSpecs.lean
 index bfbba5275..a2241efbc 100644
 --- a/Percolator/Verify/TypedOracleAmmSpecs.lean

@@ -1,15 +1,8 @@
 diff --git a/INVARIANTS.md b/INVARIANTS.md
-index 5eefa69e4..c1f3a858d 100644
+index 5eefa69e4..c1e26895a 100644
 --- a/INVARIANTS.md
 +++ b/INVARIANTS.md
-@@ -130,13 +130,13 @@ Full explanation and theorem links: [`PROOFS.md` §5.1](PROOFS.md#51-certificati
- | Target | ELF | Bytes | Leaf | ABI |
- |---|---|---:|---|---|
- | `Core` | `percolator.so` | `136,128` | [`TypedCertifiedCore`](Percolator/Verify/TypedCertifiedCore.lean) | cursor scratch |
--| `PercolatorVault` | `percolator_vault.so` | `74,480` | [`TypedCertifiedPercolatorVault`](Percolator/Verify/TypedCertifiedPercolatorVault.lean) | cursor scratch |
-+| `PercolatorVault` | `percolator_vault.so` | `76,344` | [`TypedCertifiedPercolatorVault`](Percolator/Verify/TypedCertifiedPercolatorVault.lean) | cursor scratch |
- | `InsuranceModule` | `insurance_module.so` | `32,464` | [`TypedCertifiedInsuranceModule`](Percolator/Verify/TypedCertifiedInsuranceModule.lean) | cursor scratch |
- | `RewardModule` | `reward_module.so` | `38,136` | [`TypedCertifiedRewardModule`](Percolator/Verify/TypedCertifiedRewardModule.lean) | cursor scratch |
+@@ -136,7 +136,7 @@ Full explanation and theorem links: [`PROOFS.md` §5.1](PROOFS.md#51-certificati
  | `GovernanceModule` | `governance_module.so` | `29,312` | [`TypedCertifiedGovernanceModule`](Percolator/Verify/TypedCertifiedGovernanceModule.lean) | cursor scratch |
  | `IncentivesModule` | `incentives_module.so` | `39,936` | [`TypedCertifiedIncentivesModule`](Percolator/Verify/TypedCertifiedIncentivesModule.lean) | cursor scratch |
  | `OracleAdapter` | `oracle_adapter.so` | `25,216` | [`TypedCertifiedOracleAdapter`](Percolator/Verify/TypedCertifiedOracleAdapter.lean) | cursor scratch |
@@ -18,36 +11,11 @@ index 5eefa69e4..c1f3a858d 100644
  | `EwmaOracle` | `ewma_oracle.so` | `27,536` | [`TypedCertifiedEwmaOracle`](Percolator/Verify/TypedCertifiedEwmaOracle.lean) | cursor scratch |
  | `Matcher` | `matcher.so` | `12,152` | [`TypedCertifiedMatcher`](Percolator/Verify/TypedCertifiedMatcher.lean) | cursor scratch |
  | `LimitMatcher` | `limit_matcher.so` | `22,296` | [`TypedCertifiedLimitMatcher`](Percolator/Verify/TypedCertifiedLimitMatcher.lean) | cursor scratch |
-@@ -206,7 +206,7 @@ One read is still open (issue #392): `IncentivesModule` Ops 4 and 7 read a gover
- | 21 | **Vault 10% / 20% hysteresis.** From the 10% entry cap a withdrawal of up to half of equity passes the 20% exit gate; a zero payout passes for every IM when `equityOf f s < 2 ^ 64`. | [`vault_hysteresis_headroom`](Percolator/Verify/PromiseVaultLp.lean#L122), [`vault_dust_burn_always_exits`](Percolator/Verify/PromiseVaultLp.lean#L142), [`pv_hysteresis_half_equity_withdrawal_headroom`](Percolator/PercolatorVault.lean#L313) | Compiled (gate kernel) | About `pvRequireExitGate` on a state supplied by hypothesis, not a whole successful `WithdrawVault`. The dust-burn statement requires the non-overflow premise. Headroom is aggregate and first-come. |
- | 22 | **Vault takeover authorization.** Only a reduce-only liquidation vault takes over, on its pinned portfolio, and the post-takeover state is at or below the 10% IM entry cap, hence inside the 20% exit-gate inequality for payouts up to half of equity. | [`vault_takeover_authorization`](Percolator/Verify/PromiseVaultLp.lean#L194) | Compiled | Headroom on the post-takeover state only: no executable withdrawal transaction is proved. Victim liquidatability is checked by Core behind the CPI and not restated. |
- | 23 | **Queued LP exit game.** Progress: starting from `.idle`, at most `delay + 3` attempts (an already-queued state with timer `wait` needs `wait + 1` when `im = 0`, or `wait + 2` when `im > 0`) and at most the request-time cap, even under realized losses. Value: additionally at least the starting pro-rata cash claim, under no dilution. | Progress rely [`ProgressEnv`](Percolator/Verify/PromiseLpExitGame.lean#L99): [`queued_exit_bounded_under_losses`](Percolator/Verify/PromiseLpExitGame.lean#L284), [`vault_sovereign_exit_bounded_under_losses`](Percolator/Verify/PromiseVaultLp.lean#L254). Value rely [`ValueEnv`](Percolator/Verify/PromiseLpExitGame.lean#L108) = [`Env`](Percolator/Verify/PromiseLpExitGame.lean#L105): [`queued_exit_bounded_and_fair`](Percolator/Verify/PromiseLpExitGame.lean#L272), [`vault_sovereign_exit_game`](Percolator/Verify/PromiseVaultLp.lean#L244), [`ins_delayed_exit_request_cap_fair`](Percolator/Verify/PromiseInsuranceLp.lean#L191) | Model | The `..._under_losses` theorems claim **no payout floor**: a loss can shrink the payout to zero. The floor needs `ValueEnv` (cash per share must not fall). A reducing fill is assumed available in both. |
--| 24 | **Six-program global safety.** In the model, any interleaving of the six modules keeps bucket conservation, frozen rules, LP solvency, reward conservation, escrow reserves and oracle bounds; on compiled `MultiProgTxStep` traces, interleavings of all 21 Core opcodes, both matchers, covered non-Core-CPI companion ops, and linked `InsuranceModule` Op 2 preserve `GlobalSafe`, 5-bucket conservation, and Core C13. | [`percolator6_global_safety`](Percolator/Verify/PromiseCrossProgram6.lean#L249), [`percolator6_pairwise_compatible`](Percolator/Verify/PromiseCrossProgram6.lean#L216), [`percolator6_compiled_trace_safe`](Percolator/Verify/Promise6ProgCompiledRefinement.lean#L542), [`core_compiled_refines_star`](Percolator/Verify/Promise6ProgCompiledRefinement.lean#L509), [`noncore_compiled_refines_star`](Percolator/Verify/Promise6ProgCompiledRefinement.lean#L525), [`percolator6_multiProg_refines_star`](Percolator/Verify/Promise6ProgCompiledRefinement.lean#L695), [`percolator6_multiProg_preserves_inv`](Percolator/Verify/Promise6ProgCompiledRefinement.lean#L702), [`percolator6_multiProg_preserves_c13`](Percolator/Verify/PromiseCrossProgramAudit.lean#L573), [`insuranceWithdrawLinkedCoreCpiPreservesC13AndClaim_proved`](Percolator/Verify/PromiseCrossProgramAudit.lean#L404), witnesses [`percolator6_trace_witness`](Percolator/Verify/PromiseCrossProgram6.lean#L304), [`compiled_6prog_refinement_witness`](Percolator/Verify/Promise6ProgCompiledRefinement.lean#L745), [`insurance_linked_multiProg_witness`](Percolator/Verify/Promise6ProgLinkedWitness.lean#L262), [`insuranceWithdrawLinkedCoreCpiPreservesC13AndClaimNV_proved`](Percolator/Verify/PromiseCrossProgramAudit.lean#L542) | Model + Compiled | [`Promise6ProgCompiledRefinement`](Percolator/Verify/Promise6ProgCompiledRefinement.lean) instantiates `OpContractAuto` ([`coreOpContract`](Percolator/Verify/Promise6ProgCompiledRefinement.lean#L121), per-opcode [`CoreOpSpec`](Percolator/Verify/Promise6ProgCompiledRefinement.lean#L71)) from `core_wave_handlers`, `core_dispatch_mktInsStepLaw` and `core_dispatch_mktBufStepLaw` with opcode-indexed `CoreOpStep` ([`core_committed_opStep`](Percolator/Verify/Promise6ProgCompiledRefinement.lean#L390), [`core_compiled_refines_opStep`](Percolator/Verify/Promise6ProgCompiledRefinement.lean#L476), arbitrary `0 ≤ s.vNav ≤ s.userCash` via `CoreStep.vaultTradePnl`, zero `coreRebalance`, zero `lowerVNav`; `DexStep.realizePnl`/`DexStep.liqFee` use existential bucket-conserving amounts at the Dex-only level while exact fronted-PnL split lives in `AbstractKernelSpecs.realizeFrontedPnl_spec` and liquidation fee-cap coverage relative to existential `maxFee` lives in `AbstractTradeAndLiqSpecs`), discharging [`percolator6_compiled_safety_star`](Percolator/Verify/PromiseCrossProgram6.lean#L266) across `MultiProgTxStep` with **100% pure pre-state [`progAdm`](Percolator/Verify/Promise6ProgCompiledRefinement.lean#L569) (ZERO `CoreRely`, ZERO post-state existential decomposition)**: covered non-Core-CPI ops of the 5 `Prog` CPI modules via [`companion_nonCpi_coreRely`](Percolator/Verify/Promise6ProgCompanionCpi.lean#L261) (Insurance 3/4/5/6, Vault 5/6, Reward 0, Governance 0/3/4/5/10, Incentives 1/8, plus empty/invalid) and 2-level linked `InsuranceModule` Op 2 → `Core.dispatch` → SPL v1 via [`LinkedInsWithdrawPre`](Percolator/Verify/Promise6ProgLinkedCpi.lean#L43) ([`linkedInsWithdraw_preserves_inv_and_buckets`](Percolator/Verify/Promise6ProgLinkedCpi.lean#L463)), plus cross-program Core C13 + depositor-claim preservation ([`CrossProgramCustody`](Percolator/Audit/CrossProgramCustody.lean)). Agave's runtime owner check is modeled once via [`AgaveNoCoreCpi`](Percolator/Verify/Promise6ProgRg.lean#L182) / [`agaveOwnerCheck_implies_coreRely`](Percolator/Verify/Promise6ProgRg.lean#L187), dropping `CoreRely` from non-CPI companion arms (`CompiledPercolator6Step.companionNonCpi`). Remaining boundaries: other CPI-invoking and unported companion ops (including Vault Ops 2/3/9 and Insurance Op 1) remain outside `progAdm`, `Percolator6ChainRel` pins `iReserved = 0` because on-chain `InsuranceModule` is a cap-only queue (`c = 0`) and compiled `Core` has no `iReserved` field, and `CompiledPercolator6Step.companion` retains `CoreRely` as a general `CoreRely`-based compatibility path. Also [`percolator6_compiled_safety`](Percolator/Verify/PromiseCrossProgram6.lean#L257) and [`compiled_6prog_trace_preserves_core_inv`](Percolator/Verify/Promise6ProgRg.lean#L293). |
-+| 24 | **Six-program global safety.** In the model, any interleaving of the six modules keeps bucket conservation, frozen rules, LP solvency, reward conservation, escrow reserves and oracle bounds; on compiled `MultiProgTxStep` traces, interleavings of all 21 Core opcodes, both matchers, covered non-Core-CPI companion ops, and linked `InsuranceModule` Op 2 preserve `GlobalSafe`, 5-bucket conservation, and Core C13. | [`percolator6_global_safety`](Percolator/Verify/PromiseCrossProgram6.lean#L249), [`percolator6_pairwise_compatible`](Percolator/Verify/PromiseCrossProgram6.lean#L216), [`percolator6_compiled_trace_safe`](Percolator/Verify/Promise6ProgCompiledRefinement.lean#L542), [`core_compiled_refines_star`](Percolator/Verify/Promise6ProgCompiledRefinement.lean#L509), [`noncore_compiled_refines_star`](Percolator/Verify/Promise6ProgCompiledRefinement.lean#L525), [`percolator6_multiProg_refines_star`](Percolator/Verify/Promise6ProgCompiledRefinement.lean#L695), [`percolator6_multiProg_preserves_inv`](Percolator/Verify/Promise6ProgCompiledRefinement.lean#L702), [`percolator6_multiProg_preserves_c13`](Percolator/Verify/PromiseCrossProgramAudit.lean#L573), [`insuranceWithdrawLinkedCoreCpiPreservesC13AndClaim_proved`](Percolator/Verify/PromiseCrossProgramAudit.lean#L404), witnesses [`percolator6_trace_witness`](Percolator/Verify/PromiseCrossProgram6.lean#L304), [`compiled_6prog_refinement_witness`](Percolator/Verify/Promise6ProgCompiledRefinement.lean#L745), [`insurance_linked_multiProg_witness`](Percolator/Verify/Promise6ProgLinkedWitness.lean#L262), [`insuranceWithdrawLinkedCoreCpiPreservesC13AndClaimNV_proved`](Percolator/Verify/PromiseCrossProgramAudit.lean#L542) | Model + Compiled | [`Promise6ProgCompiledRefinement`](Percolator/Verify/Promise6ProgCompiledRefinement.lean) instantiates `OpContractAuto` ([`coreOpContract`](Percolator/Verify/Promise6ProgCompiledRefinement.lean#L121), per-opcode [`CoreOpSpec`](Percolator/Verify/Promise6ProgCompiledRefinement.lean#L71)) from `core_wave_handlers`, `core_dispatch_mktInsStepLaw` and `core_dispatch_mktBufStepLaw` with opcode-indexed `CoreOpStep` ([`core_committed_opStep`](Percolator/Verify/Promise6ProgCompiledRefinement.lean#L390), [`core_compiled_refines_opStep`](Percolator/Verify/Promise6ProgCompiledRefinement.lean#L476), arbitrary `0 ≤ s.vNav ≤ s.userCash` via `CoreStep.vaultTradePnl`, zero `coreRebalance`, zero `lowerVNav`; `DexStep.realizePnl`/`DexStep.liqFee` use existential bucket-conserving amounts at the Dex-only level while exact fronted-PnL split lives in `AbstractKernelSpecs.realizeFrontedPnl_spec` and liquidation fee-cap coverage relative to existential `maxFee` lives in `AbstractTradeAndLiqSpecs`), discharging [`percolator6_compiled_safety_star`](Percolator/Verify/PromiseCrossProgram6.lean#L266) across `MultiProgTxStep` with **100% pure pre-state [`progAdm`](Percolator/Verify/Promise6ProgCompiledRefinement.lean#L569) (ZERO `CoreRely`, ZERO post-state existential decomposition)**: covered non-Core-CPI ops of the 5 `Prog` CPI modules via [`companion_nonCpi_coreRely`](Percolator/Verify/Promise6ProgCompanionCpi.lean#L273) (Insurance 3/4/5/6, Vault 5/6, Reward 0, Governance 0/3/4/5/10, Incentives 1/8, plus empty/invalid) and 2-level linked `InsuranceModule` Op 2 → `Core.dispatch` → SPL v1 via [`LinkedInsWithdrawPre`](Percolator/Verify/Promise6ProgLinkedCpi.lean#L43) ([`linkedInsWithdraw_preserves_inv_and_buckets`](Percolator/Verify/Promise6ProgLinkedCpi.lean#L463)), plus cross-program Core C13 + depositor-claim preservation ([`CrossProgramCustody`](Percolator/Audit/CrossProgramCustody.lean)). Agave's runtime owner check is modeled once via [`AgaveNoCoreCpi`](Percolator/Verify/Promise6ProgRg.lean#L182) / [`agaveOwnerCheck_implies_coreRely`](Percolator/Verify/Promise6ProgRg.lean#L187), dropping `CoreRely` from non-CPI companion arms (`CompiledPercolator6Step.companionNonCpi`). Remaining boundaries: other CPI-invoking and unported companion ops (including Vault Ops 2/3/9 and Insurance Op 1) remain outside `progAdm`, `Percolator6ChainRel` pins `iReserved = 0` because on-chain `InsuranceModule` is a cap-only queue (`c = 0`) and compiled `Core` has no `iReserved` field, and `CompiledPercolator6Step.companion` retains `CoreRely` as a general `CoreRely`-based compatibility path. Also [`percolator6_compiled_safety`](Percolator/Verify/PromiseCrossProgram6.lean#L257) and [`compiled_6prog_trace_preserves_core_inv`](Percolator/Verify/Promise6ProgRg.lean#L293). |
- | 25 | **Token-2022 collateral.** Accounting-breaking extensions and `PermanentDelegate` (`ty = 12`) are unconditionally rejected under both `allowFreeze = 0` and `allowFreeze = 1`; the safe KYC configuration (`DefaultAccountState`, `MetadataPointer`, `TokenMetadata`) is accepted; `TransferChecked` commits exact deltas on both 165B base accounts and real 170B `ImmutableOwner` ATAs while preserving TLV bytes `165..size-1`. | [`handleInitDex_rejects_accounting_extensions`](Percolator/Verify/AbstractSimpleSpecs.lean#L3093), [`handleInitDex_rejects_permanentDelegate`](Percolator/Verify/AbstractSimpleSpecs.lean#L3118), [`handleInitDex_accepts_kyc_extension`](Percolator/Verify/AbstractSimpleSpecs.lean#L3138), [`tokenTransferChecked_token2022_commit`](Percolator/Verify/AbstractToken2022VaultCpi.lean#L1205), [`defaultCpiHandler_token2022NoOwnerEscalation`](Percolator/Verify/TypedToken2022Guard.lean#L29) | Compiled | The chain-trace theorem [`token2022_trace_custody`](Percolator/Verify/PromiseToken2022Trace.lean#L314) is conditional on the undischarged `Token2022HandlerPres` (G11) and external `IssuerRule` model. `CpiGuard` (`ty = 11`) and `MemoTransfer` (`ty = 8`) accounts are unsupported and revert safely ([`ata170_cpiguard_and_memotransfer_reverts`](Percolator/Verify/PromiseToken2022Trace.lean#L550)). No liveness while frozen. |
- 
- ---
-@@ -283,7 +283,7 @@ Proof gaps, with the same identifiers as [`PROOFS.md` §8](PROOFS.md#8-known-pro
-   6-program trace refinement via `OpContractAuto` with **100% pure pre-state [`progAdm`](Percolator/Verify/Promise6ProgCompiledRefinement.lean#L569)
-   (ZERO `CoreRely`, ZERO post-state existential decomposition; the only call from another program into Core that it
-   admits is `InsuranceModule` Op 2)**: covered non-Core-CPI ops of the 5 `Prog` CPI modules
--  via [`companion_nonCpi_coreRely`](Percolator/Verify/Promise6ProgCompanionCpi.lean#L261) (Insurance 3/4/5/6, Vault 5/6,
-+  via [`companion_nonCpi_coreRely`](Percolator/Verify/Promise6ProgCompanionCpi.lean#L273) (Insurance 3/4/5/6, Vault 5/6,
-   Reward 0, Governance 0/3/4/5/10, Incentives 1/8, plus empty/invalid); 2-level linked `InsuranceModule`
-   Op 2 → `Core.dispatch` → SPL v1 via purely pre-state
-   [`LinkedInsWithdrawPre`](Percolator/Verify/Promise6ProgLinkedCpi.lean#L43)
 diff --git a/PROOFS.md b/PROOFS.md
-index 6e7402519..344197799 100644
+index 6e7402519..b9f8eccf8 100644
 --- a/PROOFS.md
 +++ b/PROOFS.md
-@@ -599,13 +599,13 @@ machine outcome with the literal type of one Layer 0 theorem, so it is exactly a
- | Target | ELF | `expectedElfSize` | Leaf | Operation-level theorems (all conditional on `art`, `obs`) |
- |---|---|---:|---|---|
- | `Core` | `percolator.so` | `136,128` | [`TypedCertifiedCore`](Percolator/Verify/TypedCertifiedCore.lean) | [`certified_core_refines_dispatch_ok`](Percolator/Verify/TypedCertifiedCore.lean#L154), [`certified_core_chain_step_preserves_globalInv`](Percolator/Verify/TypedCertifiedCore.lean#L71) (no `WaveHandlers` premise: `core_wave_handlers` is supplied internally, as in `certified_core_trace_*` in `PromiseCertifiedForward`) |
--| `PercolatorVault` | `percolator_vault.so` | `74,480` | [`TypedCertifiedPercolatorVault`](Percolator/Verify/TypedCertifiedPercolatorVault.lean) | [`certified_percolatorVault_deposit_sound`](Percolator/Verify/TypedCertifiedPercolatorVault.lean#L27), [`certified_percolatorVault_withdraw_sound`](Percolator/Verify/TypedCertifiedPercolatorVault.lean#L35) |
-+| `PercolatorVault` | `percolator_vault.so` | `76,344` | [`TypedCertifiedPercolatorVault`](Percolator/Verify/TypedCertifiedPercolatorVault.lean) | [`certified_percolatorVault_deposit_sound`](Percolator/Verify/TypedCertifiedPercolatorVault.lean#L27), [`certified_percolatorVault_withdraw_sound`](Percolator/Verify/TypedCertifiedPercolatorVault.lean#L35) |
- | `InsuranceModule` | `insurance_module.so` | `32,464` | [`TypedCertifiedInsuranceModule`](Percolator/Verify/TypedCertifiedInsuranceModule.lean) | [`certified_insuranceModule_withdraw_sound`](Percolator/Verify/TypedCertifiedInsuranceModule.lean#L29), [`request_checked`](Percolator/Verify/PromiseInsBufDelayedExitFwd.lean#L298) |
- | `RewardModule` | `reward_module.so` | `38,136` | [`TypedCertifiedRewardModule`](Percolator/Verify/TypedCertifiedRewardModule.lean) | [`certified_rewardModule_init_sound`](Percolator/Verify/TypedCertifiedRewardModule.lean#L29), [`certified_rewardModule_startEpoch_sound`](Percolator/Verify/TypedCertifiedRewardModule.lean#L37), [`rewardModule_entrypoint_startEpoch_requires_vault_owner`](Percolator/Verify/TypedCertifiedRewardModule.lean#L45), [`certified_rewardModule_submitBid_sound`](Percolator/Verify/TypedCertifiedRewardModule.lean#L54), [`certified_rewardModule_claimQuote_sound`](Percolator/Verify/TypedCertifiedRewardModule.lean#L62) |
+@@ -605,7 +605,7 @@ machine outcome with the literal type of one Layer 0 theorem, so it is exactly a
  | `GovernanceModule` | `governance_module.so` | `29,312` | [`TypedCertifiedGovernanceModule`](Percolator/Verify/TypedCertifiedGovernanceModule.lean) | [`certified_governanceModule_castVote_sound`](Percolator/Verify/TypedCertifiedGovernanceModule.lean#L69), [`certified_governanceModule_lock_sound`](Percolator/Verify/TypedCertifiedGovernanceModule.lean#L42), [`certified_governanceModule_unlock_sound`](Percolator/Verify/TypedCertifiedGovernanceModule.lean#L55) |
  | `IncentivesModule` | `incentives_module.so` | `39,936` | [`TypedCertifiedIncentivesModule`](Percolator/Verify/TypedCertifiedIncentivesModule.lean) | [`certified_incentivesModule_claimEpoch_sound`](Percolator/Verify/TypedCertifiedIncentivesModule.lean#L28) |
  | `OracleAdapter` | `oracle_adapter.so` | `25,216` | [`TypedCertifiedOracleAdapter`](Percolator/Verify/TypedCertifiedOracleAdapter.lean) | [`certified_oracleAdapter_init_sound`](Percolator/Verify/TypedCertifiedOracleAdapter.lean#L34), [`certified_oracleAdapter_crank_sound`](Percolator/Verify/TypedCertifiedOracleAdapter.lean#L24) |
@@ -56,33 +24,6 @@ index 6e7402519..344197799 100644
  | `EwmaOracle` | `ewma_oracle.so` | `27,536` | [`TypedCertifiedEwmaOracle`](Percolator/Verify/TypedCertifiedEwmaOracle.lean) | [`certified_ewmaOracle_init_pins_authorities`](Percolator/Verify/TypedCertifiedEwmaOracle.lean#L26), [`certified_ewmaOracle_crank_sound`](Percolator/Verify/TypedCertifiedEwmaOracle.lean#L46) |
  | `Matcher` | `matcher.so` | `12,152` | [`TypedCertifiedMatcher`](Percolator/Verify/TypedCertifiedMatcher.lean) | [`certified_matcher_config_requires_authority`](Percolator/Verify/TypedCertifiedMatcher.lean#L36), [`certified_matcher_quote_bounds`](Percolator/Verify/TypedCertifiedMatcher.lean#L77) |
  | `LimitMatcher` | `limit_matcher.so` | `22,296` | [`TypedCertifiedLimitMatcher`](Percolator/Verify/TypedCertifiedLimitMatcher.lean) | [`certified_limitMatcher_cancel_clears_slot`](Percolator/Verify/TypedCertifiedLimitMatcher.lean#L28) |
-@@ -1417,7 +1417,7 @@ Deriving all those checks from the original accounts and proving ledger commit r
- [`PromiseCertifiedForward`](Percolator/Verify/PromiseCertifiedForward.lean).**
- [`routes_dispatch_ok`](Percolator/Verify/PromiseCertifiedForward.lean#L93) shows that a success of any handler the
- target routes to ([`Routes`](Percolator/Verify/PromiseCertifiedForward.lean#L53)) is a success of the target's
--`dispatch`. The routes are Core's 21 `LiveOp`s, the 60 companion opcode rows of
-+`dispatch`. The routes are Core's 21 `LiveOp`s, the 61 companion opcode rows of
- [`table`](Percolator/Verify/PromiseCertifiedForward.lean#L39) and `EvilMatcher.handleEvil`: 80 opcode routes over 11
- dispatching programs. [`companion_table`](Percolator/Verify/PromiseCertifiedForward.lean#L61)
- checks unique opcodes and definitional equality to each companion dispatcher.
-@@ -1608,7 +1608,7 @@ relational abstraction [`Percolator6ChainRel`](Percolator/Verify/Promise6ProgCom
- | [`core_txTrace_inv`](Percolator/Verify/Promise6ProgCompiledRefinement.lean#L141), [`core_txTrace_refines_star`](Percolator/Verify/Promise6ProgCompiledRefinement.lean#L501) | Whole-trace `w.Inv` preservation and `Star (stepOf cap 0)` refinement over `OpContractAuto.TxStep` traces of `Core.dispatch` via opcode-indexed [`CoreOpStep`](Percolator/Verify/Promise6ProgCompiledRefinement.lean#L203) (`core_committed_opStep`, `core_committed_sim`, ZERO `coreRebalance`, ZERO `lowerVNav`, arbitrary `0 ≤ s.vNav ≤ s.userCash` via `CoreStep.vaultTradePnl`) |
- | [`core_compiled_refines_star`](Percolator/Verify/Promise6ProgCompiledRefinement.lean#L509), [`noncore_compiled_refines_star`](Percolator/Verify/Promise6ProgCompiledRefinement.lean#L525) | [`core_compiled_refines_opStep`](Percolator/Verify/Promise6ProgCompiledRefinement.lean#L476) + `RefinesStep … (AbstractTrace …)`: all 21 Core opcodes + reverted txs (exact `CoreOpStep` transitions), `LimitMatcher`/`OracleAmmMatcher` unconditional, non-CPI companion arms via [`AgaveNoCoreCpi`](Percolator/Verify/Promise6ProgRg.lean#L182) / [`agaveOwnerCheck_implies_coreRely`](Percolator/Verify/Promise6ProgRg.lean#L187) (`companionNonCpi`, zero `CoreRely`), and `companion` under `CoreRely` as a general `CoreRely`-based compatibility path |
- | [`percolator6_compiled_trace_safe`](Percolator/Verify/Promise6ProgCompiledRefinement.lean#L542) | Every finite compiled trace of `CompiledPercolator6Step` ends in a state whose abstraction satisfies `GlobalSafe`, `bucketSum sₙ = sₙ.coreVault`, and `sₙ.coreVault ≤ w.splBal cₙ` (0 `WaveHandlers` or `RefinesStep` premise) |
--| [`progAdm`](Percolator/Verify/Promise6ProgCompiledRefinement.lean#L569), [`percolator6_multiProg_refines_star`](Percolator/Verify/Promise6ProgCompiledRefinement.lean#L695), [`percolator6_multiProg_preserves_inv`](Percolator/Verify/Promise6ProgCompiledRefinement.lean#L702), [`percolator6_multiProg_preserves_c13`](Percolator/Verify/PromiseCrossProgramAudit.lean#L573) | Multi-program `MultiProgTxStep` trace refinement, `GlobalSafe`, and Core C13 (`dexBucketVaultSolvent`) preservation with **100% pure pre-state `progAdm` (ZERO `CoreRely`, ZERO post-state existential decomposition)**: covered non-Core-CPI companion ops across the 5 `Prog` CPI modules discharged directly from compiled footprints ([`companion_nonCpi_coreRely`](Percolator/Verify/Promise6ProgCompanionCpi.lean#L261): Insurance 3/4/5, Vault 5/6, Reward 0, Governance 0/3/4/5/10, Incentives 1/8, plus empty/invalid), and real 2-level linked `InsuranceModule` Op 2 → `Core.dispatch` → SPL v1 via purely pre-state [`LinkedInsWithdrawPre`](Percolator/Verify/Promise6ProgLinkedCpi.lean#L43) ([`linkedInsWithdraw_preserves_inv_and_buckets`](Percolator/Verify/Promise6ProgLinkedCpi.lean#L463), emitting `CoreStep.insWithdraw`/`CoreStep.withdrawBuffer`) |
-+| [`progAdm`](Percolator/Verify/Promise6ProgCompiledRefinement.lean#L569), [`percolator6_multiProg_refines_star`](Percolator/Verify/Promise6ProgCompiledRefinement.lean#L695), [`percolator6_multiProg_preserves_inv`](Percolator/Verify/Promise6ProgCompiledRefinement.lean#L702), [`percolator6_multiProg_preserves_c13`](Percolator/Verify/PromiseCrossProgramAudit.lean#L573) | Multi-program `MultiProgTxStep` trace refinement, `GlobalSafe`, and Core C13 (`dexBucketVaultSolvent`) preservation with **100% pure pre-state `progAdm` (ZERO `CoreRely`, ZERO post-state existential decomposition)**: covered non-Core-CPI companion ops across the 5 `Prog` CPI modules discharged directly from compiled footprints ([`companion_nonCpi_coreRely`](Percolator/Verify/Promise6ProgCompanionCpi.lean#L273): Insurance 3/4/5, Vault 5/6, Reward 0, Governance 0/3/4/5/10, Incentives 1/8, plus empty/invalid), and real 2-level linked `InsuranceModule` Op 2 → `Core.dispatch` → SPL v1 via purely pre-state [`LinkedInsWithdrawPre`](Percolator/Verify/Promise6ProgLinkedCpi.lean#L43) ([`linkedInsWithdraw_preserves_inv_and_buckets`](Percolator/Verify/Promise6ProgLinkedCpi.lean#L463), emitting `CoreStep.insWithdraw`/`CoreStep.withdrawBuffer`) |
- | [`compiled_6prog_refinement_witness`](Percolator/Verify/Promise6ProgCompiledRefinement.lean#L745), [`insurance_linked_multiProg_witness`](Percolator/Verify/Promise6ProgLinkedWitness.lean#L262), [`insuranceWithdrawLinkedCoreCpiPreservesC13AndClaim_proved`](Percolator/Verify/PromiseCrossProgramAudit.lean#L404), [`insuranceWithdrawLinkedCoreCpiPreservesC13AndClaimNV_proved`](Percolator/Verify/PromiseCrossProgramAudit.lean#L542) | Closed witnesses + universal cross-program audit promise ([`InsuranceWithdrawLinkedCoreCpiPreservesC13AndClaim`](Percolator/Audit/CrossProgramCustody.lean#L137), pinned numerical witness [`InsuranceWithdrawLinkedCoreCpiPreservesC13AndClaimNV`](Percolator/Audit/CrossProgramCustody.lean#L160)): compiled Core Op 7 `WithdrawCollateral 40` + `LimitMatcher`, and real 2-level compiled `InsuranceModule.dispatch` Op 2 → `Core.dispatch` Op 9 → SPL Token v1 inside `MultiProgTxStep` (`10_000 → 7_500`, `c₁ ≠ c₀`) preserving Core C13 + depositor claim |
- 
- - **Honest scope:** `Percolator6ChainRel` pins the 6 Core DEX buckets + `slot` + `s.iReserved = 0` (matching on-chain
-@@ -2147,7 +2147,7 @@ named hypothesis of a theorem above or a statement that does not exist.
- | Id | Gap | Where it shows up |
- |---|---|---|
- | **G1** | **Discharged.** `core_wave_handlers` (§6.7) proves `WaveHandlers w` for every `TypedWorld`: all 21 `HandlerPres` obligations. Downstream Core and certified-Core trace theorems supply it internally and carry **no** `H : WaveHandlers …` hypothesis (`core_compiled_trace_preserves_globalInv`, `core_compiled_trace_no_unauthorized_outflow`, `two_dex_solvency_compose`, `compiled_trace_backs_five_buckets`, `compiled_trace_abstract_solvency`, `compiled_trace_vault_no_delegate`, `certified_core_chain_step_preserves_globalInv`, `certified_core_full_cursor_replay_chain_step`, `certified_core_trace_preserves_globalInv`, `certified_core_trace_no_unauthorized_outflow`, `compiled_6prog_trace_preserves_core_inv`, `compiled_6prog_trace_vault_custody`). Only the generic Layer 0 `typedChainTrace_*` / `programAgaveTrace_*` trace combinators retain `H : WaveHandlers …`. The per-step premises of `HandlerPres` and the `TypedWorld` assumptions (§9) remain | `typedChainTrace_*`, `programAgaveTrace_*` |
--| **G2** | **`CoreWorld` `RefinesStep` is undischarged; 6-program `Percolator6World` refinement + companion non-CPI footprint & linked `InsuranceModule` Op 2 `CoreRely` discharge + cross-program C13 audit promise are proved (`#220` Stage 1 & Stage 2 / `#176` M10).** Compiled `Core.dispatch` is still not shown to refine `CoreWorld` (`flat_exit_lifts_to_compiled`), so `CoreWorld` model promises do not transfer to compiled code. On the six-program model (`#176` / `#206` row A / `#220` Stage 1 & Stage 2), [`Promise6ProgCompiledRefinement`](Percolator/Verify/Promise6ProgCompiledRefinement.lean) (§7.4), [`Promise6ProgCompanionCpi`](Percolator/Verify/Promise6ProgCompanionCpi.lean), [`Promise6ProgLinkedCpi`](Percolator/Verify/Promise6ProgLinkedCpi.lean), [`PromiseCrossProgramAudit`](Percolator/Verify/PromiseCrossProgramAudit.lean) and [`Promise6ProgLinkedWitness`](Percolator/Verify/Promise6ProgLinkedWitness.lean) discharge 6-program refinement via `OpContractAuto` ([`percolator6_compiled_trace_safe`](Percolator/Verify/Promise6ProgCompiledRefinement.lean#L542), [`percolator6_multiProg_refines_star`](Percolator/Verify/Promise6ProgCompiledRefinement.lean#L695), [`percolator6_multiProg_preserves_inv`](Percolator/Verify/Promise6ProgCompiledRefinement.lean#L702), [`percolator6_multiProg_preserves_c13`](Percolator/Verify/PromiseCrossProgramAudit.lean#L573)): **100% pure pre-state [`progAdm`](Percolator/Verify/Promise6ProgCompiledRefinement.lean#L569) (ZERO `CoreRely` and ZERO post-state existential decomposition)** — covered non-Core-CPI ops of the five CPI modules in `Prog` (Insurance Ops 3/4/5, Vault Ops 5/6, Reward Op 0, Governance Ops 0/3/4/5/10, Incentives Ops 1/8, plus empty/invalid ops) discharge `CoreRely` directly from compiled handler footprints via [`companion_nonCpi_coreRely`](Percolator/Verify/Promise6ProgCompanionCpi.lean#L261); 2-level linked `InsuranceModule` Op 2 (`Withdraw`) → `Core.dispatch` → SPL v1 enters via purely pre-state [`LinkedInsWithdrawPre`](Percolator/Verify/Promise6ProgLinkedCpi.lean#L43) ([`linkedInsWithdraw_preserves_inv_and_buckets`](Percolator/Verify/Promise6ProgLinkedCpi.lean#L463), concrete `MultiProgTxStep` witness [`insurance_linked_multiProg_witness`](Percolator/Verify/Promise6ProgLinkedWitness.lean#L262)); Agave's runtime owner check is modeled once via [`AgaveNoCoreCpi`](Percolator/Verify/Promise6ProgRg.lean#L182) / [`agaveOwnerCheck_implies_coreRely`](Percolator/Verify/Promise6ProgRg.lean#L187) (dropping `CoreRely` from non-CPI `CompiledPercolator6Step.companionNonCpi` arms); all 21 Core opcodes refine via `CoreOpSpec`/`CoreOpStep` with arbitrary `0 ≤ s.vNav ≤ s.userCash` via `CoreStep.vaultTradePnl` (ZERO `coreRebalance`, ZERO `lowerVNav`; `DexStep.realizePnl`/`DexStep.liqFee` use existential bucket-conserving amounts at the Dex-only level while exact fronted-PnL split lives in `AbstractKernelSpecs.realizeFrontedPnl_spec` and liquidation fee-cap coverage relative to existential `maxFee` lives in `AbstractTradeAndLiqSpecs`); and concrete 2-level compiled `InsuranceModule.dispatch → Core.dispatch → SPL v1` C13 + depositor-claim preservation is proved ([`InsuranceWithdrawLinkedCoreCpiPreservesC13AndClaim`](Percolator/Audit/CrossProgramCustody.lean#L137), [`insuranceWithdrawLinkedCoreCpiPreservesC13AndClaim_proved`](Percolator/Verify/PromiseCrossProgramAudit.lean#L404), concrete numerical witness [`insuranceWithdrawLinkedCoreCpiPreservesC13AndClaimNV_proved`](Percolator/Verify/PromiseCrossProgramAudit.lean#L542)). Remaining honest boundaries: `flat_exit_lifts_to_compiled` stays open, remaining companion ops (CPI-invoking and unported CPI-free ops) remain outside `progAdm`, `OracleAdapter`/`EwmaOracle` remain outside `Prog`, `s.iReserved = 0` matches on-chain `InsuranceModule`'s cap-only queue (`c = 0`) because compiled `Core` has no `iReserved` field, and `CompiledPercolator6Step.companion` retains `CoreRely` as a general `CoreRely`-based compatibility path. | `flat_exit_lifts_to_compiled`, other CPI companion ops, `s.iReserved = 0`, `CompiledPercolator6Step.companion` |
-+| **G2** | **`CoreWorld` `RefinesStep` is undischarged; 6-program `Percolator6World` refinement + companion non-CPI footprint & linked `InsuranceModule` Op 2 `CoreRely` discharge + cross-program C13 audit promise are proved (`#220` Stage 1 & Stage 2 / `#176` M10).** Compiled `Core.dispatch` is still not shown to refine `CoreWorld` (`flat_exit_lifts_to_compiled`), so `CoreWorld` model promises do not transfer to compiled code. On the six-program model (`#176` / `#206` row A / `#220` Stage 1 & Stage 2), [`Promise6ProgCompiledRefinement`](Percolator/Verify/Promise6ProgCompiledRefinement.lean) (§7.4), [`Promise6ProgCompanionCpi`](Percolator/Verify/Promise6ProgCompanionCpi.lean), [`Promise6ProgLinkedCpi`](Percolator/Verify/Promise6ProgLinkedCpi.lean), [`PromiseCrossProgramAudit`](Percolator/Verify/PromiseCrossProgramAudit.lean) and [`Promise6ProgLinkedWitness`](Percolator/Verify/Promise6ProgLinkedWitness.lean) discharge 6-program refinement via `OpContractAuto` ([`percolator6_compiled_trace_safe`](Percolator/Verify/Promise6ProgCompiledRefinement.lean#L542), [`percolator6_multiProg_refines_star`](Percolator/Verify/Promise6ProgCompiledRefinement.lean#L695), [`percolator6_multiProg_preserves_inv`](Percolator/Verify/Promise6ProgCompiledRefinement.lean#L702), [`percolator6_multiProg_preserves_c13`](Percolator/Verify/PromiseCrossProgramAudit.lean#L573)): **100% pure pre-state [`progAdm`](Percolator/Verify/Promise6ProgCompiledRefinement.lean#L569) (ZERO `CoreRely` and ZERO post-state existential decomposition)** — covered non-Core-CPI ops of the five CPI modules in `Prog` (Insurance Ops 3/4/5, Vault Ops 5/6, Reward Op 0, Governance Ops 0/3/4/5/10, Incentives Ops 1/8, plus empty/invalid ops) discharge `CoreRely` directly from compiled handler footprints via [`companion_nonCpi_coreRely`](Percolator/Verify/Promise6ProgCompanionCpi.lean#L273); 2-level linked `InsuranceModule` Op 2 (`Withdraw`) → `Core.dispatch` → SPL v1 enters via purely pre-state [`LinkedInsWithdrawPre`](Percolator/Verify/Promise6ProgLinkedCpi.lean#L43) ([`linkedInsWithdraw_preserves_inv_and_buckets`](Percolator/Verify/Promise6ProgLinkedCpi.lean#L463), concrete `MultiProgTxStep` witness [`insurance_linked_multiProg_witness`](Percolator/Verify/Promise6ProgLinkedWitness.lean#L262)); Agave's runtime owner check is modeled once via [`AgaveNoCoreCpi`](Percolator/Verify/Promise6ProgRg.lean#L182) / [`agaveOwnerCheck_implies_coreRely`](Percolator/Verify/Promise6ProgRg.lean#L187) (dropping `CoreRely` from non-CPI `CompiledPercolator6Step.companionNonCpi` arms); all 21 Core opcodes refine via `CoreOpSpec`/`CoreOpStep` with arbitrary `0 ≤ s.vNav ≤ s.userCash` via `CoreStep.vaultTradePnl` (ZERO `coreRebalance`, ZERO `lowerVNav`; `DexStep.realizePnl`/`DexStep.liqFee` use existential bucket-conserving amounts at the Dex-only level while exact fronted-PnL split lives in `AbstractKernelSpecs.realizeFrontedPnl_spec` and liquidation fee-cap coverage relative to existential `maxFee` lives in `AbstractTradeAndLiqSpecs`); and concrete 2-level compiled `InsuranceModule.dispatch → Core.dispatch → SPL v1` C13 + depositor-claim preservation is proved ([`InsuranceWithdrawLinkedCoreCpiPreservesC13AndClaim`](Percolator/Audit/CrossProgramCustody.lean#L137), [`insuranceWithdrawLinkedCoreCpiPreservesC13AndClaim_proved`](Percolator/Verify/PromiseCrossProgramAudit.lean#L404), concrete numerical witness [`insuranceWithdrawLinkedCoreCpiPreservesC13AndClaimNV_proved`](Percolator/Verify/PromiseCrossProgramAudit.lean#L542)). Remaining honest boundaries: `flat_exit_lifts_to_compiled` stays open, remaining companion ops (CPI-invoking and unported CPI-free ops) remain outside `progAdm`, `OracleAdapter`/`EwmaOracle` remain outside `Prog`, `s.iReserved = 0` matches on-chain `InsuranceModule`'s cap-only queue (`c = 0`) because compiled `Core` has no `iReserved` field, and `CompiledPercolator6Step.companion` retains `CoreRely` as a general `CoreRely`-based compatibility path. | `flat_exit_lifts_to_compiled`, other CPI companion ops, `s.iReserved = 0`, `CompiledPercolator6Step.companion` |
- | **G3** | **No general forward-existence (liveness) theorems on compiled code.** Fourteen single transactions have one, each under the restrictions stated where it is listed: Core `StartWindDown`, `ResolveMarket` with `totalPosPnl ≠ 0` and `CloseAccount` (§6.3), the Core mode-1 reduce-only `Trade`, partial or full, with the off-mark payer closing in full (§6.5), Core `RefreshLeg` (one-byte form), `ClearDeadLeg` (zero open interest), `ClaimResolved` (`posPnl < totalPosPnl`) and a flat classic-SPL `WithdrawCollateral` (§6.6), Governance `LockVoteCoins` and `UnlockVoteCoins` (§7.4), InsuranceModule `RequestWithdraw` and `CancelWithdraw`, and PercolatorVault `RequestWithdrawVault` and `CancelWithdrawVault` (§7.5). Four further proofs cover conditional handler execution. Insurance and buffer withdrawals prove a committed market debit and a matching classic SPL credit under the linked Core, account, PDA and token checks in §6.9 of PROOFS.md. A vault withdrawal credits a surviving classic SPL destination under the linked call, margin and account checks. `ClaimEpoch` and `ClaimQuote` require signed mint and transfer checks respectively. The claim proofs stop before ledger commit. The remaining local results include helper kernels, CPI stages and concrete fixtures (§4.6). Flat-cash exit with an open leg, every other trade, liquidation, the composed wind-down sequence, and paying LP exits still lack a general committed forward proof. | Layers 2 and 3 exit games; the five companion `certified_<mod>_<op>_sound` leaves |
- | **G4** | The compiled PercolatorVault share ledger is not shown to refine `VaultStep`, the reducing-fill step of the LP exit game is assumed, and the payout floor additionally needs the no-dilution rely `ValueEnv`. | `vault_deposit_withdraw_no_dilution`, `vault_sovereign_exit_game`, `vault_sovereign_exit_bounded_under_losses` |
- | **G5** | **Discharged on compiled Core dispatches.** `core_dispatch_mktInsStepLaw` and `core_dispatch_mktBufStepLaw` derive `MktInsStepLaw` and full `MktBufStepLaw` for all 21 live Core opcodes, and `ins_lp_share_conservation_unconditional_core` / `buf_lp_share_conservation_noBadDebt_core` (§6.8) prove live insurance and non-bad-debt buffer LP share conservation over `CompiledInsStep` / `CompiledBufStep` traces with **no `MktInsStepLaw` or `MktBufStepLaw` hypothesis**. The Layer 0 `CombinedInsTrace` theorem `ins_lp_share_conservation_compiled` still takes `MktInsStepLaw` per abstract Core market step; `CompiledCoreBufStep` derives `w.Inv` along multi-tx Core segments from entry `w.Inv c0` (while `CompiledInsStep` retains per-step `w.Inv c`), and both retain live-market, `poolKey`, no-signer, and (for buffer) `noBadDebt` (`cumBadDebtPaid` invariance) premises. The `InsuranceModule` steps still assume how Core's deposit and withdraw calls change the market's cash; this is not proved for the real Core for every memory layout (§6.8) | `CombinedInsStep` (`ins_lp_share_conservation_compiled`); discharged on `Core.dispatch` by `ins_lp_share_conservation_unconditional_core`, `buf_lp_share_conservation_noBadDebt_core` |
 diff --git a/Percolator/Matchers/AUDIT.md b/Percolator/Matchers/AUDIT.md
 index 441da4ebd..0dbd4fce1 100644
 --- a/Percolator/Matchers/AUDIT.md
@@ -133,190 +74,10 @@ index d374e2bf3..fc2505f4a 100644
    SolanaM.require (execPrice > 0 && execPrice <= MAX_PRICE) PErr.invalidParams
  
    -- Adaptive EV+ EWMA Update #2: Persist authenticated `lpPfl` inventory & Hawkes/VPIN state
-diff --git a/Percolator/PercolatorVault.lean b/Percolator/PercolatorVault.lean
-index 0be1d1265..9786f009e 100644
---- a/Percolator/PercolatorVault.lean
-+++ b/Percolator/PercolatorVault.lean
-@@ -1570,8 +1570,8 @@ def handleRequestVaultAmmExit (input : Ptr) : SolanaM Unit :=
- 
- /-- Op 8 (`CancelVaultAmmExit`): permissionless cancel of vault-owned LP AMM exit,
-     allowed ONLY when `armedPendingShares == 0`: every request queued before the current arm has been
--    paid, or cancelled by Op 6 as the whole remaining snapshot (Issue #378). No deposit + cancel +
--    trade can happen while those owners are unpaid (Issue #189).
-+    paid, cancelled by Op 6 as the whole remaining snapshot (Issue #378), or released by Op 10 (small and not
-+    due yet). No deposit + cancel + trade can happen while another of those owners is unpaid (Issue #189).
-     Issue #367: a request made after the arm (including a cancel and re-request) carries the current
-     `ammExitEpoch` and does not hold this gate. Op 2 rejects a deposit onto a queued receipt, so a
-     top-up cannot move a queued request's lockup. A matured pre-arm request whose owner never returns
-@@ -1689,6 +1689,24 @@ def handleSettleMaturedWithdrawVault (input : Ptr) : SolanaM Unit := do
- 
-   pvRequireExitGate (AccountView.dataPtr vaultPfl) payout
- 
-+/-- Op 10 (`ReleaseEarlyRequest`): permissionless. Takes one queued request out of the snapshot Op 8 waits for, if it
-+    was queued before the current arm, is still inside its lockup or its withdrawal delay, and all queued shares outside
-+    the snapshot, this request included, are at most a quarter of the shares left once the rest of the snapshot is paid.
-+    The request stays queued with the same shares, unlock slot and payout cap; its receipt gets the current
-+    `ammExitEpoch`, as if it had been made after the arm, so the next Op 7 counts it again.
-+    A younger request is refused (`withdrawTimerActive`), and one that is due (`withdrawAlreadyPending`): Op 3 or Op 9 pays it.
-+    Why a quarter: the AMM opens up to 10% margin use (Issue #59) and an exit may leave 20%, so at the prices of those
-+    trades three quarters of the equity still carry them.
-+    A request made later is not limited by this. With a lockup no longer than the delay it is due at least
-+    `RELEASE_MIN_AGE` slots later; with a longer lockup it can be due, and paid, before a released one.
-+    Accounts (2): `0. vault (W)`, `1. receipt (W)`. Ix data (`>= 1` B): `[10]`. -/
-+def handleReleaseEarlyRequest (input : Ptr) : SolanaM Unit := do
-+  let (vault, receipt, ix, progId) ← parseStrict2 input PErr.aliasedAccounts
-+  let slot (i : ReleasePos) := match i with
-+    | .vault => vault
-+    | .receipt => receipt
-+  releaseAction.run getClockSlot (LeanSVM.Verify.Query.Cursor.fixed slot ix progId)
-+
- def dispatch (input : Ptr) : SolanaM Unit := do
-   let (_, _, ix, _) ← parseIxOnly input
-   SolanaM.require (ix.len >= 1) Err.invalidInstructionData
-@@ -1703,6 +1721,7 @@ def dispatch (input : Ptr) : SolanaM Unit := do
-   else if op == 7 then handleRequestVaultAmmExit input
-   else if op == 8 then handleCancelVaultAmmExit input
-   else if op == 9 then handleSettleMaturedWithdrawVault input
-+  else if op == 10 then handleReleaseEarlyRequest input
-   else SolanaM.fail PErr.invalidInstruction
- 
- def entrypoint (input : Ptr) (s : SvmState) : UInt64 × SvmState :=
-diff --git a/Percolator/Vault/AUDIT.md b/Percolator/Vault/AUDIT.md
-index 05bbb4825..e4d716a3a 100644
---- a/Percolator/Vault/AUDIT.md
-+++ b/Percolator/Vault/AUDIT.md
-@@ -149,7 +149,7 @@ Every audited opcode in `Percolator/PercolatorVault.lean` (`1,703 LOC`) enforces
- - [x] **Delayed-exit queue & `#59` exit gate:** Op 5 snapshots `exitCapPayout` and enforces `pendingWithdrawShares == 0`; delayed Op 3 (`withdrawDelaySlots > 0`) and Op 9 enforce lockup elapsed, matured `withdrawUnlockSlot <= c.slot`, and `pay <= exitCap` / `#59` cap gate (while instant Op 3 with `withdrawDelaySlots == 0` pays `livePayout` directly, bypassing the delayed cap). Both Ops 3 & 9 decrement `vault.totalPendingShares` and clear or proportionally reduce residual receipt queue/cap fields on partial burn.
- - [x] **AMM exit control & `#189` cancel guard:** Ops 7 & 8 require `ammCtx.key == vaultPfl.matcherCtx` (`507`), so neither can act on a different context of the same matcher program. Op 7 requires `AmmExitLiquidityShortfall` before CPI; Op 8 rejects whenever `vault.armedPendingShares != 0`.
- - [x] **Issue `#367` queue pinning:** Op 2 rejects a deposit onto a queued receipt (`515`); Op 7 requires `armedPendingShares == 0`, bumps `ammExitEpoch` and snapshots `totalPendingShares`; Ops 3, 6 and 9 release armed shares only for receipts stamped before the current epoch (per the per-op proof scope in row 8b above). A *later* Op 7 snapshots whatever is queued then, so under a persisting shortfall a request queued after one arm is counted by the next one (each re-arm restarts the matcher's exit cooldown).
--- [x] **Issue `#378` snapshot shrinking:** Op 6 rejects (`515`) a pre-arm request while other armed shares remain (`pendingWithdrawShares < armedPendingShares`). A pre-arm request then leaves the snapshot by being paid (Op 3 or Op 9), or by Op 6 when it is the whole snapshot, which lets Op 8 reopen the AMM.
-+- [x] **Issue `#378` snapshot shrinking:** Op 6 rejects (`515`) a pre-arm request while other armed shares remain (`pendingWithdrawShares < armedPendingShares`). A pre-arm request then leaves the snapshot by being paid (Op 3 or Op 9), by Op 6 when it is the whole snapshot, or by Op 10 when it is not due yet and, with everything else queued outside the snapshot, at most a quarter of the shares left. After Op 10 it counts as made after the arm, so Op 6 can cancel it.
- - [x] **Issue `#194` permissionless recipient pinning (Op 9):** `destTok` must be an initialized SPL/Token-2022 account with `destTok.splOwner == receipt.owner` and `destTok.splMint == dex.quoteMint`.
- - [x] **Full-burn receipt reaping:** On `burn == receipt.shares`, Ops 3 & 9 zero receipt bytes, transfer full rent lamports to `owner`, and reap the receipt (`accts' receipt = none`).
- - [x] **Token program allowlist:** Accepts only `splTokenProgId` or `token2022ProgId`.
-@@ -206,5 +206,5 @@ Every Vault proof module runs `#eval LeanSVM.Verify.Hygiene.auditNamespace` at b
- 4. **W1 Step 2 Oracle Advance:** In W1 (`DelayedExitOpenLegWithRefreshNV`), Step 2 advances `c.slot` and updates only the market oracle directly before running REAL Core Op 10 `RefreshLeg` (Step 3) and REAL Op 3 `WithdrawVault` (Step 4). Replacing Step 2 with a real Core Op 4 `UpdateOracle` transaction is left as follow-up work.
- 5. **Remaining Half 2b Opcodes:** Op 0 `InitVault`, Op 1 `SetVaultMatcher`, and Op 4 `VaultTakeoverLiquidate` are scoped for Half 2b.
- 6. **Held requests (#378 trade-off):** While two or more receipts hold armed shares, none of them can be cancelled, including by an owner who did not arm the exit. This also holds for a third party's dust request queued before the arm. Each must be paid (Op 3, or Op 9 by any keeper), which needs enough free liquidity; if the AMM has not unwound, a new deposit is the other source.
--7. **Armed remnants remain reachable by paying out (#378 is closed only for Op 6):** A holder who queues about half the vault one full `withdrawDelaySlots` in advance can, in one transaction, queue dust on a second receipt, arm, pay the large request in full with Op 3, and redeposit the proceeds into a fresh receipt. Only the dust stays armed, so Op 8 returns `515` until the dust matures, and the holder keeps almost the whole stake. Measured in LiteSVM (delay 40, lockup 0): a request of 50% of the vault, `armedPendingShares = 1000` raw units afterwards, Op 8 shut with 40 slots left, 49% redeposited. Queueing the fresh receipt at once sets up the next round. A lockup longer than the delay extends the wait. No theorem rules this out and no liveness theorem bounds it.
-+7. **Armed remnants remain reachable by paying out (#378 is closed only for Op 6):** A holder who queues about half the vault one full `withdrawDelaySlots` in advance can, in one transaction, queue dust on a second receipt, arm, pay the large request in full with Op 3, and redeposit the proceeds into a fresh receipt. Only the dust stays armed, so Op 8 returns `515` until the dust matures, and the holder keeps almost the whole stake. Measured in LiteSVM (delay 40, lockup 0): a request of 50% of the vault, `armedPendingShares = 1000` raw units afterwards, Op 8 shut with 40 slots left, 49% redeposited. Queueing the fresh receipt at once sets up the next round. A lockup longer than the delay extends the wait. No theorem rules this out and no liveness theorem bounds it. Op 10 (`ReleaseEarlyRequest`) lets anyone release such dust at once, so it no longer holds Op 8. A remnant above a quarter of the shares left still does. `vault_op10_coreRely` proves that Op 10 leaves Core's accounts alone; what it checks and writes in the vault is covered by rows only (`svm-runner/src/matcher_vault_tests.rs`).
- 8. **Token-2022 Extensions:** Universal forward liveness theorems (`WithdrawVaultSettles`, `SettleMaturedWithdrawSettles`) pin classic SPL Token (`splTokenProgId` via `defaultCpiHandler`). Token-2022 `TransferFee` and transfer hooks are tracked separately under `#250`.
-diff --git a/Percolator/Vault/Impl/Layout.lean b/Percolator/Vault/Impl/Layout.lean
-index 5a30db4e8..fbe87f16d 100644
---- a/Percolator/Vault/Impl/Layout.lean
-+++ b/Percolator/Vault/Impl/Layout.lean
-@@ -24,6 +24,7 @@ def MAX_PV_LOCKUP        : UInt64 := 216_000    -- ~24h at 400ms/slot
- def MAX_PV_WITHDRAW_DELAY : UInt64 := 1_512_000 -- ~7d at 400ms/slot (queued-withdrawal cooldown cap)
- def EVT_PV_REQ_WITHDRAW    : UInt64 := 65
- def EVT_PV_CANCEL_WITHDRAW : UInt64 := 66
-+def EVT_PV_RELEASE_REQUEST : UInt64 := 69
- 
- namespace VErr
-   def lockupActive      : UInt64 := 501
-diff --git a/Percolator/Vault/Impl/VaultDsl.lean b/Percolator/Vault/Impl/VaultDsl.lean
-index cf0be1a8c..8a8d9de41 100644
---- a/Percolator/Vault/Impl/VaultDsl.lean
-+++ b/Percolator/Vault/Impl/VaultDsl.lean
-@@ -423,6 +423,86 @@ structure CancelPlan where
-     .put PvRecOff.startSlot slot .nil
-   event := fun a slot b => ⟨EVT_PV_CANCEL_WITHDRAW, a.oldPend, b.newPend, slot, 0⟩
- 
-+/-! ### Op 10 `ReleaseEarlyRequest` -/
-+
-+inductive ReleasePos where
-+  | vault | receipt
-+
-+structure ReleaseRead where
-+  pending : UInt64
-+  queued : UInt64
-+  total : UInt64
-+  lastDeposit : UInt64
-+  lockup : UInt64
-+  unlock : UInt64
-+  asked : UInt64
-+  epoch : UInt64
-+  armed : UInt64
-+  stamp : UInt64
-+
-+open ReleasePos LeanSVM.Verify.Query in
-+@[inline] def releaseQuery : LeanSVM.Verify.Query ReleasePos 1 ReleaseRead := do
-+  check (← writable vault) Err.invalidAccountData
-+  check (← writable receipt) Err.invalidAccountData
-+  specialize (do
-+    check (← same (.owner vault) .program) Err.illegalOwner
-+    check ((← size vault) == PvOff.size) Err.invalidAccountData
-+    check ((← tag vault PvOff.magic) == MAGIC_PVAULT) PErr.invalidMagic)
-+    (fun p => checkPvVault (p.slot vault) p.pid) rfl
-+  check (← same (.owner receipt) .program) Err.illegalOwner
-+  check ((← size receipt) == PvRecOff.size) Err.invalidAccountData
-+  check ((← tag receipt PvRecOff.magic) == MAGIC_PVREC) PErr.invalidMagic
-+  check (← same (.field receipt PvRecOff.vault) (.account vault)) VErr.vaultMismatch
-+  let pending ← word receipt PvRecOff.pendingWithdrawShares
-+  let queued ← word vault PvOff.totalPendingShares
-+  let total ← word vault PvOff.totalShares
-+  let lastDeposit ← word receipt PvRecOff.lastDepositSlot
-+  let lockup ← word vault PvOff.lockupSlots
-+  let unlock ← word receipt PvRecOff.withdrawUnlockSlot
-+  let asked ← word receipt PvRecOff.withdrawRequestSlot
-+  let epoch ← word vault PvOff.ammExitEpoch
-+  let armed ← word vault PvOff.armedPendingShares
-+  let word0 ← word receipt PvRecOff.magic
-+  return ⟨pending, queued, total, lastDeposit, lockup, unlock, asked, epoch, armed, pvStampOf word0⟩
-+
-+structure ReleasePlan where
-+  newArmed : UInt64
-+
-+/-- Shares of the other requests in the snapshot. -/
-+@[inline] def releaseOthers (armed pending : UInt64) : UInt64 :=
-+  if armed >= pending then armed - pending else 0
-+
-+/-- Slots a request must be old before Op 10 takes it: with a lockup no longer than the delay, whatever is queued after
-+    the release is due at least this much later. -/
-+def RELEASE_MIN_AGE : UInt64 := 150
-+
-+/-- Takes a request queued before the arm that cannot be paid yet, if all queued shares outside the snapshot (made after
-+    the arm, released before, and this one) are at most a quarter of the shares left once the other requests of the
-+    snapshot are paid. Anything payable is settled by Op 9; anything larger keeps its place in the snapshot. -/
-+@[inline] def releaseCompute (a : ReleaseRead) (slot : UInt64) :
-+    LeanSVM.Verify.Query.Scalar ReleasePlan :=
-+  (LeanSVM.Verify.Query.Scalar.require (a.stamp < a.epoch && 0 < a.pending)
-+    VErr.withdrawNotRequested).bind fun _ =>
-+  (LeanSVM.Verify.Query.Scalar.add a.asked RELEASE_MIN_AGE).bind fun old =>
-+  (LeanSVM.Verify.Query.Scalar.require (old <= slot) VErr.withdrawTimerActive).bind fun _ =>
-+  (LeanSVM.Verify.Query.Scalar.sub a.queued (releaseOthers a.armed a.pending)).bind fun outside =>
-+  (LeanSVM.Verify.Query.Scalar.sub a.total (releaseOthers a.armed a.pending)).bind fun rest =>
-+  (LeanSVM.Verify.Query.Scalar.require (outside <= rest / 4) VErr.capExceeded).bind fun _ =>
-+  (LeanSVM.Verify.Query.Scalar.add a.lastDeposit a.lockup).bind fun lockEnd =>
-+  (LeanSVM.Verify.Query.Scalar.require (slot < lockEnd || slot < a.unlock)
-+    VErr.withdrawAlreadyPending).bind fun _ =>
-+    Pure.pure ⟨pvArmedAfter a.epoch a.stamp a.armed a.pending⟩
-+
-+@[inline] def releaseAction :
-+    LeanSVM.Verify.Query.Update2 ReleasePos 1 ReleaseRead ReleasePlan where
-+  first := .vault
-+  second := .receipt
-+  read := releaseQuery
-+  compute := releaseCompute
-+  fields₁ := fun _ _ b => .put PvOff.armedPendingShares b.newArmed .nil
-+  fields₂ := fun a _ _ => .put PvRecOff.magic (pvStampWord a.epoch) .nil
-+  event := fun a slot b => ⟨EVT_PV_RELEASE_REQUEST, a.pending, b.newArmed, slot, 0⟩
-+
- /-! ### Op 7 / Op 8 vault AMM exit guards -/
- 
- inductive AmmExitPos where
 diff --git a/README.md b/README.md
-index e816a5610..7d7fcfa48 100644
+index e816a5610..1284d2690 100644
 --- a/README.md
 +++ b/README.md
-@@ -24,7 +24,7 @@ modules have **zero `Percolator.Core` imports**, and every proof checks strictly
- | Program / Group | Binary (`--certify`) | Bytes | Audit Guide | `#128` DSL Status | Custody / Blast Radius |
- |---|---|---:|---|---|---|
- | **Core** | `percolator.so` | `136,128` | [`Core/AUDIT.md`](Percolator/Core/AUDIT.md) | **21 / 21 live ops** (`40/40` promises, `Audit/Impl = 0.76x`) | Core DEX, markets, portfolios, collateral vault |
--| **PercolatorVault** | `percolator_vault.so` | `74,480` | [`Vault/AUDIT.md`](Percolator/Vault/AUDIT.md) | Ops 3/5/6/7/8 on `Query`, guard stages of 0/1/2/4/9 on `Query` (`#253` delayed-exit closed) | Vault shares, fee account, PDA Core portfolio |
-+| **PercolatorVault** | `percolator_vault.so` | `76,344` | [`Vault/AUDIT.md`](Percolator/Vault/AUDIT.md) | Ops 3/5/6/7/8/10 on `Query`, guard stages of 0/1/2/4/9 on `Query` (`#253` delayed-exit closed) | Vault shares, fee account, PDA Core portfolio |
- | **InsuranceModule** | `insurance_module.so` | `32,464` | [`Insurance/AUDIT.md`](Percolator/Insurance/AUDIT.md) | Ops 1, 4, 5 and 6 whole, as declared handlers; Op 3 whole on `Query`; Ops 0 and 2 guards, pricing and account-word commits on `Query` / `Scalar`, with create and Core CPIs by hand (`#272` open) | Pool/receipt state & bound market insurance/buffer |
- | **RewardModule** | `reward_module.so` | `38,136` | [`Reward/AUDIT.md`](Percolator/Reward/AUDIT.md) | Ops 0–4 account loading on `parseSlotsFlat`, guards/reads on `Query`/`Scalar`, and final stages on `VerifiedPostStage`/`VerifiedPostStageN 2` (incl. Op 4 close & dust sweep) | Auction epochs, bid receipts, quote pot, target escrow |
- | **GovernanceModule** | `governance_module.so` | `29,312` | [`Governance/AUDIT.md`](Percolator/Governance/AUDIT.md) | Ops 1, 2, 3, 5, 10 whole on `#128` DSL (`#255` closed); Ops 0, 4, 6–9 `Query`/`Scalar`/`Writes`/`parseSlotsFlat` stages (`#274` open); `Audit/Impl = 0.48x` | Realms, proposals, vote records, voting-token escrow |
 @@ -33,7 +33,7 @@ modules have **zero `Percolator.Core` imports**, and every proof checks strictly
  | **EwmaOracle** | `ewma_oracle.so` | `27,536` | [`Oracles/AUDIT.md`](Percolator/Oracles/AUDIT.md) | Real `dispatch` + `Abi/` (`#262` closed, `3,066` thms) | Smoothing/terminal state & bound market updates (no cash) |
  | **Matcher** | `matcher.so` | `12,152` | [`Matchers/AUDIT.md`](Percolator/Matchers/AUDIT.md) | Real `dispatch` + `Abi/` | Zero custody; quotes only for delegated LP portfolio |
@@ -327,7 +88,7 @@ index e816a5610..7d7fcfa48 100644
  | **Noop** *(test)* | `noop.so` | — | `Examples.Noop` (`lean-svm`) | Test fixture | No custody or protocol state |
  
 diff --git a/svm-runner/src/boring_tests.rs b/svm-runner/src/boring_tests.rs
-index d0339d5b9..7e3498d8e 100644
+index d0339d5b9..9305648b0 100644
 --- a/svm-runner/src/boring_tests.rs
 +++ b/svm-runner/src/boring_tests.rs
 @@ -22796,6 +22796,10 @@ mod unfunded_companion_tests;
@@ -335,20 +96,19 @@ index d0339d5b9..7e3498d8e 100644
  mod insurance_deposit_tests;
  
 +#[cfg(test)]
-+#[path = "matcher_vault_tests.rs"]
-+mod matcher_vault_tests;
++#[path = "matcher_tests.rs"]
++mod matcher_tests;
 +
  #[cfg(test)]
  #[path = "insurance_exit_tests.rs"]
  mod insurance_exit_tests;
-diff --git a/svm-runner/src/matcher_vault_tests.rs b/svm-runner/src/matcher_vault_tests.rs
+diff --git a/svm-runner/src/matcher_tests.rs b/svm-runner/src/matcher_tests.rs
 new file mode 100644
-index 000000000..1af5f112a
+index 000000000..0f82f198f
 --- /dev/null
-+++ b/svm-runner/src/matcher_vault_tests.rs
-@@ -0,0 +1,613 @@
-+//! OracleAmmMatcher quotes while a market winds down or is haircut, and PercolatorVault Op 10 (`ReleaseEarlyRequest`),
-+//! on the certified ELFs.
++++ b/svm-runner/src/matcher_tests.rs
+@@ -0,0 +1,234 @@
++//! OracleAmmMatcher quotes while a market winds down or is haircut, on the certified ELFs.
 +use super::*;
 +
 +const PYTH: Address = Address::from_str_const("rec5EKMGg6MxZYaMdyBfgwp4d5rB9T1VQH5pJv5LtFJ");
@@ -356,7 +116,6 @@ index 000000000..1af5f112a
 +const USD: u64 = POS_SCALE;
 +const PFL_TOTAL_LOCKED_MM_AT: usize = 16;
 +const PFL_CAPITAL_AT: usize = 88;
-+const PFL_TOTAL_IM_AT: usize = 104;
 +
 +fn elf(name: &str) -> Vec<u8> {
 +    std::fs::read(repo_root().join("build").join(name))
@@ -582,381 +341,4 @@ index 000000000..1af5f112a
 +        w.send(&[ix], &[&taker.kp]).expect("the matcher keeps quoting");
 +    }
 +    assert_eq!(volume(&w, ctx), (0, 0), "counted while haircut");
-+}
-+
-+/// A vault with a lockup of 500 and a withdrawal delay of 1,000 slots, whose AMM is long 5 against `taker`.
-+struct Vault { w: World, pv: Address, vault: Address, pfl: Address, pda: Address, ctx: Address, taker: (Address, Keypair) }
-+
-+struct Lp { kp: Keypair, tok: Address, rec: Address }
-+
-+impl Vault {
-+    fn new() -> (Vault, Lp) {
-+        let mut w = World::new(500, 0);
-+        let pv = Keypair::new().pubkey();
-+        w.e.svm.add_program(pv, &elf("percolator_vault.so")).unwrap();
-+        let kp = create_prog_acc_kp(&mut w.e.svm, &pv, PV_SIZE);
-+        let vault = kp.pubkey();
-+        let (pda, bump) = Address::find_program_address(&[b"pvlt", vault.as_ref()], &pv);
-+        let pfl = create_prog_acc(&mut w.e.svm, &w.e.prog_id, PFL_SIZE);
-+        w.e.portfolios.push(pfl);
-+        let fee_tok = create_tok_acc(&mut w.e.svm, &w.e.mint, &pda, 0);
-+        let mut init = ix_init_pv_vault(pv, vault, w.e.payer.pubkey(), w.e.dex, pfl, pda, fee_tok, w.e.prog_id, w.amm_prog, bump,
-+            500, 100_000 * USD, USD, &[w.id]);
-+        init.data.extend_from_slice(&1_000u64.to_le_bytes());
-+        w.send(&[init], &[&kp]).unwrap();
-+        let ctx = w.amm(pfl, Spread { base: 10, reduce: 5, skew: 15, max_inv: 20 * USD });
-+        let bind = ix_set_pv_matcher(pv, vault, w.e.payer.pubkey(), pfl, pda, w.e.prog_id, Some(ctx), None);
-+        w.send(&[bind], &[&kp]).unwrap();
-+        let taker = w.e.create_trader(2_000 * USD, 2_000 * USD);
-+        let mut v = Vault { w, pv, vault, pfl, pda, ctx, taker: (taker.pfl, taker.kp) };
-+        let alice = v.deposit(900 * USD, false);
-+        v.trade(0, 5 * USD).unwrap();
-+        (v, alice)
-+    }
-+
-+    /// A new LP. `open`: the vault holds a position, so its market, AMM and feed come along.
-+    fn deposit(&mut self, amount: u64, open: bool) -> Lp {
-+        let w = &mut self.w;
-+        let kp = Keypair::new();
-+        w.e.svm.airdrop(&kp.pubkey(), 1_000_000_000).unwrap();
-+        let tok = create_tok_acc(&mut w.e.svm, &w.e.mint, &kp.pubkey(), amount);
-+        let rec = create_prog_acc_kp(&mut w.e.svm, &self.pv, PV_REC_SIZE);
-+        let (dex, core, mint, dv) = (w.e.dex, w.e.prog_id, w.e.mint, w.e.dex_vault);
-+        let ix = if open {
-+            ix_deposit_pv_open(self.pv, self.vault, rec.pubkey(), kp.pubkey(), tok, dex, self.pfl, mint, dv, TOKEN_PROGRAM_ID,
-+                core, amount, &[w.mkt], self.ctx, &[w.feed])
-+        } else {
-+            ix_deposit_pv_mkts(self.pv, self.vault, rec.pubkey(), kp.pubkey(), tok, dex, self.pfl, mint, dv, TOKEN_PROGRAM_ID,
-+                core, amount, &[])
-+        };
-+        w.send(&[with_fresh_pv_receipt(ix)], &[&kp, &rec]).unwrap();
-+        Lp { rec: rec.pubkey(), kp, tok }
-+    }
-+
-+    fn trade(&mut self, mode: u8, qty: u64) -> Result<u64, String> {
-+        let ix = self.w.trade((self.taker.0, self.taker.1.pubkey()), self.pfl, self.ctx, mode, false, qty);
-+        let kp = self.taker.1.insecure_clone();
-+        self.w.send(&[ix], &[&kp])
-+    }
-+
-+    fn crank(&mut self, slots: u64) {
-+        self.w.crank(slots, 100 * USD);
-+        let ixs: Vec<_> = [self.taker.0, self.pfl].into_iter().filter(|p| read_u64(&self.w.e.svm, p, PFL_TOTAL_IM_AT) > 0)
-+            .map(|p| self.w.refresh(p)).collect();
-+        if !ixs.is_empty() { self.w.send(&ixs, &[]).unwrap(); }
-+    }
-+
-+    fn request(&mut self, lp: &Lp, shares: u64) {
-+        let ix = ix_request_withdraw_pv(self.pv, self.vault, lp.rec, lp.kp.pubkey(), self.pfl, self.w.e.prog_id, shares, &[self.w.mkt]);
-+        self.w.send(&[ix], &[&lp.kp]).unwrap();
-+    }
-+
-+    fn stop(&mut self) -> Result<u64, String> {
-+        let ix = ix_request_vault_amm_exit(self.pv, self.vault, self.pfl, self.pda, self.w.amm_prog, self.ctx);
-+        self.w.send(&[ix], &[])
-+    }
-+
-+    fn reopen(&mut self) -> Result<u64, String> {
-+        let ix = ix_cancel_vault_amm_exit(self.pv, self.vault, self.pfl, self.pda, self.w.amm_prog, self.ctx);
-+        self.w.send(&[ix], &[])
-+    }
-+
-+    /// Op 9, sent by somebody else.
-+    fn settle(&mut self, lp: &Lp) -> Result<u64, String> {
-+        let mut ix = ix_withdraw_pv_mkts(self.pv, self.vault, lp.rec, lp.kp.pubkey(), lp.tok, self.w.e.dex, self.pfl, self.pda,
-+            self.w.e.mint, self.w.e.dex_vault, TOKEN_PROGRAM_ID, self.w.e.prog_id, 0, &[self.w.mkt]);
-+        if read_u64(&self.w.e.svm, &self.pfl, PFL_TOTAL_IM_AT) == 0 {
-+            ix.accounts.pop();
-+        } else {
-+            ix.accounts.push(AccountMeta::new_readonly(self.ctx, false));
-+            ix.accounts.push(AccountMeta::new_readonly(self.w.feed, false));
-+        }
-+        ix.accounts[2].is_signer = false;
-+        ix.data = vec![9];
-+        self.w.send(&[ix], &[])
-+    }
-+
-+    /// Op 10, sent by somebody else.
-+    fn release(&mut self, rec: Address) -> Result<u64, String> {
-+        self.release_as(AccountMeta::new(self.vault, false), AccountMeta::new(rec, false))
-+    }
-+
-+    fn release_as(&mut self, vault: AccountMeta, rec: AccountMeta) -> Result<u64, String> {
-+        self.w.send(&[Instruction { program_id: self.pv, accounts: vec![vault, rec], data: vec![10] }], &[])
-+    }
-+
-+    /// Op 10 on a changed copy of one account, which is put back afterwards.
-+    fn release_with(&mut self, rec: Address, changed: Address, change: impl Fn(&mut Account)) -> Result<u64, String> {
-+        let kept = [self.vault, rec].map(|a| (a, self.w.e.svm.get_account(&a).unwrap()));
-+        let mut acc = self.w.e.svm.get_account(&changed).unwrap();
-+        change(&mut acc);
-+        self.w.e.svm.set_account(changed, acc).unwrap();
-+        let r = self.release(rec);
-+        for (a, acc) in kept { self.w.e.svm.set_account(a, acc).unwrap(); }
-+        r
-+    }
-+
-+    /// The AMM takes as much as it may.
-+    fn fill(&mut self) {
-+        self.crank(1);
-+        let mut opened = 0;
-+        for step in [USD, USD / 10, USD / 100] {
-+            while self.trade(0, step).is_ok() { opened += step; self.crank(1); }
-+        }
-+        let (equity, im) = (self.w.value(self.pfl), read_u64(&self.w.e.svm, &self.pfl, PFL_TOTAL_IM_AT));
-+        assert!(opened > 0 && im * 100 > equity * 9, "margin in use {im} of {equity}");
-+    }
-+
-+    fn armed(&self) -> u64 { read_u64(&self.w.e.svm, &self.vault, PV_ARMED_PENDING_SHARES) }
-+}
-+
-+fn refused(r: Result<u64, String>, code: u32, what: &str) {
-+    let err = r.expect_err(what);
-+    assert!(err.contains(&format!("InstructionError(0, Custom({code}))")), "{what}: {err}");
-+}
-+
-+/// Alice's request for 95 % is due, Bob's for one share is 150 slots old, and the vault stopped its AMM for both.
-+fn stopped() -> (Vault, Lp, u64, Lp) {
-+    stopped_with(USD, |_, _| 1)
-+}
-+
-+/// The same with a deposit of Bob's own and a request made from (all shares, Alice's request).
-+fn stopped_with(deposit: u64, ask: impl Fn(u64, u64) -> u64) -> (Vault, Lp, u64, Lp) {
-+    let (mut v, alice) = Vault::new();
-+    let shares = read_u64(&v.w.e.svm, &alice.rec, PVR_SHARES) / 100 * 95;
-+    v.request(&alice, shares);
-+    for _ in 0..10 { v.crank(100); }
-+    let bob = v.deposit(deposit, true);
-+    let bobs = ask(read_u64(&v.w.e.svm, &v.vault, PV_TOTAL_SHARES), shares);
-+    v.request(&bob, bobs);
-+    v.stop().unwrap();
-+    assert_eq!(v.armed(), shares + bobs);
-+    v.crank(150);
-+    (v, alice, shares, bob)
-+}
-+
-+#[test]
-+fn a_small_early_request_does_not_hold_the_amm() {
-+    let (mut v, alice, _, bob) = stopped();
-+    v.trade(1, 5 * USD).unwrap();
-+    v.settle(&alice).expect("Alice is paid");
-+    assert_eq!(v.armed(), 1);
-+    refused(v.reopen(), 515, "Bob's share is still in the snapshot");
-+    refused(v.settle(&bob), 501, "Bob is inside his lockup");
-+
-+    let rec = |v: &Vault| v.w.e.svm.get_account(&bob.rec).unwrap().data;
-+    let before = rec(&v);
-+    v.release(bob.rec).expect("Op 10");
-+    let after = rec(&v);
-+    assert_eq!(v.armed(), 0);
-+    assert_eq!(read_u64(&v.w.e.svm, &v.vault, PV_TOTAL_PENDING_SHARES), 1, "the request stays queued");
-+    assert_eq!(before[..4], after[..4]);
-+    assert_eq!(before[8..], after[8..], "only the epoch of the receipt changes");
-+    refused(v.release(bob.rec), 512, "a second release");
-+
-+    v.reopen().expect("Op 8");
-+    v.crank(200);
-+    // $46 are left in the vault, so 0.2 SOL is within the 10 % the AMM may use.
-+    v.trade(0, USD / 5).expect("the AMM opens again");
-+    v.trade(1, USD / 5).unwrap();
-+    refused(v.settle(&bob), 501, "the lockup still counts");
-+    v.crank(400);
-+    refused(v.settle(&bob), 514, "the delay still counts");
-+    v.crank(400);
-+    v.settle(&bob).expect("Bob is paid when it is due");
-+}
-+
-+#[test]
-+fn what_op_10_refuses() {
-+    let (mut v, alice, _, bob) = stopped();
-+    refused(v.release(alice.rec), 502, "more than a quarter of what is left");
-+    let other = v.deposit(USD, true);
-+    refused(v.release(other.rec), 512, "nothing requested");
-+    v.request(&other, 1);
-+    refused(v.release(other.rec), 512, "requested after the arm");
-+
-+    // A receipt of another vault.
-+    let (mut acc, mine) = (v.w.e.svm.get_account(&bob.rec).unwrap(), v.w.e.svm.get_account(&bob.rec).unwrap());
-+    acc.data[8] ^= 1;
-+    v.w.e.svm.set_account(bob.rec, acc).unwrap();
-+    refused(v.release(bob.rec), 506, "another vault's receipt");
-+    v.w.e.svm.set_account(bob.rec, mine).unwrap();
-+
-+    // Due: Op 9 pays it, Op 10 does not touch it.
-+    for _ in 0..10 { v.crank(100); }
-+    refused(v.release(bob.rec), 515, "a request that is due");
-+}
-+
-+#[test]
-+fn a_released_request_is_counted_by_the_next_stop() {
-+    let (mut v, alice, _, bob) = stopped();
-+    v.release(bob.rec).expect("Op 10");
-+    refused(v.reopen(), 515, "Alice is unpaid");
-+    v.trade(1, 5 * USD).unwrap();
-+    v.settle(&alice).unwrap();
-+    v.reopen().unwrap();
-+
-+    // Carol brings money, the AMM trades, and her large exit stops it again.
-+    let carol = v.deposit(900 * USD, false);
-+    v.crank(1);
-+    v.trade(0, 5 * USD).unwrap();
-+    v.crank(1);
-+    let shares = read_u64(&v.w.e.svm, &carol.rec, PVR_SHARES) / 100 * 95;
-+    v.request(&carol, shares);
-+    v.stop().unwrap();
-+    assert_eq!(v.armed(), shares + 1, "Bob's request counts again");
-+    v.crank(150);
-+    refused(v.release(carol.rec), 502, "a large early request keeps its place");
-+}
-+
-+#[test]
-+fn a_quarter_of_what_is_left_is_the_limit() {
-+    let quarter = |all: u64, alice: u64| (all - alice) / 4;
-+    let (mut v, _, _, bob) = stopped_with(200 * USD, |all, alice| quarter(all, alice) + 1);
-+    refused(v.release(bob.rec), 502, "one share more");
-+
-+    let (mut v, alice, _, bob) = stopped_with(200 * USD, quarter);
-+    v.release(bob.rec).expect("exactly a quarter");
-+    v.trade(1, 5 * USD).unwrap();
-+    v.settle(&alice).unwrap();
-+    v.reopen().unwrap();
-+    // The AMM opens as much as it may; Bob's request is paid when it is due, with that position open.
-+    v.fill();
-+    for _ in 0..10 { v.crank(100); }
-+    v.settle(&bob).expect("paid while the position is open");
-+    assert_eq!(read_u64(&v.w.e.svm, &v.vault, PV_TOTAL_PENDING_SHARES), 0);
-+}
-+
-+#[test]
-+fn a_released_request_can_be_cancelled_by_its_owner() {
-+    let (mut v, _, shares, bob) = stopped();
-+    let cancel = ix_cancel_withdraw_pv(v.pv, v.vault, bob.rec, bob.kp.pubkey());
-+    refused(v.w.send(&[cancel.clone()], &[&bob.kp]), 515, "held while Alice's request is in the snapshot");
-+    v.release(bob.rec).expect("Op 10");
-+    v.w.e.svm.expire_blockhash();
-+    v.w.send(&[cancel], &[&bob.kp]).expect("Op 6");
-+    assert_eq!((v.armed(), read_u64(&v.w.e.svm, &v.vault, PV_TOTAL_PENDING_SHARES)), (shares, shares), "only Alice's request is left");
-+}
-+
-+#[test]
-+fn op_10_checks_both_accounts() {
-+    let (mut v, _, _, bob) = stopped();
-+    let (vault, rec, other) = (v.vault, bob.rec, v.w.amm_prog);
-+    let says = |r: Result<u64, String>, want: &str, what: &str| {
-+        let err = r.expect_err(what);
-+        assert!(err.contains(&format!("InstructionError(0, {want})")), "{what}: {err}");
-+    };
-+    says(v.release_as(AccountMeta::new_readonly(vault, false), AccountMeta::new(rec, false)), "InvalidAccountData", "a read-only vault");
-+    says(v.release_as(AccountMeta::new(vault, false), AccountMeta::new_readonly(rec, false)), "InvalidAccountData", "a read-only receipt");
-+    says(v.release(vault), "Custom(109)", "the vault twice");
-+    for (acc, name) in [(vault, "vault"), (rec, "receipt")] {
-+        says(v.release_with(rec, acc, |a| a.owner = other), "IllegalOwner", &format!("{name}: another program's"));
-+        says(v.release_with(rec, acc, |a| a.data.extend([0; 8])), "InvalidAccountData", &format!("{name}: size"));
-+        says(v.release_with(rec, acc, |a| a.data[0] ^= 1), "Custom(100)", &format!("{name}: magic"));
-+    }
-+    v.release(rec).expect("the same accounts unchanged");
-+}
-+
-+#[test]
-+fn op_10_takes_a_request_until_the_slot_it_is_due() {
-+    let (mut v, _, _, bob) = stopped();
-+    let (now, lockup) = (v.w.e.slot, read_u64(&v.w.e.svm, &v.vault, PV_LOCKUP_SLOTS));
-+    // The lockup ends at `lock`, the delay at `unlock`: Op 10 works until the later of the two.
-+    let at = |lock: u64, unlock: u64| move |a: &mut Account| {
-+        a.data[PVR_LAST_DEPOSIT_SLOT..][..8].copy_from_slice(&(lock - lockup).to_le_bytes());
-+        a.data[PVR_WITHDRAW_UNLOCK_SLOT..][..8].copy_from_slice(&unlock.to_le_bytes());
-+    };
-+    v.release_with(bob.rec, bob.rec, at(now, now + 1)).expect("one slot of the delay is left");
-+    v.release_with(bob.rec, bob.rec, at(now + 1, now)).expect("one slot of the lockup is left");
-+    refused(v.release_with(bob.rec, bob.rec, at(now, now)), 515, "both are over");
-+    // And only from 150 slots after it was made.
-+    let made = |slot: u64| move |a: &mut Account| a.data[PVR_WITHDRAW_REQUEST_SLOT..][..8].copy_from_slice(&slot.to_le_bytes());
-+    refused(v.release_with(bob.rec, bob.rec, made(now - 149)), 514, "149 slots old");
-+    v.release_with(bob.rec, bob.rec, made(now - 150)).expect("150 slots old");
-+    let mut due = v.w.e.svm.get_account(&bob.rec).unwrap();
-+    at(now, now)(&mut due);
-+    v.w.e.svm.set_account(bob.rec, due).unwrap();
-+    v.settle(&bob).expect("Op 9 pays it in that slot");
-+}
-+
-+#[test]
-+fn the_quarter_is_for_all_requests_outside_the_snapshot_together() {
-+    let (mut v, alice) = Vault::new();
-+    let lps = [499 * USD, 360 * USD, 280 * USD].map(|a| v.deposit(a, true));
-+    for _ in 0..6 { v.crank(100); }
-+    v.trade(0, 14 * USD).unwrap();
-+    let asked = lps.each_ref().map(|l| read_u64(&v.w.e.svm, &l.rec, PVR_SHARES));
-+    for (lp, n) in lps.iter().zip(asked) { v.request(lp, n); }
-+    v.stop().unwrap();
-+    v.trade(1, 19 * USD).unwrap();
-+    assert_eq!(v.armed(), asked.iter().sum::<u64>());
-+    v.crank(150);
-+
-+    // 280 of the 1,180 that are left: a quarter is 295. What Alice asks for after the stop counts too.
-+    v.request(&alice, 20 * USD);
-+    refused(v.release(lps[2].rec), 502, "280 and the 20 asked for after the stop");
-+    let cancel = ix_cancel_withdraw_pv(v.pv, v.vault, alice.rec, alice.kp.pubkey());
-+    v.w.send(&[cancel], &[&alice.kp]).unwrap();
-+    v.release(lps[2].rec).expect("280 alone");
-+
-+    // 360 is less than a quarter of 1,540, but 280 are outside already.
-+    refused(v.release(lps[1].rec), 502, "280 and 360");
-+    refused(v.reopen(), 515, "the two large requests are unpaid");
-+    assert!(v.trade(0, USD).is_err(), "the AMM stays closed for new positions");
-+    for _ in 0..10 { v.crank(100); }
-+    for lp in &lps { v.settle(lp).expect("paid when due"); }
-+    assert_eq!((v.armed(), read_u64(&v.w.e.svm, &v.vault, PV_TOTAL_PENDING_SHARES)), (0, 0));
-+    v.reopen().expect("Op 8");
-+}
-+
-+#[test]
-+fn a_quarter_in_two_requests_is_paid_with_the_amm_full() {
-+    let (mut v, alice, shares, bob) = stopped_with(200 * USD, |all, alice| (all - alice) / 8);
-+    let carol = v.deposit(200 * USD, true);
-+    let quarter = (read_u64(&v.w.e.svm, &v.vault, PV_TOTAL_SHARES) - shares) / 4;
-+    let bobs = v.armed() - shares;
-+    v.request(&carol, quarter - bobs + 1);
-+    refused(v.release(bob.rec), 502, "one share more");
-+    let cancel = ix_cancel_withdraw_pv(v.pv, v.vault, carol.rec, carol.kp.pubkey());
-+    v.w.send(&[cancel], &[&carol.kp]).unwrap();
-+    v.request(&carol, quarter - bobs);
-+    v.release(bob.rec).expect("exactly a quarter together");
-+    v.trade(1, 5 * USD).unwrap();
-+    v.settle(&alice).unwrap();
-+    v.reopen().unwrap();
-+    v.fill();
-+    for _ in 0..10 { v.crank(100); }
-+    for lp in [&bob, &carol] { v.settle(lp).expect("paid while the position is open"); }
-+    assert_eq!(read_u64(&v.w.e.svm, &v.vault, PV_TOTAL_PENDING_SHARES), 0);
-+}
-+
-+#[test]
-+fn nobody_who_asks_after_a_release_is_paid_before_it() {
-+    // 900 stay, Alice asks for 1,140 while the AMM is full; the vault stops it and the taker closes.
-+    let (mut v, _stays) = Vault::new();
-+    let alice = v.deposit(1_140 * USD, true);
-+    for _ in 0..6 { v.crank(100); }
-+    v.trade(0, 15 * USD).unwrap();
-+    let n = read_u64(&v.w.e.svm, &alice.rec, PVR_SHARES);
-+    v.request(&alice, n);
-+    let due = read_u64(&v.w.e.svm, &alice.rec, PVR_WITHDRAW_UNLOCK_SLOT);
-+    v.stop().unwrap();
-+    v.trade(1, 20 * USD).unwrap();
-+
-+    // Somebody deposits so much that Alice is below a quarter, releases her and asks for his money back in the same slot.
-+    let large = v.deposit(2_600 * USD, false);
-+    let all = read_u64(&v.w.e.svm, &large.rec, PVR_SHARES);
-+    refused(v.release(alice.rec), 514, "Alice has just asked");
-+    v.crank(150);
-+    v.release(alice.rec).expect("Op 10");
-+    v.request(&large, all);
-+    v.reopen().unwrap();
-+    v.trade(0, 20 * USD).unwrap();
-+
-+    // 149 slots after Alice is due he still cannot leave, and she is paid with the AMM full.
-+    while v.w.e.slot < due + 149 { let d = (due + 149 - v.w.e.slot).min(100); v.crank(d); }
-+    refused(v.settle(&large), 514, "his delay counts");
-+    v.settle(&alice).expect("Alice is paid");
-+    v.crank(1);
-+    refused(v.settle(&large), 510, "one slot later his delay is over, and the open position holds him");
 +}

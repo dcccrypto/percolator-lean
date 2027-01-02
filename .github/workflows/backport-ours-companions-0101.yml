@@ -1,4 +1,4 @@
-# Rebuilds PercolatorVault, OracleAmmMatcher and EarnTranche before and after the recorded change; the rows must fail before and pass after.
+# Rebuilds OracleAmmMatcher and EarnTranche before and after the recorded change; the rows must fail before and pass after.
 name: backport-ours-companions-0101
 on:
   pull_request:

@@ -1,5 +1,5 @@
 #!/bin/bash
-# Rebuild PercolatorVault and OracleAmmMatcher before and after the change, compare hashes, and run the rows on both pairs.
+# Rebuild OracleAmmMatcher (and PercolatorVault, which must not change) before and after the change, compare hashes, and run the rows on both.
 #   verify-core.sh DIR     DIR = existing checkout of dcccrypto/percolator-lean, or an empty path to clone into
 # Exit 0 only if: both sources give the recorded programs, fix.patch + proofs.patch are the whole difference between the two commits,
 # every row fails on the old programs, and every row passes on the new ones.
