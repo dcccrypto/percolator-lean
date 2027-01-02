@@ -117,6 +117,7 @@ unsafe def main (args : List String) : IO UInt32 := do
   let ictx := Parser.mkInputContext src file
   let (header, ps0, msgs) ← Parser.parseHeader ictx
   let opts : Options := ({} : Options).setBool `Elab.async false
+  let opts := if (← IO.getEnv "MEND_TRACE").isSome then opts.setBool `trace.Elab.reuse true else opts
   let (env, msgs) ← processHeader header opts msgs ictx (leakEnv := true) (mainModule := mod.toName)
   if msgs.hasErrors then
     for m in msgs.toList do IO.eprintln (← m.toString)

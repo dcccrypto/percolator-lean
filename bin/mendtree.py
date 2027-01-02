@@ -99,12 +99,12 @@ def work(m):
     f=M[m];t0=time.time();r=compile_(m)
     if r.returncode==0: note(file=f,what='holds',s=round(time.time()-t0,1));return
     src=open(f).read();b=src.encode();tr=dict((n,x) for n,x in commands(truth.get(f,src)) if n);old={n for n,_ in commands(src)};inserted=set()
-    p=subprocess.Popen(['lean','--run',BED+'/Mend.lean',f,m],stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True,bufsize=1)
+    p=subprocess.Popen(['lean','--run',BED+'/Mend.lean',f,m],stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=open(OUT+'.'+os.path.basename(f)+'.err','w'),text=True,bufsize=1)
     cnt=[0,0,0,0,0]
     def ask(t,ms,take=False,lint=False):
         p.stdin.write(json.dumps(dict(text=t,ms=int(ms),take=take,lint=lint))+'\n');p.stdin.flush()
         l=p.stdout.readline()
-        if not l: raise EOFError(p.stderr.read()[-300:])
+        if not l: raise EOFError('Lean stopped')
         r=json.loads(l);cnt[0]+=1
         # every 12th try once more from the beginning: does taking up a proof in the middle change the verdict?
         if CHECK and not take and not lint and not r.get('parse') and cnt[0]%12==0:

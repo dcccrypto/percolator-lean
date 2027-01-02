@@ -1,1 +1,1 @@
-{"kind": "replay", "shards": ["ten21", "ten26", "ten5", "ten23", "2a977e7c", "d2c656e8"], "from": "53190571420", "dir": "-", "parts": "part-*", "roots": "", "budget": "120", "secs": "30", "mender": "mend3", "only": "1", "check": "1", "parallel": "6", "n": 9}
+{"kind": "replay", "shards": ["ten5", "ten26"], "from": "53190571420", "dir": "-", "parts": "part-*", "roots": "", "budget": "40", "secs": "30", "mender": "mend3", "only": "1", "check": "1", "env": "MEND_TRACE=1", "parallel": "2", "n": 10}
