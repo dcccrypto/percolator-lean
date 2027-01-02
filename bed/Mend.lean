@@ -66,8 +66,9 @@ partial def try_ (st0 : Command.State) (text : String) (ms : Nat) (lint := false
     let old ← match kept with
       | some r => pure (closest (← r.get) text)
       | none => pure none
+    let bundle : SnapshotBundle DynamicSnapshot := { old? := old.map (fun k => ⟨k.stx, k.snap⟩), «new» := prom }
     let ctx : Command.Context := { fileName := "<cand>", fileMap := ictx.fileMap, cancelTk? := some tk,
-      snap? := if kept.isSome then some { old? := old.map fun k => ⟨k.stx, k.snap⟩, new := prom } else none }
+      snap? := (if kept.isSome then some bundle else none) }
     let ref ← IO.mkRef st
     match ← ((elabCommandTopLevel stx) ctx ref).toBaseIO with
     | .ok _ => pure ()
