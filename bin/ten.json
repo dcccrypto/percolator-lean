@@ -278,5 +278,75 @@
    "market2 != market0 && market2 != market1",
    "market2 != market1 && market2 != market0"
   ]
+ },
+ {
+  "file": "Percolator/Reward/Impl/InitReward.lean",
+  "swap": [
+   "check ((← tag vault 72) == 0) RErr.vaultMismatch",
+   "check ((← byte vault 108) == 1) RErr.vaultMismatch"
+  ]
+ },
+ {
+  "file": "Percolator/Core/Impl/Takeover.lean",
+  "swap": [
+   "Scalar.require young PErr.oracleStale",
+   "Scalar.require (← allowed p x gains) PErr.positionHealthy"
+  ]
+ },
+ {
+  "file": "Percolator/Core/Impl/NewPrice.lean",
+  "swap": [
+   "check ((← Market.q.status mkt) == STATUS_ACTIVE) PErr.invalidStatus",
+   "check (← same (Market.q.oracleAuth mkt) (.account oracle)) PErr.unauthorized"
+  ]
+ },
+ {
+  "file": "Percolator/LimitBook/Impl/Fill.lean",
+  "replace": [
+   "r.trigger == 0 || r.param == 0",
+   "r.param == 0 || r.trigger == 0"
+  ]
+ },
+ {
+  "file": "Percolator/Core/Impl/TradeRecords.lean",
+  "swap": [
+   "Scalar.require (p.im == im) Err.invalidAccountData",
+   "Scalar.require (p.lock ≤ p.mm) Err.invalidAccountData"
+  ]
+ },
+ {
+  "file": "Percolator/Core/Impl/InitDex.lean",
+  "swap": [
+   "Scalar.require (v.ready == 1) Err.invalidAccountData",
+   "Scalar.require (v.allowFreeze != 0 || v.freezeTag == 0) Err.invalidAccountData"
+  ]
+ },
+ {
+  "file": "Percolator/Oracle/Impl/EwmaInitPlan.lean",
+  "replace": [
+   "m.mmBps <= m.imBps && m.imBps <= BPS_DEN",
+   "m.imBps <= BPS_DEN && m.mmBps <= m.imBps"
+  ]
+ },
+ {
+  "file": "Percolator/Core/Impl/ClearPosition.lean",
+  "replace": [
+   "status == STATUS_ACTIVE || status == STATUS_WINDDOWN",
+   "status == STATUS_WINDDOWN || status == STATUS_ACTIVE"
+  ]
+ },
+ {
+  "file": "Percolator/Core/Impl/TakeoverProgram.lean",
+  "swap": [
+   "Query.check (← Query.same (.field 1 Rec.Portfolio.dexOff) (.account 0)) Err.invalidAccountData",
+   "Query.check (← Query.same (.field 2 Rec.Portfolio.dexOff) (.account 0)) Err.invalidAccountData"
+  ]
+ },
+ {
+  "file": "Percolator/Core/Impl/Position.lean",
+  "swap": [
+   "Query.check (imNow == im) PErr.stalePortfolioLeg",
+   "Query.check (locked >= mm) PErr.insufficientMargin"
+  ]
  }
 ]
