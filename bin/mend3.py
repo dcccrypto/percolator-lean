@@ -174,8 +174,16 @@ class Mender:
                     hot=bool(nm&({w.split('.')[0] for w in x+y}));binds=any(w in('obtain','rintro','rcases','fun') for w in L[max(0,k-3):k])
                     inside=k<=ib and j>=ia
                     c.append((not(inside or(hot and binds)),not hot,abs(k-ia),q,cs[q],cs[q+1],cs[q+2]))
-            c.sort()
+            # the pair that holds the failing word itself comes first
+            c.sort(key=lambda x:(not(x[4]<ia<x[6] and x[6]-x[4]<30),)+x)
             mk=lambda c0,c1,c2:ts[:R[c0]+1]+ts[R[c1]+1:R[c2]]+[',',' ']+[w for w in ts[R[c0]+1:R[c1]]]+ts[R[c2]:]
+            isn=lambda k:re.match(r"^[a-zA-Z_][\w']*$",L[k]) and L[k]!='_'
+            kinds=[[k for k in range(1,ia) if isn(k) and L[k-1]=='have'],[k for k in range(1,ia) if isn(k) and (L[k-1]=='intro' or L[k-1] in('⟨',',') and L[k+1:k+2] in(['⟩'],[',']))]]
+            # the names of this step, each with the one bound next to it, where they are bound
+            for bind in kinds:
+                for i in [i for i in range(len(bind)-1,-1,-1) if L[bind[i]] in nm][:4]:
+                    for j in(i+1,i-1):
+                        if 0<=j<len(bind) and L[bind[i]]!=L[bind[j]]: o=list(ts);x,y=bind[i],bind[j];o[R[x]],o[R[y]]=o[R[y]],o[R[x]];yield o
             pr=lambda c0,c1,c2:(tuple(L[c0+1:c1]),tuple(L[c1+1:c2]))
             # an exchange that helped before comes first, in both directions
             c.sort(key=lambda x:not(pr(*x[4:]) in s.pairs or pr(*x[4:])[::-1] in s.pairs))
@@ -202,8 +210,6 @@ class Mender:
             for x in c[:70]: s.tag=pr(*x[4:]);yield mk(*x[4:])
             s.tag=None
             # two bound names change places where they are bound: `have a := ..` and `have b := ..`, patterns, `intro`
-            isn=lambda k:re.match(r"^[a-zA-Z_][\w']*$",L[k]) and L[k]!='_'
-            kinds=[[k for k in range(1,ia) if isn(k) and L[k-1]=='have'],[k for k in range(1,ia) if isn(k) and (L[k-1]=='intro' or L[k-1] in('⟨',',') and L[k+1:k+2] in(['⟩'],[',']))]]
             seen2=set()
             for dist in(1,2,3):
                 for bind in kinds:
