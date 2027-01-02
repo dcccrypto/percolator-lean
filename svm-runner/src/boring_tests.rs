@@ -22797,5 +22797,9 @@ mod unfunded_companion_tests;
 mod insurance_deposit_tests;
 
 #[cfg(test)]
+#[path = "matcher_tests.rs"]
+mod matcher_tests;
+
+#[cfg(test)]
 #[path = "insurance_exit_tests.rs"]
 mod insurance_exit_tests;

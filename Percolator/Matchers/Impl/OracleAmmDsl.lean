@@ -213,16 +213,17 @@ structure QuoteOut where
   let execPrice ←
     if isReducing then do
       -- Always-on inventory reduction (even during ramps or pause!): capped at `ammInv` so it never flips!
-      -- Reject `mode == 4` (netted flip) while ADL is active (`(isRamping &&& 2) != 0`, where
-      -- `rawBasis > effectiveQty` could flip a paused Liquidation Vault or ramping AMM into `mode = 0`!).
+      -- Reject `mode == 4` (netted flip) while ADL is active (bit 1, where `rawBasis > effectiveQty` could flip a
+      -- paused Liquidation Vault or ramping AMM into `mode = 0`!) and while the mark is stale or winding down (bit 0).
       SolanaM.require (mode == 1 || mode == 4) PErr.invalidParams
-      SolanaM.require (mode == 1 || (isRamping &&& 2) == 0) AErr.paused
+      SolanaM.require (mode == 1 || (isRamping &&& 3) == 0) AErr.paused
       SolanaM.require (fillQty > 0) PErr.invalidParams
       -- C-3: after ADL `rawBasis` overstates effective exposure (`rawSide > oiSide`), the matcher cannot see
-      -- `oi*`, so neutralize the raw-inflated inventory rebate while ADL is active.
+      -- `oi*`, so neutralize the raw-inflated inventory rebate while ADL is active. Bit 0: a mark that no longer moves
+      -- earns no rebate either.
       let effInvR := if ammInv < maxInv then ammInv else maxInv
       let rawSkew ← mulDiv64 effInvR maxSkew maxInv
-      let skewBps := if (isRamping &&& 2) != 0 then 0 else if rawSkew < maxSkew then rawSkew else maxSkew
+      let skewBps := if (isRamping &&& 3) != 0 then 0 else if rawSkew < maxSkew then rawSkew else maxSkew
       let redSp   ← loadU64 d AmmOff.reduceSpreadBps
       if isBuying then do
         let refP ← checkedAdd64 (if markP > feedP then markP else feedP) confPad
@@ -376,7 +377,8 @@ structure QuoteOut where
 
   -- `lastAmmInv`/`lastAmmSide` are persisted on EVERY authenticated fill (any `ewmaDecaySlots`), so
   -- `authMag` fires once per real inventory change and can never be re-spoofed by repeated unchanged quotes.
-  updateAmmRewardCounters d authMag feedP lpEquity curSlot
+  -- While ADL is active `rawBasis` moves in raw units and the ratio is not in the request: the counters stand still.
+  updateAmmRewardCounters d (if (isRamping &&& 2) != 0 then 0 else authMag) feedP lpEquity curSlot
   SolanaM.require (execPrice > 0 && execPrice <= MAX_PRICE) PErr.invalidParams
 
   -- Adaptive EV+ EWMA Update #2: Persist authenticated `lpPfl` inventory & Hawkes/VPIN state

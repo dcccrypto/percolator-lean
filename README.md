@@ -33,7 +33,7 @@ modules have **zero `Percolator.Core` imports**, and every proof checks strictly
 | **EwmaOracle** | `ewma_oracle.so` | `27,536` | [`Oracles/AUDIT.md`](Percolator/Oracles/AUDIT.md) | Real `dispatch` + `Abi/` (`#262` closed, `3,066` thms) | Smoothing/terminal state & bound market updates (no cash) |
 | **Matcher** | `matcher.so` | `12,152` | [`Matchers/AUDIT.md`](Percolator/Matchers/AUDIT.md) | Real `dispatch` + `Abi/` | Zero custody; quotes only for delegated LP portfolio |
 | **LimitMatcher** | `limit_matcher.so` | `22,296` | [`Matchers/AUDIT.md`](Percolator/Matchers/AUDIT.md) | Ops 0/3/4 on `VerifiedHandlerEv`, Op 1 on `Query`/`DslPostStage`, Ops 2/5 final write on DSL | Zero custody; personal 8-slot orderbook for delegated LP |
-| **OracleAmmMatcher** | `oracle_amm_matcher.so` | `35,928` | [`Matchers/AUDIT.md`](Percolator/Matchers/AUDIT.md) | Real `dispatch` + `Abi/` | Zero custody; EV+ oracle AMM for delegated LP |
+| **OracleAmmMatcher** | `oracle_amm_matcher.so` | `36,008` | [`Matchers/AUDIT.md`](Percolator/Matchers/AUDIT.md) | Real `dispatch` + `Abi/` | Zero custody; EV+ oracle AMM for delegated LP |
 | **EvilMatcher** *(test)* | `evil_matcher.so` | `1,776` | [`TypedCertifiedEvilMatcher`](Percolator/Verify/TypedCertifiedEvilMatcher.lean) | Direct-ABI test fixture | Test fixture only — **do not deploy** |
 | **Noop** *(test)* | `noop.so` | — | `Examples.Noop` (`lean-svm`) | Test fixture | No custody or protocol state |
 

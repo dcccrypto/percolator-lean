@@ -756,7 +756,7 @@ theorem oracleAmmQuoteBody_content_svm
         fillQ = (if isReducing && rawFill > ammInv then ammInv else rawFill) ∧
         (mode ≠ 1 → markLo ≤ execP.toNat ∧ execP.toNat ≤ markHi) ∧
         if isReducing = true then
-          (mode = 1 ∨ mode = 4) ∧ (mode = 1 ∨ (isRamping &&& 2) = 0) ∧
+          (mode = 1 ∨ mode = 4) ∧ (mode = 1 ∨ (isRamping &&& 3) = 0) ∧
           0 < fillQ ∧ fillQ.toNat = min rawFill.toNat ammInv.toNat ∧ fillQ ≤ ammInv
         else
           (s.readU64 (d + AmmOff.exitRequestSlot) ≠ 0 →
@@ -1007,7 +1007,7 @@ theorem oracleAmmQuoteBody_content_svm
       fillQ = (if isReducing && rawFill > ammInv then ammInv else rawFill) ∧
       (mode ≠ 1 → markLo.toNat ≤ execP.toNat ∧ execP.toNat ≤ markHi.toNat) ∧
       if isReducing = true then
-        (mode = 1 ∨ mode = 4) ∧ (mode = 1 ∨ (isRamping &&& 2) = 0) ∧
+        (mode = 1 ∨ mode = 4) ∧ (mode = 1 ∨ (isRamping &&& 3) = 0) ∧
         0 < fillQ ∧ fillQ.toNat = min rawFill.toNat ammInv.toNat ∧ fillQ ≤ ammInv
       else
         (s.readU64 (d + AmmOff.exitRequestSlot) ≠ 0 →
@@ -1049,7 +1049,7 @@ theorem oracleAmmQuoteBody_content_svm
         exact hb
       rw [ReadOnly.require _ _ hRM] at hExec
       obtain ⟨_, _, hRR, hExec⟩ := step_bind hExec
-      have hRamp : mode = 1 ∨ (isRamping &&& 2) = 0 := by
+      have hRamp : mode = 1 ∨ (isRamping &&& 3) = 0 := by
         have hb := (ammRequireOk hRR).1
         simp only [Bool.or_eq_true, beq_iff_eq] at hb
         exact hb

@@ -184,8 +184,8 @@ theorem effU64_div (p slot l m den : UInt64) (hlt : l < slot)
   have h2 : m > 1 ↔ 1 < m.toNat := UInt64.lt_iff_toNat_lt
   simp only [effMove, beq_iff_eq, h1, h2] at hDen ⊢
   split at hDen <;> rename_i h <;> rw [hDen]
-  · rw [if_pos h]; rfl
-  · rw [if_neg h, Nat.mul_left_comm]
+  · rw [ite_eq_left h]; rfl
+  · rw [ite_eq_right h, Nat.mul_left_comm]
     exact (Nat.mul_div_mul_left (p.toNat * m.toNat) 10000 (by decide : 0 < 2)).symm
 abbrev NonEmptyMkt (m : Market) : Prop := ¬ (m.oiLong = 0 ∧ m.oiShort = 0 ∧ m.rawBasisLong = 0 ∧ m.rawBasisShort = 0)
 open Percolator.TypedAccounts in
